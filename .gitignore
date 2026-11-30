@@ -33,4 +33,7 @@ test-results/
 *.db
 *.db-shm
 *.db-wal
-/docs/
+/docs/*
+!/docs/features/
+!/docs/integracoes/
+!/docs/operations/
