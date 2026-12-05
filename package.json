@@ -1,5 +1,8 @@
 {
   "packageManager": "pnpm@10.17.1",
+  "scripts": {
+    "test:env": "bash scripts/test-env.sh"
+  },
   "dependencies": {
     "@radix-ui/react-slot": "^1.2.4"
   }

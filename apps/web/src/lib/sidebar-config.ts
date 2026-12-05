@@ -10,7 +10,7 @@ import {
   MessageSquare, Mail, Settings2, Wrench, ShoppingCart, Clock, CalendarClock,
   Trees, Droplets, AlertTriangle, Upload, FileCheck, CheckCircle2,
   Ruler, ArrowLeftRight, Cpu, Warehouse, BrainCircuit, Zap, Smartphone, TrendingUp, Leaf, Dna, Milk, RefreshCcw, ClipboardCheck, FlaskConical, Wheat, LayoutTemplate,
-  Lock, UserCircle, Hash, HardHat, LineChart, Thermometer, Scale
+  Lock, UserCircle, Hash, HardHat, LineChart, Thermometer, Scale, Database, GitMerge
 } from 'lucide-react';
 
 export interface SidebarMenuItem {
@@ -392,7 +392,7 @@ export const MODULOS_OPERACIONAIS: SidebarModuleGroup[] = [
   },
   {
     key: 'O4-BALANCA',
-    label: 'Balança',
+    label: 'Balança (Pondaxis)',
     icon: Scale,
     moduleId: 'O4_BALANCA',
     sections: [
@@ -401,9 +401,15 @@ export const MODULOS_OPERACIONAIS: SidebarModuleGroup[] = [
         label: 'Operação',
         icon: Scale,
         items: [
-          { href: '/dashboard/operacional/balanca/operadores', icon: Users, label: 'Operadores', tip: 'Operadores integrados ao Pondaxis', permission: 'balanca:operador:view' },
+          { href: '/dashboard/operacional/balanca', icon: LayoutDashboard, label: 'Visão Geral', tip: 'KPIs e configuração Pondaxis', permission: 'balanca:read', exact: true },
+          { href: '/dashboard/operacional/balanca/cadastros', icon: Database, label: 'Cadastros', tip: 'Sincronização dos 7 catálogos', permission: 'balanca:read' },
+          { href: '/dashboard/operacional/balanca/ordens', icon: ClipboardList, label: 'Ordens', tip: 'Ordens de pesagem Pondaxis', permission: 'balanca:read' },
+          { href: '/dashboard/operacional/balanca/pesagens', icon: Scale, label: 'Pesagens', tip: 'Consulta de pesagens e romaneios', permission: 'balanca:pesagem:view' },
+          { href: '/dashboard/operacional/balanca/conciliacao', icon: GitMerge, label: 'Conciliação', tip: 'Conciliar pesagens avulsas', permission: 'balanca:read' },
+          { href: '/dashboard/operacional/balanca/eventos', icon: Activity, label: 'Eventos & Antifraude', tip: 'Outbox, webhooks e alertas', permission: 'balanca:read' },
           { href: '/dashboard/operacional/balanca/estacoes', icon: Smartphone, label: 'Estações', tip: 'Estações do Pondaxis', permission: 'balanca:dispositivo:view' },
-          { href: '/dashboard/operacional/balanca/pesagens', icon: Scale, label: 'Pesagens', tip: 'Consulta de pesagens', permission: 'balanca:pesagem:view' },
+          { href: '/dashboard/operacional/balanca/operadores', icon: Users, label: 'Operadores', tip: 'Operadores integrados ao Pondaxis', permission: 'balanca:operador:view' },
+          { href: '/dashboard/operacional/balanca/webhooks', icon: Settings2, label: 'Webhook', tip: 'Configuração de entregas', permission: 'balanca:configure' },
         ],
       },
     ],

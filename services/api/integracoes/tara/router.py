@@ -12,14 +12,28 @@ from core.dependencies import get_session, get_tenant_id, require_tenant_permiss
 
 from .client import TaraApiError
 from .schemas import (
+    CatalogImportRequest,
+    CatalogKind,
+    DeliveryAckRequest,
+    OfficialMarkCreate,
     TaraClientRegistration,
     TaraConfigResponse,
     TaraConfigUpsert,
     TaraOperatorCreate,
     TaraOrderCreate,
     TaraWeighingPage,
+    WeighingReconcileRequest,
 )
-from .service import TaraNotConfigured, diagnose_connection, get_config, resolve_client, save_config, sync_weighings
+from .service import (
+    TaraNotConfigured,
+    diagnose_connection,
+    get_config,
+    list_inbound_events,
+    resolve_client,
+    save_config,
+    sync_deepfarms_catalog,
+    sync_weighings,
+)
 
 router = APIRouter(prefix="/tara", tags=["Integração Pondaxis"])
 
@@ -98,10 +112,66 @@ async def read_order(order_id: str, tenant_id: UUID = Depends(get_tenant_id), db
         raise _error(exc) from exc
 
 
-@router.get("/weighings", response_model=TaraWeighingPage, dependencies=[Depends(require_tenant_permission("balanca:read"))])
-async def read_weighings(limit: int = Query(100, ge=1, le=100), cursor: str | None = None, tenant_id: UUID = Depends(get_tenant_id), db: AsyncSession = Depends(get_session)) -> Any:
+@router.get("/orders", dependencies=[Depends(require_tenant_permission("balanca:read"))])
+async def list_orders(limit: int = Query(100, ge=1, le=100), cursor: str | None = None, status: str | None = None, tenant_id: UUID = Depends(get_tenant_id), db: AsyncSession = Depends(get_session)) -> Any:
     try:
-        return await (await resolve_client(db, str(tenant_id))).list_weighings(limit, cursor)
+        return await (await resolve_client(db, str(tenant_id))).list_orders(limit, cursor, status)
+    except (TaraApiError, TaraNotConfigured) as exc:
+        raise _error(exc) from exc
+
+
+@router.get("/orders/{order_id}/official-marks", dependencies=[Depends(require_tenant_permission("balanca:read"))])
+async def list_order_official_marks(order_id: str, tenant_id: UUID = Depends(get_tenant_id), db: AsyncSession = Depends(get_session)) -> Any:
+    try:
+        return await (await resolve_client(db, str(tenant_id))).get_order_official_marks(order_id)
+    except (TaraApiError, TaraNotConfigured) as exc:
+        raise _error(exc) from exc
+
+
+@router.post("/orders/{order_id}/official-marks", dependencies=[Depends(require_tenant_permission("balanca:write"))])
+async def create_order_official_mark(order_id: str, payload: OfficialMarkCreate, tenant_id: UUID = Depends(get_tenant_id), db: AsyncSession = Depends(get_session)) -> Any:
+    try:
+        return await (await resolve_client(db, str(tenant_id))).create_order_official_mark(order_id, payload.model_dump(exclude_none=True))
+    except (TaraApiError, TaraNotConfigured) as exc:
+        raise _error(exc) from exc
+
+
+@router.get("/orders/{order_id}/result-history", dependencies=[Depends(require_tenant_permission("balanca:read"))])
+async def read_order_result_history(order_id: str, tenant_id: UUID = Depends(get_tenant_id), db: AsyncSession = Depends(get_session)) -> Any:
+    try:
+        return await (await resolve_client(db, str(tenant_id))).get_order_result_history(order_id)
+    except (TaraApiError, TaraNotConfigured) as exc:
+        raise _error(exc) from exc
+
+
+@router.post("/orders/{order_id}/reconciliation", dependencies=[Depends(require_tenant_permission("balanca:write"))])
+async def reconcile_order(order_id: str, payload: dict[str, Any], tenant_id: UUID = Depends(get_tenant_id), db: AsyncSession = Depends(get_session)) -> Any:
+    try:
+        return await (await resolve_client(db, str(tenant_id))).reconcile_order(order_id, payload)
+    except (TaraApiError, TaraNotConfigured) as exc:
+        raise _error(exc) from exc
+
+
+@router.get("/orders/{order_id}/reconciliation-audit", dependencies=[Depends(require_tenant_permission("balanca:read"))])
+async def read_order_reconciliation_audit(order_id: str, tenant_id: UUID = Depends(get_tenant_id), db: AsyncSession = Depends(get_session)) -> Any:
+    try:
+        return await (await resolve_client(db, str(tenant_id))).get_order_reconciliation_audit(order_id)
+    except (TaraApiError, TaraNotConfigured) as exc:
+        raise _error(exc) from exc
+
+
+@router.get("/weighings", response_model=TaraWeighingPage, dependencies=[Depends(require_tenant_permission("balanca:read"))])
+async def read_weighings(limit: int = Query(100, ge=1, le=100), cursor: str | None = None, status: str | None = None, tenant_id: UUID = Depends(get_tenant_id), db: AsyncSession = Depends(get_session)) -> Any:
+    try:
+        return await (await resolve_client(db, str(tenant_id))).list_weighings(limit, cursor, status)
+    except (TaraApiError, TaraNotConfigured) as exc:
+        raise _error(exc) from exc
+
+
+@router.post("/weighings/{weighing_id}/reconcile", dependencies=[Depends(require_tenant_permission("balanca:write"))])
+async def reconcile_weighing(weighing_id: str, payload: WeighingReconcileRequest, tenant_id: UUID = Depends(get_tenant_id), db: AsyncSession = Depends(get_session)) -> Any:
+    try:
+        return await (await resolve_client(db, str(tenant_id))).reconcile_weighing(weighing_id, payload.model_dump(exclude_none=True))
     except (TaraApiError, TaraNotConfigured) as exc:
         raise _error(exc) from exc
 
@@ -112,6 +182,27 @@ async def read_events(limit: int = Query(100, ge=1, le=100), cursor: str | None 
         return await (await resolve_client(db, str(tenant_id))).list_events(limit, cursor)
     except (TaraApiError, TaraNotConfigured) as exc:
         raise _error(exc) from exc
+
+
+@router.get("/delivery/pending", dependencies=[Depends(require_tenant_permission("balanca:read"))])
+async def read_pending_delivery(limit: int = Query(100, ge=1, le=100), cursor: str | None = None, tenant_id: UUID = Depends(get_tenant_id), db: AsyncSession = Depends(get_session)) -> Any:
+    try:
+        return await (await resolve_client(db, str(tenant_id))).list_pending_delivery(limit, cursor)
+    except (TaraApiError, TaraNotConfigured) as exc:
+        raise _error(exc) from exc
+
+
+@router.post("/delivery/ack", dependencies=[Depends(require_tenant_permission("balanca:write"))])
+async def ack_delivery(payload: DeliveryAckRequest, tenant_id: UUID = Depends(get_tenant_id), db: AsyncSession = Depends(get_session)) -> Any:
+    try:
+        return await (await resolve_client(db, str(tenant_id))).ack_delivery(payload.event_ids)
+    except (TaraApiError, TaraNotConfigured) as exc:
+        raise _error(exc) from exc
+
+
+@router.get("/inbound-events", dependencies=[Depends(require_tenant_permission("balanca:read"))])
+async def read_inbound_events(event_type: str | None = None, limit: int = Query(100, ge=1, le=200), tenant_id: UUID = Depends(get_tenant_id), db: AsyncSession = Depends(get_session)) -> list[dict[str, Any]]:
+    return await list_inbound_events(db, str(tenant_id), event_type=event_type, limit=limit)
 
 
 @router.post("/weighings/sync", dependencies=[Depends(require_tenant_permission("balanca:read"))])
@@ -146,9 +237,55 @@ async def replay_webhook(payload: dict[str, Any], tenant_id: UUID = Depends(get_
         raise _error(exc) from exc
 
 
+@router.get("/stations", dependencies=[Depends(require_tenant_permission("balanca:read"))])
+async def list_stations(tenant_id: UUID = Depends(get_tenant_id), db: AsyncSession = Depends(get_session)) -> Any:
+    try:
+        return await (await resolve_client(db, str(tenant_id))).list_stations()
+    except TaraApiError as exc:
+        # GET /v1/stations no Pondaxis exige Bearer de backoffice; não deve
+        # derrubar a visão geral quando a credencial API Client está válida.
+        if exc.status_code in (401, 403) and "backoffice" in exc.detail.lower():
+            return []
+        raise _error(exc) from exc
+    except TaraNotConfigured as exc:
+        raise _error(exc) from exc
+
+
 @router.post("/stations/activate", dependencies=[Depends(require_tenant_permission("balanca:configure"))])
 async def activate_station(payload: dict[str, Any], tenant_id: UUID = Depends(get_tenant_id), db: AsyncSession = Depends(get_session)) -> Any:
     try:
         return await (await resolve_client(db, str(tenant_id))).activate_station(payload)
+    except (TaraApiError, TaraNotConfigured) as exc:
+        raise _error(exc) from exc
+
+
+@router.get("/catalogs/{kind}", dependencies=[Depends(require_tenant_permission("balanca:read"))])
+async def list_catalog(kind: CatalogKind, tenant_id: UUID = Depends(get_tenant_id), db: AsyncSession = Depends(get_session)) -> Any:
+    try:
+        return await (await resolve_client(db, str(tenant_id))).list_catalog(kind)
+    except (TaraApiError, TaraNotConfigured) as exc:
+        raise _error(exc) from exc
+
+
+@router.post("/catalogs/{kind}", dependencies=[Depends(require_tenant_permission("balanca:write"))])
+async def upsert_catalog_item(kind: CatalogKind, payload: dict[str, Any], tenant_id: UUID = Depends(get_tenant_id), db: AsyncSession = Depends(get_session)) -> Any:
+    try:
+        return await (await resolve_client(db, str(tenant_id))).upsert_catalog_item(kind, payload)
+    except (TaraApiError, TaraNotConfigured) as exc:
+        raise _error(exc) from exc
+
+
+@router.post("/catalogs/{kind}/import", dependencies=[Depends(require_tenant_permission("balanca:write"))])
+async def import_catalog(kind: CatalogKind, payload: CatalogImportRequest, tenant_id: UUID = Depends(get_tenant_id), db: AsyncSession = Depends(get_session)) -> Any:
+    try:
+        return await (await resolve_client(db, str(tenant_id))).import_catalog(kind, payload.items)
+    except (TaraApiError, TaraNotConfigured) as exc:
+        raise _error(exc) from exc
+
+
+@router.post("/catalogs/{kind}/sync-from-deepfarms", dependencies=[Depends(require_tenant_permission("balanca:write"))])
+async def sync_catalog_from_deepfarms(kind: CatalogKind, tenant_id: UUID = Depends(get_tenant_id), db: AsyncSession = Depends(get_session)) -> Any:
+    try:
+        return await sync_deepfarms_catalog(db, str(tenant_id), kind)
     except (TaraApiError, TaraNotConfigured) as exc:
         raise _error(exc) from exc

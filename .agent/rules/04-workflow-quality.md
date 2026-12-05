@@ -30,10 +30,10 @@ trigger: always_on
 - **Lei de Demeter**: NUNCA encadear acessos excessivos (ex: `a.get_b().get_c()`). Crie um método direto via fachada ou service.
 - **Código Limpo Limpo**: Funções não usadas, imports não usados e variáveis comentadas DEVEM ser **removidos**, nunca apenas comentados de código para "talvez usar depois".
 
-### 6. DOCUMENTAÇÃO NO README
-- **Funcionalidades e Fluxos**: Toda feature nova concluída DEVE ser explicada no `README.md` relatando: *Nome da Feature*, *Descrição curta* e *Fluxo de funcionamento*.
-- **Bugfixes Focados**: Todo fix relevante também tem registro de documentação com: *o problema corrigido* e o *comportamento esperado*.
-- **Separação de Preocupações**: O README detém apenas fluxo funcional, na seção `## Features`. Não poluir README com refatorações internas ou ajustes estéticos triviais.
+### 6. DOCUMENTAÇÃO DE FEATURES
+- **Funcionalidades e Fluxos**: Toda feature nova concluída DEVE ser explicada no arquivo do módulo em `docs/features/` (`plataforma-saas.md`, `agro-app.md`, `agricola.md`, `financeiro-gestao.md`, `pecuaria-campo-frota.md`) relatando: *Nome da Feature*, *Descrição curta* e *Fluxo de funcionamento*. No `README.md`, acrescentar APENAS o título da feature no índice da seção `## Features`.
+- **Bugfixes Focados**: Todo fix relevante também é registrado no arquivo do módulo em `docs/features/` com: *o problema corrigido* e o *comportamento esperado*.
+- **README Enxuto**: O `README.md` contém só visão geral, links e o índice de features. Procedimentos operacionais ficam em `docs/operations/` e integrações em `docs/integracoes/`. Não ler nem reescrever o README inteiro sem necessidade; não registrar refatorações internas ou ajustes estéticos triviais.
 
 ```bash
 # Exemplo de Commit

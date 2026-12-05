@@ -52,6 +52,8 @@ class TaraOrderCreate(BaseModel):
     modalidade: Literal["UNICA", "MULTIPLA"] | None = None
     origem_operacao: Literal["EXTERNA"] = "EXTERNA"
     operation_local_id: str | None = Field(default=None, min_length=1, max_length=120)
+    data_agendada: str | None = Field(default=None, max_length=32)
+    numero_documento_fiscal: str | None = Field(default=None, max_length=60)
     contexto: dict[str, Any] = Field(default_factory=dict)
 
     @model_validator(mode="after")
@@ -75,8 +77,9 @@ class TaraClientRegistration(BaseModel):
 class TaraOperatorCreate(BaseModel):
     """Projeção mínima de operador enviada pelo sistema cliente."""
 
-    external_id: str = Field(min_length=1, max_length=160)
-    display_name: str = Field(min_length=1, max_length=160)
+    # Pondaxis OperatorIn limits codigo to 40 and nome_exibicao to 150.
+    external_id: str = Field(min_length=1, max_length=40)
+    display_name: str = Field(min_length=1, max_length=150)
     status: Literal["ATIVO", "INATIVO", "REVOGADO"] = "ATIVO"
 
 
@@ -85,3 +88,42 @@ class TaraWeighingPage(BaseModel):
 
     items: list[dict[str, Any]] = Field(default_factory=list)
     next_cursor: str | None = None
+
+
+CatalogKind = Literal[
+    "produtos",
+    "sacarias",
+    "participantes",
+    "motoristas",
+    "veiculos",
+    "lotes",
+    "categorias",
+]
+
+
+class CatalogImportRequest(BaseModel):
+    """Lote de itens para sincronização de catálogo no Pondaxis."""
+
+    items: list[dict[str, Any]] = Field(default_factory=list)
+
+
+class OfficialMarkCreate(BaseModel):
+    """Eleição de marco oficial para ordens de pesagem múltipla."""
+
+    pesagem_entrada_id: str | None = None
+    pesagem_saida_id: str | None = None
+    justificativa: str = Field(min_length=1, max_length=500)
+
+
+class WeighingReconcileRequest(BaseModel):
+    """Conciliação de pesagem avulsa no Pondaxis."""
+
+    status: Literal["VINCULADA", "CRIAR_ORDEM", "PENDENTE_RECONCILIACAO", "REJEITADA"]
+    ordem_id: str | None = None
+    ordem: dict[str, Any] | None = None
+
+
+class DeliveryAckRequest(BaseModel):
+    """Confirmação de leitura de eventos do outbox."""
+
+    event_ids: list[str] = Field(min_length=1)

@@ -38,7 +38,6 @@ class BalancaServiceClient:
     def _headers(self, tenant_id: str) -> dict[str, str]:
         return {
             "content-type": "application/json",
-            "X-Tenant-ID": tenant_id,
             "X-Balanca-Client-ID": self.client_id,
             "X-Balanca-Client-Secret": self.client_secret,
         }
@@ -66,13 +65,15 @@ class BalancaServiceClient:
         return await self._post("/v1/orders", tenant_id, payload)
 
     async def create_operator(self, tenant_id: str, payload: dict[str, Any]) -> dict[str, Any]:
-        return await self._post("/v1/operators", tenant_id, payload)
+        # /v1/operators is a backoffice route and requires a human Bearer token.
+        # API Client credentials must use the consumer-scoped route.
+        return await self._post("/v1/client/operators", tenant_id, payload)
 
     async def list_operators(self, tenant_id: str) -> list[dict[str, Any]]:
         try:
             async with httpx.AsyncClient(timeout=15) as client:
                 response = await client.get(
-                    f"{self.base_url}/v1/operators",
+                    f"{self.base_url}/v1/client/operators",
                     headers=self._headers(tenant_id),
                 )
         except httpx.HTTPError as exc:
@@ -84,7 +85,7 @@ class BalancaServiceClient:
         return response.json()
 
     async def revoke_operator(self, tenant_id: str, operator_id: str) -> dict[str, Any]:
-        return await self._post(f"/v1/operators/{operator_id}/revoke", tenant_id, {})
+        return await self._post(f"/v1/client/operators/{operator_id}/revoke", tenant_id, {})
 
     @staticmethod
     def operator_response_payload(data: dict[str, Any]) -> dict[str, Any]:

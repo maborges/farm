@@ -51,6 +51,17 @@ def test_contrato_tara_rejeita_multipla_sem_natureza() -> None:
         )
 
 
+def test_contrato_de_operador_respeita_limites_pondaxis() -> None:
+    from pydantic import ValidationError
+    from integracoes.tara.schemas import TaraOperatorCreate
+
+    TaraOperatorCreate(external_id="o" * 40, display_name="n" * 150)
+    with pytest.raises(ValidationError):
+        TaraOperatorCreate(external_id="o" * 41, display_name="Operador")
+    with pytest.raises(ValidationError):
+        TaraOperatorCreate(external_id="op-1", display_name="n" * 151)
+
+
 def test_contrato_legado_de_balanca_permanece_alias_compativel() -> None:
     order = BalancaOrderRequest(
         client_system="deepfarms",

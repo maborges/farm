@@ -19,6 +19,7 @@ export type SidebarModuleKey =
   | "C1"
   | "IA1"
   | "CAMPO"
+  | "O4-BALANCA"
   | "CADASTROS"
   | "";
 
@@ -33,6 +34,7 @@ export type ToggleState = "auto" | "open" | "closed";
 // ─── Module Path Mapping ─────────────────────────────────────────────────────
 
 const MODULE_PATHS: ReadonlyArray<readonly [string, SidebarModuleKey]> = [
+  ["/dashboard/operacional/balanca", "O4-BALANCA"],
   ["/dashboard/operacional/campo", "CAMPO"],
   ["/dashboard/operacional/manutencoes", "O1-FROTA"],
   ["/dashboard/operacional/frota", "O1-FROTA"],

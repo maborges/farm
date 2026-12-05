@@ -1,24 +1,41 @@
 "use client";
 
-import { FormEvent, useEffect, useState } from "react";
+import { FormEvent, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Activity,
   AlertTriangle,
   Check,
   CheckCircle2,
+  ClipboardList,
+  Database,
+  GitMerge,
+  Link2,
   Loader2,
   MonitorCog,
   Plus,
   RefreshCw,
   Scale,
   Shield,
+  ShieldAlert,
   UserRound,
   WifiOff,
   X,
   XCircle,
 } from "lucide-react";
 import { apiFetch } from "@/lib/api";
+import { isApiError } from "@/lib/api-error";
+import {
+  getPondaxisErrorMessage,
+  type PondaxisConfig,
+  type PondaxisInboundEvent,
+  type PondaxisOperator,
+  type PondaxisOrder,
+  type PondaxisStation,
+  type PondaxisWeighing,
+  toArray,
+  toPaginated,
+} from "@/lib/pondaxis";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -29,38 +46,7 @@ import { Separator } from "@/components/ui/separator";
 import { useToast } from "@/hooks/use-toast";
 import { TaraWeighingsTable } from "@/components/balanca/tara-weighings-table";
 
-type TaraConfig = {
-  id: number;
-  tenant_id: string;
-  base_url: string;
-  client_id: string;
-  client_secret_configured: boolean;
-  client_system?: string | null;
-  client_tenant_id?: string | null;
-  tara_client_id?: string | null;
-  status: string;
-};
-
-type TaraOperator = {
-  id?: string;
-  codigo?: string;
-  external_id?: string;
-  identificador_externo?: string;
-  display_name?: string;
-  nome_exibicao?: string;
-  status?: string;
-};
-
-type StationForm = { station_id: string; name: string };
-
-function asOperators(value: unknown): TaraOperator[] {
-  const rows = Array.isArray(value)
-    ? value
-    : typeof value === "object" && value !== null && "items" in value && Array.isArray(value.items)
-    ? value.items
-    : [];
-  return rows.filter((row): row is TaraOperator => typeof row === "object" && row !== null);
-}
+type StationForm = { activation_code: string };
 
 function statusLabel(value?: string) {
   return value === "ATIVO" || value === "ACTIVE"
@@ -115,6 +101,15 @@ function getFriendlyTaraConnectionMessage(
       };
     }
 
+    if (result.status === "CLIENT_DATA_INVALID" || result.status === "CLIENT_CONFLICT") {
+      return {
+        title: "Identificação do cliente recusada",
+        message: result.message,
+        variant: "destructive" as const,
+        isSuccess: false,
+      };
+    }
+
     if (
       result.status === "CONFIG_INCOMPLETE" ||
       result.status === "CLIENT_IDENTITY_INCOMPLETE"
@@ -141,6 +136,17 @@ function getFriendlyTaraConnectionMessage(
   }
 
   if (error) {
+    if (isApiError(error)) {
+      const detail = error.detail && error.detail !== "Internal Server Error"
+        ? error.detail
+        : "A API do DeepFarms não concluiu o teste. Verifique o serviço local do DeepFarms.";
+      return {
+        title: `Falha no teste de conexão (HTTP ${error.status})`,
+        message: detail,
+        variant: "destructive" as const,
+        isSuccess: false,
+      };
+    }
     let raw = "";
     if (error instanceof Error) raw = error.message;
     else if (typeof error === "object" && error !== null && "detail" in error) {
@@ -201,7 +207,7 @@ export function TaraConsole({
     client_tenant_id: "",
   });
   const [operatorForm, setOperatorForm] = useState({ external_id: "", display_name: "" });
-  const [stationForm, setStationForm] = useState<StationForm>({ station_id: "", name: "" });
+  const [stationForm, setStationForm] = useState<StationForm>({ activation_code: "" });
 
   // Estado para exibir o diagnóstico amigável inline após testar conexão
   const [diagnostico, setDiagnostico] = useState<{
@@ -212,15 +218,76 @@ export function TaraConsole({
 
   const configQuery = useQuery({
     queryKey: ["tara-config"],
-    queryFn: () => apiFetch<TaraConfig>("/integracoes/tara/config", { suppressErrorLog: true }),
-    enabled: section === "config",
+    queryFn: () => apiFetch<PondaxisConfig>("/integracoes/tara/config", { suppressErrorLog: true }),
+    enabled: section === "config" || section === "overview",
     retry: false,
   });
 
   const operatorsQuery = useQuery({
     queryKey: ["tara-operators"],
-    queryFn: async () => asOperators(await apiFetch<unknown>("/integracoes/tara/operators")),
-    enabled: section === "operators",
+    queryFn: async () => toArray<PondaxisOperator>(await apiFetch<unknown>("/integracoes/tara/operators", { suppressErrorLog: true })),
+    enabled: section === "operators" || section === "overview",
+    retry: false,
+  });
+
+  const stationsQuery = useQuery({
+    queryKey: ["tara-stations"],
+    queryFn: async () => toArray<PondaxisStation>(await apiFetch<unknown>("/integracoes/tara/stations", { suppressErrorLog: true })),
+    enabled: section === "stations" || section === "overview",
+    retry: false,
+  });
+
+  const overviewOrdersQuery = useQuery({
+    queryKey: ["tara-overview-orders"],
+    queryFn: async () => toPaginated<PondaxisOrder>(await apiFetch<unknown>("/integracoes/tara/orders", { params: { status: "ABERTA", limit: 100 }, suppressErrorLog: true })),
+    enabled: section === "overview",
+    retry: false,
+  });
+
+  const overviewWeighingsQuery = useQuery({
+    queryKey: ["tara-overview-weighings"],
+    queryFn: async () => toPaginated<PondaxisWeighing>(await apiFetch<unknown>("/integracoes/tara/weighings", { params: { limit: 100 }, suppressErrorLog: true })),
+    enabled: section === "overview",
+    retry: false,
+  });
+
+  const overviewAlertsQuery = useQuery({
+    queryKey: ["tara-overview-alerts"],
+    queryFn: async () => toArray<PondaxisInboundEvent>(await apiFetch<unknown>("/integracoes/tara/inbound-events", { params: { event_type: "balanca.alerta.antifraude.v1", limit: 50 }, suppressErrorLog: true })),
+    enabled: section === "overview",
+    retry: false,
+  });
+
+  const syncNow = useMutation({
+    mutationFn: () => apiFetch("/integracoes/tara/weighings/sync", { method: "POST", body: {} }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["tara-overview-weighings"] });
+      queryClient.invalidateQueries({ queryKey: ["tara-overview-orders"] });
+      queryClient.invalidateQueries({ queryKey: ["tara-weighings"] });
+      toast({ title: "Sincronização executada com o Pondaxis." });
+    },
+    onError: (err) => {
+      toast({ title: "Falha ao sincronizar", description: getPondaxisErrorMessage(err), variant: "destructive" });
+    },
+  });
+
+  const bindFarm = useMutation({
+    mutationFn: () =>
+      apiFetch("/integracoes/tara/clients", {
+        method: "POST",
+        body: {
+          sistema_cliente: configQuery.data?.client_system || "DeepFarms",
+          tenant_cliente_id: configQuery.data?.client_tenant_id || configQuery.data?.tenant_id || "default",
+          nome_exibicao: `DeepFarms (${configQuery.data?.client_tenant_id || "Fazenda"})`,
+        },
+      }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["tara-config"] });
+      toast({ title: "Fazenda vinculada no Pondaxis com sucesso!" });
+    },
+    onError: (err) => {
+      toast({ title: "Falha ao vincular fazenda", description: getPondaxisErrorMessage(err), variant: "destructive" });
+    },
   });
 
   const saveConfig = useMutation({
@@ -230,7 +297,7 @@ export function TaraConsole({
       client_secret?: string;
       client_system: string;
       client_tenant_id: string;
-    }) => apiFetch<TaraConfig>("/integracoes/tara/config", { method: "PUT", body: payload }),
+    }) => apiFetch<PondaxisConfig>("/integracoes/tara/config", { method: "PUT", body: payload }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["tara-config"] });
       setDiagnostico(null);
@@ -305,34 +372,28 @@ export function TaraConsole({
     mutationFn: (payload: StationForm) =>
       apiFetch<unknown>("/integracoes/tara/stations/activate", {
         method: "POST",
-        body: { external_id: payload.station_id, name: payload.name },
+        body: { activation_code: payload.activation_code },
       }),
     onSuccess: () => {
-      setStationForm({ station_id: "", name: "" });
+      setStationForm({ activation_code: "" });
       toast({ title: "Solicitação de ativação enviada ao Pondaxis." });
     },
   });
 
-  useEffect(() => {
-    const config = configQuery.data;
-    if (!config) return;
-    setConfigForm((current) => ({
-      base_url: current.base_url || config.base_url,
-      client_id: current.client_id || config.client_id,
-      client_secret: current.client_secret,
-      client_system: current.client_system || config.client_system || "",
-      client_tenant_id: current.client_tenant_id || config.client_tenant_id || "",
-    }));
-  }, [configQuery.data]);
-
   function submitConfig(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    const resolvedBaseUrl = (configForm.base_url || config?.base_url || "").trim();
+    const resolvedClientId = (configForm.client_id || config?.client_id || "").trim();
+    const resolvedClientSystem = (configForm.client_system || config?.client_system || "").trim();
+    const resolvedClientTenantId = (configForm.client_tenant_id || config?.client_tenant_id || "").trim();
+    const resolvedSecret = configForm.client_secret.trim();
+
     if (
-      !configForm.base_url.trim() ||
-      !configForm.client_id.trim() ||
-      !configForm.client_system.trim() ||
-      !configForm.client_tenant_id.trim() ||
-      (!configForm.client_secret.trim() && !config?.client_secret_configured)
+      !resolvedBaseUrl ||
+      !resolvedClientId ||
+      !resolvedClientSystem ||
+      !resolvedClientTenantId ||
+      (!resolvedSecret && !config?.client_secret_configured)
     ) {
       toast({
         title: "Preencha os dados obrigatórios",
@@ -342,13 +403,19 @@ export function TaraConsole({
       });
       return;
     }
-    const payload = configForm.client_secret.trim()
-      ? configForm
+    const payload = resolvedSecret
+      ? {
+          base_url: resolvedBaseUrl,
+          client_id: resolvedClientId,
+          client_secret: resolvedSecret,
+          client_system: resolvedClientSystem,
+          client_tenant_id: resolvedClientTenantId,
+        }
       : {
-          base_url: configForm.base_url,
-          client_id: configForm.client_id,
-          client_system: configForm.client_system,
-          client_tenant_id: configForm.client_tenant_id,
+          base_url: resolvedBaseUrl,
+          client_id: resolvedClientId,
+          client_system: resolvedClientSystem,
+          client_tenant_id: resolvedClientTenantId,
         };
     saveConfig.mutate(payload);
   }
@@ -362,7 +429,7 @@ export function TaraConsole({
 
   function submitStation(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (stationForm.station_id.trim()) {
+    if (stationForm.activation_code.trim()) {
       activateStation.mutate(stationForm);
     }
   }
@@ -564,55 +631,186 @@ export function TaraConsole({
         </Card>
       )}
 
-      {section === "overview" && (
-        <div className="grid gap-4 md:grid-cols-3">
-          <Card className="rounded-sm">
-            <CardHeader>
-              <CardTitle className="flex items-center gap-2 text-base">
-                <UserRound className="h-4 w-4 text-primary" /> Operadores
-              </CardTitle>
-              <CardDescription className="text-xs">
-                Projeção de operadores para o Pondaxis.
-              </CardDescription>
-            </CardHeader>
-            <CardContent>
-              <Button variant="outline" size="sm" className="rounded-sm text-xs" asChild>
-                <a href="/dashboard/operacional/balanca/operadores">Administrar operadores</a>
-              </Button>
-            </CardContent>
-          </Card>
-          <Card className="rounded-sm">
-            <CardHeader>
-              <CardTitle className="flex items-center gap-2 text-base">
-                <MonitorCog className="h-4 w-4 text-primary" /> Estações
-              </CardTitle>
-              <CardDescription className="text-xs">
-                Ativação por contrato público do Pondaxis.
-              </CardDescription>
-            </CardHeader>
-            <CardContent>
-              <Button variant="outline" size="sm" className="rounded-sm text-xs" asChild>
-                <a href="/dashboard/operacional/balanca/estacoes">Administrar estações</a>
-              </Button>
-            </CardContent>
-          </Card>
-          <Card className="rounded-sm">
-            <CardHeader>
-              <CardTitle className="flex items-center gap-2 text-base">
-                <Scale className="h-4 w-4 text-primary" /> Pesagens
-              </CardTitle>
-              <CardDescription className="text-xs">
-                Consulta via API e recebimento por Webhook.
-              </CardDescription>
-            </CardHeader>
-            <CardContent>
-              <Button variant="outline" size="sm" className="rounded-sm text-xs" asChild>
-                <a href="/dashboard/operacional/balanca/pesagens">Acompanhar pesagens</a>
-              </Button>
-            </CardContent>
-          </Card>
-        </div>
-      )}
+      {section === "overview" && (() => {
+        const openOrders = toArray<PondaxisOrder>(overviewOrdersQuery.data?.items);
+        const weighings = toArray<PondaxisWeighing>(overviewWeighingsQuery.data?.items);
+        const todayIso = new Date().toISOString().slice(0, 10);
+        const todayWeighings = weighings.filter((w) => (w.captured_at || w.created_at || "").slice(0, 10) === todayIso);
+        const totalKgToday = todayWeighings.reduce((sum, w) => sum + (Number(w.peso_aferido_kg) || 0), 0);
+        const totalHeadsToday = todayWeighings.reduce((sum, w) => {
+          const animal = w.contexto && typeof w.contexto.animal === "object" ? (w.contexto.animal as Record<string, unknown>) : null;
+          return sum + (Number(animal?.quantidade_cabecas) || 0);
+        }, 0);
+        const pendingRec = weighings.filter(
+          (w) => w.reconciliation_status === "NAO_RECONCILIADA" || w.reconciliation_status === "PENDENTE_RECONCILIACAO"
+        );
+        const alerts = toArray<PondaxisInboundEvent>(overviewAlertsQuery.data);
+        const stations = toArray<PondaxisStation>(stationsQuery.data);
+        const pondaxisAuthError =
+          overviewOrdersQuery.error || overviewWeighingsQuery.error;
+
+        return (
+          <div className="space-y-6">
+            {pondaxisAuthError && (
+              <Alert variant="warning" className="rounded-sm">
+                <AlertTriangle className="h-4 w-4" />
+                <AlertTitle className="text-sm">Conexão com o Pondaxis pendente ou não autenticada</AlertTitle>
+                <AlertDescription className="text-xs flex flex-wrap items-center justify-between gap-2 mt-1">
+                  <span>{getPondaxisErrorMessage(pondaxisAuthError)}</span>
+                  <Button size="sm" variant="outline" className="rounded-sm text-xs" asChild>
+                    <a href="/dashboard/settings/integracoes/tara">Configurar Credenciais Pondaxis</a>
+                  </Button>
+                </AlertDescription>
+              </Alert>
+            )}
+            <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-5">
+              <Card className="rounded-sm">
+                <CardHeader className="pb-2">
+                  <CardDescription className="text-xs">Ordens Abertas</CardDescription>
+                  <CardTitle className="text-2xl">{openOrders.length}</CardTitle>
+                </CardHeader>
+                <CardContent className="text-xs text-muted-foreground">Aguardando pesagem nas estações</CardContent>
+              </Card>
+              <Card className="rounded-sm">
+                <CardHeader className="pb-2">
+                  <CardDescription className="text-xs">Pesagens Hoje</CardDescription>
+                  <CardTitle className="text-2xl">{(totalKgToday / 1000).toFixed(2)} t</CardTitle>
+                </CardHeader>
+                <CardContent className="text-xs text-muted-foreground">
+                  {totalKgToday.toLocaleString("pt-BR")} kg · {totalHeadsToday} cab.
+                </CardContent>
+              </Card>
+              <Card className="rounded-sm">
+                <CardHeader className="pb-2">
+                  <CardDescription className="text-xs">Pendentes Conciliação</CardDescription>
+                  <CardTitle className="text-2xl">{pendingRec.length}</CardTitle>
+                </CardHeader>
+                <CardContent className="text-xs text-muted-foreground">Avulsas sem ordem vinculada</CardContent>
+              </Card>
+              <Card className="rounded-sm">
+                <CardHeader className="pb-2">
+                  <CardDescription className="text-xs">Alertas Antifraude</CardDescription>
+                  <CardTitle className="text-2xl">{alerts.length}</CardTitle>
+                </CardHeader>
+                <CardContent className="text-xs text-muted-foreground">Ocorrências & CONTRAN</CardContent>
+              </Card>
+              <Card className="rounded-sm">
+                <CardHeader className="pb-2">
+                  <CardDescription className="text-xs">Conexão Pondaxis</CardDescription>
+                  <CardTitle className="text-base flex items-center gap-2">
+                    <Badge variant={config?.status === "ACTIVE" ? "default" : "secondary"} className="rounded-sm">
+                      {config?.status === "ACTIVE" ? "Conectada" : "Não configurada"}
+                    </Badge>
+                  </CardTitle>
+                </CardHeader>
+                <CardContent className="text-xs text-muted-foreground">
+                  {stations.length > 0
+                    ? `${stations.length} estação(ões) ativa(s)`
+                    : config?.status === "ACTIVE"
+                      ? "Ordens e pesagens integradas"
+                      : "Aguardando configuração"}
+                </CardContent>
+              </Card>
+            </div>
+
+            <Card className="rounded-sm">
+              <CardHeader>
+                <CardTitle className="text-base">Ações Rápidas — Balança (Pondaxis)</CardTitle>
+                <CardDescription className="text-xs">
+                  Vincule a fazenda, sincronize pesagens pendentes e navegue pelos fluxos operacionais.
+                </CardDescription>
+              </CardHeader>
+              <CardContent className="flex flex-wrap gap-2">
+                <Button size="sm" variant="outline" className="rounded-sm gap-1.5 text-xs" disabled={syncNow.isPending} onClick={() => syncNow.mutate()}>
+                  {syncNow.isPending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="h-3.5 w-3.5" />}
+                  Sincronizar Agora
+                </Button>
+                <Button size="sm" variant="outline" className="rounded-sm gap-1.5 text-xs" disabled={bindFarm.isPending || !config?.client_id} onClick={() => bindFarm.mutate()}>
+                  <Link2 className="h-3.5 w-3.5" /> Vincular Fazenda no Pondaxis
+                </Button>
+                <Button size="sm" variant="outline" className="rounded-sm gap-1.5 text-xs" onClick={() => testConnection.mutate()} disabled={testConnection.isPending}>
+                  <Activity className="h-3.5 w-3.5" /> Testar Conectividade
+                </Button>
+                <Button size="sm" variant="outline" className="rounded-sm text-xs" asChild>
+                  <a href="/dashboard/settings/integracoes/tara">Configurar Credenciais</a>
+                </Button>
+              </CardContent>
+            </Card>
+
+            <div className="grid gap-4 md:grid-cols-3">
+              <Card className="rounded-sm">
+                <CardHeader>
+                  <CardTitle className="flex items-center gap-2 text-base"><Database className="h-4 w-4 text-primary" /> Cadastros (7 Catálogos)</CardTitle>
+                  <CardDescription className="text-xs">Produtos, sacarias, participantes, motoristas, veículos, lotes e categorias.</CardDescription>
+                </CardHeader>
+                <CardContent>
+                  <Button variant="outline" size="sm" className="rounded-sm text-xs" asChild>
+                    <a href="/dashboard/operacional/balanca/cadastros">Sincronizar cadastros</a>
+                  </Button>
+                </CardContent>
+              </Card>
+              <Card className="rounded-sm">
+                <CardHeader>
+                  <CardTitle className="flex items-center gap-2 text-base"><ClipboardList className="h-4 w-4 text-primary" /> Ordens de Pesagem</CardTitle>
+                  <CardDescription className="text-xs">Ordens programadas, marcos oficiais e histórico de resultados.</CardDescription>
+                </CardHeader>
+                <CardContent>
+                  <Button variant="outline" size="sm" className="rounded-sm text-xs" asChild>
+                    <a href="/dashboard/operacional/balanca/ordens">Gerenciar ordens</a>
+                  </Button>
+                </CardContent>
+              </Card>
+              <Card className="rounded-sm">
+                <CardHeader>
+                  <CardTitle className="flex items-center gap-2 text-base"><Scale className="h-4 w-4 text-primary" /> Pesagens & Romaneios</CardTitle>
+                  <CardDescription className="text-xs">Classificação, lote animal, LPR/UHF e conformidade CONTRAN.</CardDescription>
+                </CardHeader>
+                <CardContent>
+                  <Button variant="outline" size="sm" className="rounded-sm text-xs" asChild>
+                    <a href="/dashboard/operacional/balanca/pesagens">Consultar pesagens</a>
+                  </Button>
+                </CardContent>
+              </Card>
+              <Card className="rounded-sm">
+                <CardHeader>
+                  <CardTitle className="flex items-center gap-2 text-base"><GitMerge className="h-4 w-4 text-primary" /> Conciliação</CardTitle>
+                  <CardDescription className="text-xs">Vincule pesagens avulsas ou gere ordens retroativas.</CardDescription>
+                </CardHeader>
+                <CardContent>
+                  <Button variant="outline" size="sm" className="rounded-sm text-xs" asChild>
+                    <a href="/dashboard/operacional/balanca/conciliacao">Abrir fila de conciliação</a>
+                  </Button>
+                </CardContent>
+              </Card>
+              <Card className="rounded-sm">
+                <CardHeader>
+                  <CardTitle className="flex items-center gap-2 text-base"><ShieldAlert className="h-4 w-4 text-primary" /> Eventos & Antifraude</CardTitle>
+                  <CardDescription className="text-xs">Outbox Pull/Ack, Replay de Webhooks e alertas CONTRAN.</CardDescription>
+                </CardHeader>
+                <CardContent>
+                  <Button variant="outline" size="sm" className="rounded-sm text-xs" asChild>
+                    <a href="/dashboard/operacional/balanca/eventos">Acompanhar eventos</a>
+                  </Button>
+                </CardContent>
+              </Card>
+              <Card className="rounded-sm">
+                <CardHeader>
+                  <CardTitle className="flex items-center gap-2 text-base"><MonitorCog className="h-4 w-4 text-primary" /> Estações & Operadores</CardTitle>
+                  <CardDescription className="text-xs">Estações conectadas, ativação e operadores habilitados.</CardDescription>
+                </CardHeader>
+                <CardContent className="flex gap-2">
+                  <Button variant="outline" size="sm" className="rounded-sm text-xs" asChild>
+                    <a href="/dashboard/operacional/balanca/estacoes">Estações</a>
+                  </Button>
+                  <Button variant="outline" size="sm" className="rounded-sm text-xs" asChild>
+                    <a href="/dashboard/operacional/balanca/operadores">Operadores</a>
+                  </Button>
+                </CardContent>
+              </Card>
+            </div>
+          </div>
+        );
+      })()}
 
       {section === "operators" && (
         <Card className="rounded-sm">
@@ -699,44 +897,83 @@ export function TaraConsole({
       )}
 
       {section === "stations" && (
-        <Card className="rounded-sm">
-          <CardHeader>
-            <CardTitle className="text-base font-semibold">Estações</CardTitle>
-            <CardDescription className="text-xs">
-              Solicite a ativação de uma estação usando somente a API pública do Pondaxis.
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
-            <form onSubmit={submitStation} className="grid gap-4 md:grid-cols-2">
-              <div className="space-y-1.5">
-                <Label htmlFor="station-id" className="text-xs">Identificador externo</Label>
-                <Input
-                  id="station-id"
-                  placeholder="estacao-01"
-                  value={stationForm.station_id}
-                  onChange={(e) => setStationForm({ ...stationForm, station_id: e.target.value })}
-                  className="h-8 text-xs rounded-sm font-mono"
-                />
+        <div className="space-y-6">
+          <Card className="rounded-sm">
+            <CardHeader className="flex flex-row items-center justify-between">
+              <div>
+                <CardTitle className="text-base font-semibold">Estações da Conta (Pondaxis)</CardTitle>
+                <CardDescription className="text-xs">
+                  Estações vinculadas à conta Pondaxis via `/v1/stations`.
+                </CardDescription>
               </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="station-name" className="text-xs">Nome</Label>
-                <Input
-                  id="station-name"
-                  placeholder="Balança principal"
-                  value={stationForm.name}
-                  onChange={(e) => setStationForm({ ...stationForm, name: e.target.value })}
-                  className="h-8 text-xs rounded-sm"
-                />
-              </div>
-              <div className="md:col-span-2">
-                <Button type="submit" size="sm" disabled={activateStation.isPending} className="rounded-sm gap-1.5 text-xs">
-                  <Shield className="h-3.5 w-3.5" />
-                  Solicitar ativação
-                </Button>
-              </div>
-            </form>
-          </CardContent>
-        </Card>
+              <Button size="sm" variant="outline" className="rounded-sm gap-1.5 text-xs" onClick={() => stationsQuery.refetch()}>
+                <RefreshCw className="h-3.5 w-3.5" /> Atualizar
+              </Button>
+            </CardHeader>
+            <CardContent>
+              {stationsQuery.isLoading ? (
+                <div className="flex items-center gap-2 text-sm text-muted-foreground">
+                  <Loader2 className="h-4 w-4 animate-spin" /> Carregando estações...
+                </div>
+              ) : stationsQuery.isError ? (
+                <Alert variant="destructive" className="rounded-sm">
+                  <AlertTitle>Não foi possível listar estações</AlertTitle>
+                  <AlertDescription className="text-xs">{getPondaxisErrorMessage(stationsQuery.error)}</AlertDescription>
+                </Alert>
+              ) : toArray<PondaxisStation>(stationsQuery.data).length === 0 ? (
+                <p className="rounded-sm border border-dashed p-6 text-center text-sm text-muted-foreground">
+                  Nenhuma estação retornada pelo Pondaxis.
+                </p>
+              ) : (
+                <div className="space-y-2">
+                  {toArray<PondaxisStation>(stationsQuery.data).map((st) => (
+                    <div key={st.id} className="flex items-center justify-between rounded-sm border p-3 text-xs">
+                      <div>
+                        <p className="font-medium text-sm">{st.nome || st.codigo || st.id}</p>
+                        <p className="text-muted-foreground font-mono">{st.codigo || st.id}</p>
+                      </div>
+                      <Badge variant={st.status === "ATIVA" || st.status === "ONLINE" ? "default" : "secondary"} className="rounded-sm">
+                        {st.status || "DESCONHECIDO"}
+                      </Badge>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </CardContent>
+          </Card>
+
+          <Card className="rounded-sm">
+            <CardHeader>
+              <CardTitle className="text-base font-semibold">Ativar Nova Estação</CardTitle>
+              <CardDescription className="text-xs">
+                Informe o código gerado ao cadastrar a estação no Portal Pondaxis.
+              </CardDescription>
+            </CardHeader>
+            <CardContent>
+              <form onSubmit={submitStation} className="grid gap-4 md:grid-cols-2">
+                <div className="space-y-1.5">
+                  <Label htmlFor="station-code" className="text-xs">Código de ativação</Label>
+                  <Input
+                    id="station-code"
+                    placeholder="Código de 8 a 12 caracteres"
+                    minLength={8}
+                    maxLength={12}
+                    required
+                    value={stationForm.activation_code}
+                    onChange={(e) => setStationForm({ activation_code: e.target.value })}
+                    className="h-8 text-xs rounded-sm font-mono"
+                  />
+                </div>
+                <div className="md:col-span-2">
+                  <Button type="submit" size="sm" variant="outline" disabled={activateStation.isPending} className="rounded-sm gap-1.5 text-xs">
+                    <Shield className="h-3.5 w-3.5" />
+                    Solicitar ativação
+                  </Button>
+                </div>
+              </form>
+            </CardContent>
+          </Card>
+        </div>
       )}
 
       {section === "weighings" && <TaraWeighingsTable />}

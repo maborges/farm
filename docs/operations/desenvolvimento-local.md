@@ -7,6 +7,24 @@ Para a Balança, a ordem recomendada é: banco/migrations, backend DeepFarms,
 serviço independente, configuração do conector, worker, backoffice web, PWA da
 estação e Bridge do indicador.
 
+### Subir o ambiente DeepFarms em segundo plano
+
+O atalho `pnpm test:env` inicia e administra os processos locais da API, Web,
+Campo e Agro. O PostgreSQL e o Redis continuam sendo dependências externas e
+devem estar disponíveis conforme `services/api/.env.local`.
+
+```bash
+pnpm test:env start
+pnpm test:env status
+pnpm test:env restart --api --web
+pnpm test:env stop
+```
+
+Use `pnpm test:env start --worker` para iniciar também o worker de automações.
+O script verifica dependências e portas antes de iniciar cada app em sequência,
+esperando uma resposta HTTP antes de seguir para o próximo. Grava logs e PIDs
+em `.runtime/test-env/` e encerra apenas processos DeepFarms identificados.
+
 ### Mapa de Portas e Serviços (Sem Conflitos)
 
 | Serviço / Aplicação | Diretório | Tecnologia | Porta | Observação |

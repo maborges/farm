@@ -5,11 +5,17 @@ from __future__ import annotations
 from sqlalchemy import desc, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from integracoes.models import IntegrationCredential, MarketplaceIntegracao, TenantIntegracao
+from core.config import settings
+from integracoes.models import (
+    BalancaInboundEvent,
+    IntegrationCredential,
+    MarketplaceIntegracao,
+    TenantIntegracao,
+)
 from integracoes.security import decrypt_integration_secret, encrypt_integration_secret
 
-from .client import TaraClient
-from .schemas import TaraConfigResponse, TaraConfigUpsert
+from .client import TaraApiError, TaraClient, to_paginated
+from .schemas import CatalogKind, TaraConfigResponse, TaraConfigUpsert
 
 
 class TaraNotConfigured(ValueError):
@@ -102,16 +108,17 @@ async def _secret(db: AsyncSession, config: TenantIntegracao) -> str:
 
 
 async def resolve_client(db: AsyncSession, tenant_id: str) -> TaraClient:
-    """Resolve o cliente Pondaxis somente a partir da configuração persistida."""
+    """Resolve o cliente Pondaxis a partir da configuração persistida ou variáveis de ambiente."""
     provider = await _provider(db)
     config = await _config(db, tenant_id, provider.id)
-    if not config:
+    values = config.configuracoes or {} if config else {}
+    secret = await _secret(db, config) if config else ""
+    base_url = values.get("base_url") or settings.pondaxis_api_url or settings.tara_base_url
+    client_id = values.get("client_id") or settings.pondaxis_client_id or settings.tara_client_id
+    resolved_secret = secret or settings.pondaxis_client_secret or settings.tara_client_secret
+    if not all((base_url, client_id, resolved_secret)):
         raise TaraNotConfigured("Integração Pondaxis não configurada para o tenant.")
-    secret = await _secret(db, config)
-    values = config.configuracoes or {}
-    if not all((values.get("base_url"), values.get("client_id"), secret)):
-        raise TaraNotConfigured("Configuração Pondaxis incompleta.")
-    client = TaraClient(values["base_url"], values["client_id"], secret)
+    client = TaraClient(base_url, client_id, resolved_secret)
     # A chamada HTTP seguinte pode durar vários segundos. Não mantenha uma
     # conexão do pool do DeepFarms ocupada enquanto o Pondaxis responde.
     await db.rollback()
@@ -167,6 +174,7 @@ async def diagnose_connection(db: AsyncSession, tenant_id: str) -> dict[str, obj
             403: ("CLIENT_NOT_AUTHORIZED", "Acesso não autorizado. A credencial informada não tem permissão para este Cliente Pondaxis."),
             404: ("CLIENT_NOT_REGISTERED", "Cliente ainda não cadastrado na Plataforma Pondaxis."),
             409: ("CLIENT_CONFLICT", "O Cliente já existe com dados cadastrais conflitantes no Pondaxis."),
+            422: ("CLIENT_DATA_INVALID", "O Pondaxis recusou os dados de identificação do cliente. Confira Sistema Cliente e Identificador do Cliente Pondaxis."),
         }
         status, message = status_map.get(
             exc.status_code,
@@ -222,7 +230,7 @@ async def sync_weighings(db: AsyncSession, tenant_id: str, limit: int = 100) -> 
     cursor = config_values.get("weighings_next_cursor") if config else None
     items: list[dict] = []
     while True:
-        page = await client.list_weighings(limit, cursor)
+        page = to_paginated(await client.list_weighings(limit, cursor))
         items.extend(page.get("items", []))
         next_cursor = page.get("next_cursor")
         # Cada commit encerra a transação local e o próximo ciclo precisa
@@ -231,9 +239,141 @@ async def sync_weighings(db: AsyncSession, tenant_id: str, limit: int = 100) -> 
             text("SELECT set_config('app.current_tenant_id', :tenant, true)"),
             {"tenant": tenant_id},
         )
-        config.configuracoes = {**config_values, "weighings_next_cursor": next_cursor}
-        config_values = dict(config.configuracoes)
-        await db.commit()
+        if config is not None:
+            config.configuracoes = {**config_values, "weighings_next_cursor": next_cursor}
+            config_values = dict(config.configuracoes)
+            await db.commit()
         if next_cursor is None:
             return items
         cursor = next_cursor
+
+
+def _digits_only(value: str | None) -> str:
+    return "".join(ch for ch in (value or "") if ch.isdigit())
+
+
+def _map_unit(unidade: str | None) -> str:
+    upper = (unidade or "KG").upper()
+    if upper in ("KG", "SC", "TON"):
+        return upper
+    if upper in ("T", "TONELADA"):
+        return "TON"
+    if upper in ("SACA", "SACAS"):
+        return "SC"
+    return "KG"
+
+
+async def _collect_catalog_items(db: AsyncSession, tenant_id: str, kind: CatalogKind) -> list[dict]:
+    """Coleta cadastros nativos do DeepFarms e mapeia para o contrato Pondaxis."""
+    if kind == "produtos":
+        from core.cadastros.produtos.models import Produto
+        rows = (await db.execute(select(Produto).where(Produto.ativo.is_(True), (Produto.tenant_id == tenant_id) | (Produto.tenant_id.is_(None))))).scalars().all()
+        return [
+            {
+                "external_id": str(r.id),
+                "codigo": (r.codigo_interno or r.sku or str(r.id)[:12]).upper(),
+                "descricao": r.nome,
+                "unidade_padrao": _map_unit(r.unidade_medida),
+                "peso_unidade_kg": float(r.qtd_conteudo) if r.qtd_conteudo else 60.0 if _map_unit(r.unidade_medida) == "SC" else 1.0,
+            }
+            for r in rows
+        ]
+    if kind == "sacarias":
+        from core.cadastros.produtos.models import Produto
+        rows = (await db.execute(select(Produto).where(Produto.ativo.is_(True), Produto.tipo == "EMBALAGEM", (Produto.tenant_id == tenant_id) | (Produto.tenant_id.is_(None))))).scalars().all()
+        return [
+            {
+                "external_id": str(r.id),
+                "codigo": (r.codigo_interno or r.sku or str(r.id)[:12]).upper(),
+                "descricao": r.nome,
+                "tara_kg": float(r.qtd_conteudo) if r.qtd_conteudo else 1.0,
+                "movimento": "AMBOS",
+            }
+            for r in rows
+        ]
+    if kind in ("participantes", "motoristas"):
+        from core.cadastros.pessoas.models import Pessoa, PessoaDocumento
+        pessoas = (await db.execute(select(Pessoa).where(Pessoa.tenant_id == tenant_id, Pessoa.ativo.is_(True)))).scalars().all()
+        docs = (await db.execute(select(PessoaDocumento).where(PessoaDocumento.pessoa_id.in_([p.id for p in pessoas])))).scalars().all() if pessoas else []
+        doc_by_pessoa: dict[str, str] = {}
+        for d in docs:
+            if d.tipo in ("CPF", "CNPJ") and str(d.pessoa_id) not in doc_by_pessoa:
+                doc_by_pessoa[str(d.pessoa_id)] = _digits_only(d.numero)
+        items = []
+        for p in pessoas:
+            doc = doc_by_pessoa.get(str(p.id), "")
+            if not doc:
+                continue
+            tags = [str(t).upper() for t in (p.tags or [])]
+            if kind == "motoristas":
+                if "MOTORISTA" in tags or p.tipo == "PF":
+                    items.append({"external_id": str(p.id), "documento": doc, "nome": p.nome_exibicao})
+            else:
+                tipo = "CLIENTE" if "CLIENTE" in tags else "FORNECEDOR" if "FORNECEDOR" in tags else "FILIAL" if "FILIAL" in tags else "AMBOS"
+                items.append({"external_id": str(p.id), "documento": doc, "nome": p.nome_exibicao, "tipo": tipo, "cidade_uf": ""})
+        return items
+    if kind == "veiculos":
+        from core.cadastros.equipamentos.models import Equipamento
+        rows = (await db.execute(select(Equipamento).where(Equipamento.tenant_id == tenant_id, Equipamento.placa.is_not(None)))).scalars().all()
+        return [
+            {
+                "external_id": str(r.id),
+                "placa": (r.placa or "").replace("-", "").upper(),
+                "tipo": r.tipo or "CAMINHAO",
+                "tara_referencia_kg": float((r.dados_extras or {}).get("tara_referencia_kg", 0)) or None,
+            }
+            for r in rows if r.placa
+        ]
+    if kind == "lotes":
+        from pecuaria.animal.models import LoteAnimal
+        from pecuaria.models.piquete import Piquete
+        lotes = (await db.execute(select(LoteAnimal).where(LoteAnimal.tenant_id == tenant_id, LoteAnimal.ativo.is_(True)))).scalars().all()
+        piquetes = (await db.execute(select(Piquete).where(Piquete.tenant_id == tenant_id, Piquete.ativo.is_(True)))).scalars().all()
+        items = [{"external_id": f"lote:{l.id}", "codigo": l.identificacao[:40], "descricao": l.identificacao} for l in lotes]
+        items.extend({"external_id": f"piquete:{p.id}", "codigo": p.nome[:40], "descricao": p.nome} for p in piquetes)
+        return items
+    if kind == "categorias":
+        from pecuaria.animal.models import CategoriaAnimal
+        return [
+            {
+                "external_id": f"cat:{cat.value}",
+                "codigo": cat.value,
+                "descricao": cat.value.replace("_", " ").title(),
+                "sexo": "F" if any(k in cat.value for k in ("VACA", "NOVILHA", "BEZERRA", "MATRIZ")) else "M" if any(k in cat.value for k in ("BOI", "TOURO", "GARROTE", "BEZERRO")) else "AMBOS",
+            }
+            for cat in CategoriaAnimal
+        ]
+    return []
+
+
+async def sync_deepfarms_catalog(db: AsyncSession, tenant_id: str, kind: CatalogKind) -> dict[str, object]:
+    """Coleta cadastros do DeepFarms e envia em lote para /v1/catalogs/{kind}/import."""
+    await db.execute(text("SELECT set_config('app.current_tenant_id', :tenant, true)"), {"tenant": tenant_id})
+    items = await _collect_catalog_items(db, tenant_id, kind)
+    if not items:
+        return {"kind": kind, "sent": 0, "result": {"imported": 0}}
+    client = await resolve_client(db, tenant_id)
+    result = await client.import_catalog(kind, items)
+    return {"kind": kind, "sent": len(items), "result": result}
+
+
+async def list_inbound_events(db: AsyncSession, tenant_id: str, event_type: str | None = None, limit: int = 100) -> list[dict[str, object]]:
+    """Lista eventos e alertas recebidos via Webhook persistidos no DeepFarms."""
+    await db.execute(text("SELECT set_config('app.current_tenant_id', :tenant, true)"), {"tenant": tenant_id})
+    stmt = select(BalancaInboundEvent).where(BalancaInboundEvent.tenant_id == tenant_id)
+    if event_type:
+        stmt = stmt.where(BalancaInboundEvent.event_type == event_type)
+    stmt = stmt.order_by(desc(BalancaInboundEvent.received_at)).limit(limit)
+    rows = (await db.execute(stmt)).scalars().all()
+    return [
+        {
+            "event_id": str(r.event_id),
+            "account_id": str(r.account_id),
+            "event_type": r.event_type,
+            "idempotency_key": r.idempotency_key,
+            "payload": r.payload,
+            "received_at": r.received_at.isoformat() if r.received_at else None,
+            "processed_at": r.processed_at.isoformat() if r.processed_at else None,
+        }
+        for r in rows
+    ]

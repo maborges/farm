@@ -92,14 +92,18 @@ class Settings(BaseSettings):
     balanca_webhook_account_secrets_json: str = ""
     balanca_webhook_max_skew_seconds: int = 300
     # Somente valores de bootstrap/compatibilidade. A configuração operacional
-    # da TARA é persistida em tenant_integracoes.
+    # do Pondaxis é persistida em tenant_integracoes.
+    pondaxis_api_url: str = ""
+    pondaxis_client_id: str = ""
+    pondaxis_client_secret: str = ""
+    pondaxis_webhook_secret: str = ""
     tara_base_url: str = ""
     tara_tenant_id: str = ""
     tara_client_id: str = ""
     tara_client_secret: str = ""
 
     def balanca_webhook_secret_for(self, account_id: str) -> str:
-        """Resolve the HMAC secret for one TARA account."""
+        """Resolve the HMAC secret for one Pondaxis account."""
         if self.balanca_webhook_account_secrets_json:
             import json
             try:
@@ -112,7 +116,7 @@ class Settings(BaseSettings):
             if secret:
                 return str(secret)
             return ""
-        return self.balanca_webhook_secret
+        return self.balanca_webhook_secret or self.pondaxis_webhook_secret
     allow_origins: list[str] = [
         "http://localhost:3000",
         "http://localhost:3001",

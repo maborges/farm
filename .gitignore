@@ -4,6 +4,7 @@ node_modules
 .claude
 .venv
 .next
+.runtime/test-env/
 .qwen
 **/.next
 **/.venv

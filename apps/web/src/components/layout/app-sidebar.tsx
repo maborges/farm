@@ -106,6 +106,7 @@ const moduleActive: Record<string, string> = {
     P1: activeMenuClass,
     F1: activeMenuClass,
     O1: activeMenuClass,
+    "O4-BALANCA": activeMenuClass,
     RH: activeMenuClass,
     RH2: activeMenuClass,
     AM1: activeMenuClass,

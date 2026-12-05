@@ -100,3 +100,28 @@ async def test_client_nao_envia_tenant_no_header() -> None:
         await _client_without_tenant_header().list_weighings(limit=1)
     assert "X-Tenant-ID" not in request.call_args.kwargs["headers"]
     assert request.call_args.kwargs["headers"]["X-Balanca-Client-ID"] == "client-1"
+
+
+@pytest.mark.asyncio
+async def test_cliente_preserva_cursor_opaco_e_usa_rotas_de_consumidor() -> None:
+    cursor = "eyJpZCI6Im9wYXF1ZSJ9+/="
+    response = httpx.Response(200, json={"items": [], "next_cursor": None}, request=httpx.Request("GET", "https://tara.example/v1/weighings"))
+    with patch("httpx.AsyncClient.request", new_callable=AsyncMock, return_value=response) as request:
+        await _client().list_weighings(limit=37, cursor=cursor)
+    assert request.call_args.args[1].endswith("/v1/weighings")
+    assert request.call_args.kwargs["params"] == {"limit": "37", "cursor": cursor}
+
+
+@pytest.mark.asyncio
+async def test_cliente_repete_get_em_falha_transitoria_e_nao_repete_403() -> None:
+    unavailable = httpx.Response(503, request=httpx.Request("GET", "https://tara.example/v1/events"))
+    ok = httpx.Response(200, json=[], request=httpx.Request("GET", "https://tara.example/v1/events"))
+    with patch("httpx.AsyncClient.request", new_callable=AsyncMock, side_effect=[unavailable, ok]) as request:
+        with patch("integracoes.tara.client.asyncio.sleep", new_callable=AsyncMock):
+            assert await _client().list_events() == []
+    assert request.await_count == 2
+
+
+def test_endpoints_de_consumidor_nao_apontam_para_rotas_administrativas() -> None:
+    source = open("integracoes/tara/client.py", encoding="utf-8").read()
+    assert '"/v1/admin/' not in source

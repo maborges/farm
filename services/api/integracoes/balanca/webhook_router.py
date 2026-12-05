@@ -21,10 +21,11 @@ router = APIRouter(prefix="/balanca", tags=["Integração Pondaxis"])
 @router.post("/events", status_code=204)
 async def receive_event(request: Request, session: AsyncSession = Depends(get_session)) -> None:
     """Accept a signed Pondaxis event after durable, idempotent processing."""
+    original_path = request.headers.get("x-pondaxis-original-path") or request.url.path
     delivery = WebhookDelivery(
         body=await request.body(),
         headers={key.lower(): value for key, value in request.headers.items()},
-        path=request.url.path,
+        path=original_path,
     )
     try:
         await ingest_event(delivery, session, settings)

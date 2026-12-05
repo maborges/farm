@@ -119,14 +119,15 @@ def to_domain_event(envelope: BalancaEventEnvelope) -> DomainEvent:
     """Translate the public Pondaxis envelope into the DeepFarms event model."""
     tenant_id = _uuid_or_bad_request(envelope.client_tenant_id, "client_tenant_id")
     correlation_id = _optional_uuid(envelope.correlation_id)
+    entity_id = envelope.entity_id or envelope.event_id
     return DomainEvent(
         event_id=envelope.event_id,
         tenant_id=tenant_id,
         domain="OPERACAO_PESAGEM",
         event_type=envelope.event_type,
         source_type="tara",
-        entity_type="pesagem",
-        entity_id=envelope.entity_id,
+        entity_type="alerta_antifraude" if envelope.event_type == "balanca.alerta.antifraude.v1" else "pesagem",
+        entity_id=entity_id,
         occurred_at=envelope.occurred_at,
         correlation_id=correlation_id,
         metadata=envelope.model_dump(mode="json"),
@@ -140,20 +141,23 @@ async def accept_event(session: AsyncSession, envelope: BalancaEventEnvelope) ->
     existing = await session.get(BalancaInboundEvent, envelope.event_id)
     if existing:
         return False
-    session.add(BalancaInboundEvent(
+    received_at = envelope.received_at or datetime.now(timezone.utc)
+    idempotency_key = envelope.idempotency_key or f"{envelope.event_type}:{envelope.event_id}"
+    inbound = BalancaInboundEvent(
         event_id=envelope.event_id, tenant_id=tenant_id, account_id=envelope.account_id,
-        event_type=envelope.event_type, idempotency_key=envelope.idempotency_key,
-        payload=envelope.model_dump(mode="json"), received_at=envelope.received_at,
-    ))
+        event_type=envelope.event_type, idempotency_key=idempotency_key,
+        payload=envelope.model_dump(mode="json"), received_at=received_at,
+    )
+    session.add(inbound)
     try:
         await session.flush()
     except IntegrityError:
         await session.rollback()
         return False
-    await enqueue_domain_event(
-        to_domain_event(envelope), session=session, commit=False
-    )
-    inbound = await session.get(BalancaInboundEvent, envelope.event_id)
+    if envelope.event_type != "tara.webhook.test.v1":
+        await enqueue_domain_event(
+            to_domain_event(envelope), session=session, commit=False
+        )
     inbound.processed_at = datetime.now(timezone.utc)
     await session.commit()
     return True
