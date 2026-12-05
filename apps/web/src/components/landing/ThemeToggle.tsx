@@ -1,21 +1,22 @@
 "use client";
 
+import { useSyncExternalStore } from "react";
+import { Moon, Sun } from "lucide-react";
 import { useTheme } from "@/components/theme-provider";
 import { Button } from "@/components/ui/button";
-import { Sun, Moon } from "lucide-react";
-import { useEffect, useState } from "react";
+
+const emptySubscribe = () => () => {};
 
 /**
- * Botão premium de alternância de tema para a landing page.
- * Utiliza o hook useTheme do ThemeProvider.
+ * Botão de alternância de tema claro/escuro para a landing page.
  */
 export function ThemeToggle() {
   const { theme, setTheme } = useTheme();
-  const [mounted, setMounted] = useState(false);
-
-  useEffect(() => {
-    setMounted(true);
-  }, []);
+  const mounted = useSyncExternalStore(
+    emptySubscribe,
+    () => true,
+    () => false
+  );
 
   if (!mounted) {
     return (
@@ -31,14 +32,14 @@ export function ThemeToggle() {
     <Button
       variant="outline"
       size="sm"
-      className="size-8 p-0"
+      className="size-8 rounded-sm p-0"
       onClick={() => setTheme(isDark ? "light" : "dark")}
       aria-label="Alternar tema escuro/claro"
     >
       {isDark ? (
-        <Sun className="size-4 shrink-0 transition-all duration-300" />
+        <Sun className="size-4 shrink-0 transition-transform duration-200" />
       ) : (
-        <Moon className="size-4 shrink-0 transition-all duration-300" />
+        <Moon className="size-4 shrink-0 transition-transform duration-200" />
       )}
     </Button>
   );

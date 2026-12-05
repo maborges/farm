@@ -64,6 +64,7 @@ export async function apiFetch<T>(endpoint: string, options: FetchOptions = {}):
         "/onboarding/confirmar-cadastro",
         "/onboarding/ativacao/reenviar",
         "/billing/plans",
+        "/billing/modules/catalog",
         "/auth/login",
         "/auth/forgot-password",
         "/auth/verify-reset-token",

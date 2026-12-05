@@ -17,22 +17,21 @@ interface LandingFAQProps {
 }
 
 /**
- * Seção de FAQ usando shadcn Accordion.
- * Componente client porque AccordionPrimitive exige interatividade.
+ * Seção de perguntas frequentes usando Accordion do shadcn/ui.
  */
 export function LandingFAQ({ items }: LandingFAQProps) {
   return (
-    <Accordion type="single" collapsible className="w-full">
+    <Accordion type="single" collapsible className="w-full border-t border-border/80">
       {items.map((item, i) => (
         <AccordionItem
-          key={i}
+          key={item.question}
           value={`faq-${i}`}
-          className="border-border/50 px-1"
+          className="border-b border-border/80"
         >
-          <AccordionTrigger className="text-left text-base font-bold hover:text-primary hover:no-underline">
+          <AccordionTrigger className="py-5 text-left text-base font-semibold text-foreground transition-colors duration-200 hover:text-primary hover:no-underline">
             {item.question}
           </AccordionTrigger>
-          <AccordionContent className="text-muted-foreground leading-7">
+          <AccordionContent className="pb-5 text-base leading-7 text-muted-foreground">
             {item.answer}
           </AccordionContent>
         </AccordionItem>
