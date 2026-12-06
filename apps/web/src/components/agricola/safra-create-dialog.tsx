@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
 import { useFieldArray, useForm, Controller, useFormContext, FormProvider } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod/v4";
@@ -20,7 +21,7 @@ import {
 } from "@/components/ui/select";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Separator } from "@/components/ui/separator";
-import { Plus, Trash2, Sprout, X, Loader2 } from "lucide-react";
+import { Plus, Trash2, Sprout, X, Loader2, ArrowLeft, ArrowRight, Check } from "lucide-react";
 
 // ---------------------------------------------------------------------------
 // Schema
@@ -379,9 +380,27 @@ function CultivoEntry({
 // Dialog principal
 // ---------------------------------------------------------------------------
 
+type PlanningMode = "SIMPLES" | "REFERENCIA" | "PULAR";
+
+function getCultureReference(cultura: string): { custoHa: number; precoSc: number; metaScHa: number } {
+    const norm = cultura.toLowerCase();
+    if (norm.includes("soja")) return { custoHa: 4800, precoSc: 120, metaScHa: 60 };
+    if (norm.includes("milho")) return { custoHa: 4200, precoSc: 62, metaScHa: 110 };
+    if (norm.includes("caf")) return { custoHa: 18000, precoSc: 1400, metaScHa: 35 };
+    if (norm.includes("feij")) return { custoHa: 3800, precoSc: 240, metaScHa: 35 };
+    if (norm.includes("trigo")) return { custoHa: 3600, precoSc: 78, metaScHa: 55 };
+    return { custoHa: 4000, precoSc: 100, metaScHa: 50 };
+}
+
 export function SafraCreateDialog({ open, onOpenChange, safraId, initialSafra, initialCultivos }: Props) {
     const isEditing = !!safraId;
+    const router = useRouter();
     const qc = useQueryClient();
+
+    const [step, setStep] = useState<1 | 2 | 3>(1);
+    const [planningMode, setPlanningMode] = useState<PlanningMode>("SIMPLES");
+    const [custoEstimadoHa, setCustoEstimadoHa] = useState<string>("");
+    const [precoEsperadoSc, setPrecoEsperadoSc] = useState<string>("");
 
     const { data: areas = [] } = useQuery<AreaRural[]>({
         queryKey: ["areas-rurais-talhoes"],
@@ -403,7 +422,7 @@ export function SafraCreateDialog({ open, onOpenChange, safraId, initialSafra, i
         },
     });
 
-    const { register, control, handleSubmit, watch, reset, formState: { errors } } = methods;
+    const { register, control, handleSubmit, watch, reset, trigger, formState: { errors } } = methods;
 
     // Inicializar useFieldArray ANTES do useEffect
     const { fields: cultivoFields, append: appendCultivo, remove: removeCultivo } = useFieldArray({
@@ -477,7 +496,7 @@ export function SafraCreateDialog({ open, onOpenChange, safraId, initialSafra, i
                     }
                 }));
             } else {
-                await apiFetch("/safras/", {
+                const created = await apiFetch<{ id: string }>("/safras/", {
                     method: "POST",
                     body: JSON.stringify({
                         ano_safra: data.ano_safra,
@@ -492,19 +511,45 @@ export function SafraCreateDialog({ open, onOpenChange, safraId, initialSafra, i
                         })),
                     }),
                 });
+
+                const custoHaNum = Number(custoEstimadoHa.replace(",", "."));
+                const totalHa = data.cultivos.reduce(
+                    (acc, c) => acc + c.areas.reduce((s, a) => s + (Number(a.area_ha) || 0), 0),
+                    0
+                );
+                if (created?.id && planningMode !== "PULAR" && custoHaNum > 0 && totalHa > 0) {
+                    await apiFetch(`/agricola/planejamento/safras/${created.id}/itens`, {
+                        method: "POST",
+                        body: JSON.stringify({
+                            categoria: "INSUMOS",
+                            descricao: "Estimativa inicial da safra (Wizard)",
+                            valor_planejado: Math.round(custoHaNum * totalHa * 100) / 100,
+                        }),
+                    }).catch(() => {});
+                }
+                return created;
             }
         },
-        onSuccess: () => {
+        onSuccess: (created) => {
             qc.invalidateQueries({ queryKey: ["safras"] });
+            qc.invalidateQueries({ queryKey: ["dashboard-producer-safras"] });
             if (isEditing && safraId) {
                 qc.invalidateQueries({ queryKey: ["safra", safraId] });
                 qc.invalidateQueries({ queryKey: ["safra-cultivos", safraId] });
                 toast.success("Safra atualizada com sucesso!");
+                reset();
+                onOpenChange(false);
             } else {
-                toast.success("Safra criada com sucesso!");
+                toast.success("Safra criada! Abrindo seu guia operacional.");
+                reset();
+                setStep(1);
+                setCustoEstimadoHa("");
+                setPrecoEsperadoSc("");
+                onOpenChange(false);
+                if (created && typeof created === "object" && "id" in created && created.id) {
+                    router.push(`/agricola/safras/${created.id}`);
+                }
             }
-            reset();
-            onOpenChange(false);
         },
         onError: (err: any) => {
             toast.error(err?.message ?? (isEditing ? "Erro ao atualizar safra" : "Erro ao criar safra"));
@@ -513,22 +558,74 @@ export function SafraCreateDialog({ open, onOpenChange, safraId, initialSafra, i
 
     function handleClose() {
         reset();
+        setStep(1);
+        setPlanningMode("SIMPLES");
+        setCustoEstimadoHa("");
+        setPrecoEsperadoSc("");
         onOpenChange(false);
     }
+
+    const watchedCultivos = watch("cultivos");
+    const watchedAno = watch("ano_safra");
+    const totalAreaWizard = (watchedCultivos ?? []).reduce(
+        (acc, c) => acc + (c.areas ?? []).reduce((s, a) => s + (Number(a.area_ha) || 0), 0),
+        0
+    );
+    const totalMetaSacasWizard = (watchedCultivos ?? []).reduce((acc, c) => {
+        const areaC = (c.areas ?? []).reduce((s, a) => s + (Number(a.area_ha) || 0), 0);
+        const meta = Number(c.produtividade_meta_sc_ha) || 0;
+        return acc + areaC * meta;
+    }, 0);
+    const primaryCultureName = watchedCultivos?.[0]?.cultura ?? "";
+
+    async function handleNextFromStep1() {
+        const valid = await trigger(["ano_safra", "cultivos"]);
+        if (valid) {
+            setStep(2);
+        }
+    }
+
+    function handleSelectPlanningMode(mode: PlanningMode) {
+        setPlanningMode(mode);
+        if (mode === "REFERENCIA") {
+            const ref = getCultureReference(primaryCultureName);
+            setCustoEstimadoHa(String(ref.custoHa));
+            setPrecoEsperadoSc(String(ref.precoSc));
+        } else if (mode === "PULAR") {
+            setCustoEstimadoHa("");
+            setPrecoEsperadoSc("");
+        }
+    }
+
+    const custoHaPreview = Number(custoEstimadoHa.replace(",", ".")) || 0;
+    const precoScPreview = Number(precoEsperadoSc.replace(",", ".")) || 0;
+    const custoTotalPreview = custoHaPreview * totalAreaWizard;
+    const receitaTotalPreview =
+        totalMetaSacasWizard > 0 && precoScPreview > 0
+            ? totalMetaSacasWizard * precoScPreview
+            : 0;
 
     return (
         <Dialog open={open} onOpenChange={handleClose}>
             <DialogContent className="max-w-lg flex flex-col gap-0 p-0 max-h-[85vh]">
                 {/* Header */}
-                <DialogHeader className="px-6 pt-6 pb-4 shrink-0">
+                <DialogHeader className="px-6 pt-6 pb-4 shrink-0 border-b border-border/70">
                     <div className="flex items-center gap-2.5">
-                        <div className="size-8 rounded-lg bg-primary/10 flex items-center justify-center">
-                            <Sprout className="size-4 text-primary" />
+                        <div className="size-8 rounded-sm bg-emerald-500/10 flex items-center justify-center">
+                            <Sprout className="size-4 text-emerald-600" />
                         </div>
                         <div>
-                            <DialogTitle className="text-base leading-tight">{isEditing ? "Editar Safra" : "Nova Safra"}</DialogTitle>
+                            <DialogTitle className="text-base leading-tight">
+                                {isEditing ? "Editar Safra" : "Iniciar Nova Safra"}
+                            </DialogTitle>
                             <p className="text-xs text-muted-foreground mt-0.5">
-                                {isEditing ? "Atualize os dados da safra planejada" : "Defina o ano agrícola e os cultivos desta safra"}
+                                {isEditing
+                                    ? "Atualize os dados da safra planejada"
+                                    : step === 1
+                                        ? "Passo 1 de 3 · O que e onde você vai plantar"
+                                        : step === 2
+                                            ? "Passo 2 de 3 · Estimativa simples (opcional)"
+                                            : "Passo 3 de 3 · Confirme e abra sua safra"}
                             </p>
                         </div>
                     </div>
@@ -539,74 +636,264 @@ export function SafraCreateDialog({ open, onOpenChange, safraId, initialSafra, i
                 <form
                     id="safra-form"
                     onSubmit={handleSubmit(d => mutation.mutate(d as SafraFormData))}
-                    className="flex-1 overflow-y-auto px-4 space-y-3 py-3"
+                    className="flex-1 overflow-y-auto px-5 space-y-3 py-4"
                 >
-                    {/* Ano safra */}
-                    <div className="space-y-1">
-                        <Label htmlFor="ano_safra" className="text-xs font-medium">Ano Agrícola *</Label>
-                        <Input
-                            id="ano_safra"
-                            placeholder="Ex: 2025 ou 2025/26"
-                            autoFocus
-                            {...register("ano_safra")}
-                            className={cn("h-8 text-sm", errors.ano_safra && "border-destructive")}
-                        />
-                        {errors.ano_safra ? (
-                            <p className="text-xs text-destructive">{errors.ano_safra.message}</p>
-                        ) : (
-                            <p className="text-xs text-muted-foreground">Formato: AAAA ou AAAA/AA</p>
-                        )}
-                    </div>
+                    {(isEditing || step === 1) && (
+                        <>
+                            {/* Ano safra */}
+                            <div className="space-y-1">
+                                <Label htmlFor="ano_safra" className="text-xs font-medium">Ano Agrícola *</Label>
+                                <Input
+                                    id="ano_safra"
+                                    placeholder="Ex: 2025 ou 2025/26"
+                                    autoFocus
+                                    {...register("ano_safra")}
+                                    className={cn("h-8 text-sm", errors.ano_safra && "border-destructive")}
+                                />
+                                {errors.ano_safra ? (
+                                    <p className="text-xs text-destructive">{errors.ano_safra.message}</p>
+                                ) : (
+                                    <p className="text-xs text-muted-foreground">Formato: AAAA ou AAAA/AA</p>
+                                )}
+                            </div>
 
-                    <Separator className="my-2" />
+                            <Separator className="my-2" />
 
-                    {/* Cultivos */}
-                    <div className="space-y-2">
-                        <div className="flex items-center justify-between">
-                            <Label className="text-xs font-medium">Cultivos *</Label>
-                            <Button
-                                type="button" size="sm" variant="outline"
-                                className="h-7 text-xs gap-1"
-                                onClick={() => appendCultivo({ cultura: "", cultivar_nome: "", areas: [], consorciado: false, data_inicio: "", data_fim: undefined })}
-                            >
-                                <Plus className="size-3" /> Cultivo
-                            </Button>
+                            {/* Cultivos */}
+                            <div className="space-y-2">
+                                <div className="flex items-center justify-between">
+                                    <Label className="text-xs font-medium">Cultivos *</Label>
+                                    <Button
+                                        type="button" size="sm" variant="outline"
+                                        className="h-7 text-xs gap-1"
+                                        onClick={() => appendCultivo({ cultura: "", cultivar_nome: "", areas: [], consorciado: false, data_inicio: "", data_fim: undefined })}
+                                    >
+                                        <Plus className="size-3" /> Cultivo
+                                    </Button>
+                                </div>
+
+                                {errors.cultivos && typeof (errors.cultivos as any).message === "string" && (
+                                    <p className="text-xs text-destructive">{(errors.cultivos as any).message}</p>
+                                )}
+
+                                {cultivoFields.map((field, idx) => (
+                                    <CultivoEntry
+                                        key={field.id}
+                                        index={idx}
+                                        control={control}
+                                        register={register}
+                                        errors={errors}
+                                        areas={areas}
+                                        culturas={culturas}
+                                        watch={watch}
+                                        remove={() => removeCultivo(idx)}
+                                        canRemove={cultivoFields.length > 1}
+                                    />
+                                ))}
+                            </div>
+                        </>
+                    )}
+
+                    {!isEditing && step === 2 && (
+                        <div className="space-y-4">
+                            <p className="text-sm text-muted-foreground">
+                                Não precisa ter planilha pronta. Escolha como prefere começar sua estimativa — você pode ajustar tudo depois.
+                            </p>
+
+                            <div className="grid grid-cols-1 gap-2">
+                                <button
+                                    type="button"
+                                    onClick={() => handleSelectPlanningMode("SIMPLES")}
+                                    className={cn(
+                                        "rounded-sm border p-3 text-left transition-colors duration-150",
+                                        planningMode === "SIMPLES"
+                                            ? "border-emerald-600 bg-emerald-500/10"
+                                            : "border-border hover:bg-muted/40"
+                                    )}
+                                >
+                                    <p className="text-sm font-medium text-foreground">Informar 2 números rápidos</p>
+                                    <p className="text-xs text-muted-foreground">Digite apenas quanto espera gastar por hectare e o preço da saca.</p>
+                                </button>
+
+                                <button
+                                    type="button"
+                                    onClick={() => handleSelectPlanningMode("REFERENCIA")}
+                                    className={cn(
+                                        "rounded-sm border p-3 text-left transition-colors duration-150",
+                                        planningMode === "REFERENCIA"
+                                            ? "border-emerald-600 bg-emerald-500/10"
+                                            : "border-border hover:bg-muted/40"
+                                    )}
+                                >
+                                    <p className="text-sm font-medium text-foreground">
+                                        Usar referência média {primaryCultureName ? `de ${primaryCultureName}` : "da cultura"}
+                                    </p>
+                                    <p className="text-xs text-muted-foreground">Preenchemos valores médios de mercado para você ajustar se quiser.</p>
+                                </button>
+
+                                <button
+                                    type="button"
+                                    onClick={() => handleSelectPlanningMode("PULAR")}
+                                    className={cn(
+                                        "rounded-sm border p-3 text-left transition-colors duration-150",
+                                        planningMode === "PULAR"
+                                            ? "border-emerald-600 bg-emerald-500/10"
+                                            : "border-border hover:bg-muted/40"
+                                    )}
+                                >
+                                    <p className="text-sm font-medium text-foreground">Pular e preencher depois</p>
+                                    <p className="text-xs text-muted-foreground">Crie a safra agora e registre os gastos conforme for comprando.</p>
+                                </button>
+                            </div>
+
+                            {planningMode !== "PULAR" && (
+                                <div className="grid grid-cols-2 gap-3 pt-1">
+                                    <div className="space-y-1">
+                                        <Label htmlFor="wizard-custo-ha" className="text-xs font-medium">
+                                            Custo estimado (R$/ha)
+                                        </Label>
+                                        <Input
+                                            id="wizard-custo-ha"
+                                            type="number"
+                                            min="0"
+                                            step="0.01"
+                                            placeholder="Ex: 4500"
+                                            value={custoEstimadoHa}
+                                            onChange={(e) => setCustoEstimadoHa(e.target.value)}
+                                            className="h-8 text-sm tabular-nums"
+                                        />
+                                    </div>
+                                    <div className="space-y-1">
+                                        <Label htmlFor="wizard-preco-sc" className="text-xs font-medium">
+                                            Preço esperado (R$/sc)
+                                        </Label>
+                                        <Input
+                                            id="wizard-preco-sc"
+                                            type="number"
+                                            min="0"
+                                            step="0.01"
+                                            placeholder="Ex: 120"
+                                            value={precoEsperadoSc}
+                                            onChange={(e) => setPrecoEsperadoSc(e.target.value)}
+                                            className="h-8 text-sm tabular-nums"
+                                        />
+                                    </div>
+                                </div>
+                            )}
+
+                            {planningMode !== "PULAR" && custoTotalPreview > 0 && (
+                                <div className="rounded-sm border border-border/70 bg-muted/25 p-3 space-y-1 text-xs">
+                                    <div className="flex justify-between">
+                                        <span className="text-muted-foreground">Custo total estimado ({totalAreaWizard.toFixed(1)} ha)</span>
+                                        <span className="font-semibold tabular-nums">
+                                            {custoTotalPreview.toLocaleString("pt-BR", { style: "currency", currency: "BRL", maximumFractionDigits: 0 })}
+                                        </span>
+                                    </div>
+                                    {receitaTotalPreview > 0 && (
+                                        <div className="flex justify-between">
+                                            <span className="text-muted-foreground">Receita bruta estimada</span>
+                                            <span className="font-semibold text-emerald-700 dark:text-emerald-400 tabular-nums">
+                                                {receitaTotalPreview.toLocaleString("pt-BR", { style: "currency", currency: "BRL", maximumFractionDigits: 0 })}
+                                            </span>
+                                        </div>
+                                    )}
+                                </div>
+                            )}
                         </div>
+                    )}
 
-                        {errors.cultivos && typeof (errors.cultivos as any).message === "string" && (
-                            <p className="text-xs text-destructive">{(errors.cultivos as any).message}</p>
-                        )}
+                    {!isEditing && step === 3 && (
+                        <div className="space-y-4">
+                            <p className="text-sm text-muted-foreground">
+                                Tudo pronto para começar. Ao confirmar, você entra direto no guia passo a passo desta safra.
+                            </p>
+                            <div className="rounded-sm border border-border divide-y divide-border/70 text-sm">
+                                <div className="p-3 flex justify-between">
+                                    <span className="text-muted-foreground">Ano agrícola</span>
+                                    <span className="font-medium">{watchedAno || "—"}</span>
+                                </div>
+                                <div className="p-3 flex justify-between">
+                                    <span className="text-muted-foreground">Cultivos e área</span>
+                                    <span className="font-medium tabular-nums">
+                                        {watchedCultivos?.length ?? 0} cultivo(s) · {totalAreaWizard.toFixed(1)} ha
+                                    </span>
+                                </div>
+                                <div className="p-3 flex justify-between">
+                                    <span className="text-muted-foreground">Estimativa inicial</span>
+                                    <span className="font-medium tabular-nums">
+                                        {planningMode === "PULAR" || custoTotalPreview === 0
+                                            ? "Definir depois"
+                                            : custoTotalPreview.toLocaleString("pt-BR", { style: "currency", currency: "BRL", maximumFractionDigits: 0 })}
+                                    </span>
+                                </div>
+                            </div>
+                        </div>
+                    )}
 
-                        {cultivoFields.map((field, idx) => (
-                            <CultivoEntry
-                                key={field.id}
-                                index={idx}
-                                control={control}
-                                register={register}
-                                errors={errors}
-                                areas={areas}
-                                culturas={culturas}
-                                watch={watch}
-                                remove={() => removeCultivo(idx)}
-                                canRemove={cultivoFields.length > 1}
-                            />
-                        ))}
-                    </div>
-
-                    {/* Espaço no final para não cortar o último card */}
                     <div className="h-2" />
                 </form>
                 </FormProvider>
 
-                <DialogFooter>
-                    <Button type="button" variant="outline" onClick={handleClose} disabled={mutation.isPending}>
-                        Cancelar
-                    </Button>
-                    <Button type="submit" form="safra-form" disabled={mutation.isPending}>
-                        {mutation.isPending
-                            ? <><Loader2 className="size-3.5 mr-1.5 animate-spin" />{isEditing ? "Salvando..." : "Criando..."}</>
-                            : isEditing ? "Salvar Alterações" : "Criar Safra"}
-                    </Button>
+                <DialogFooter className="px-6 py-4 border-t border-border/70">
+                    {isEditing ? (
+                        <>
+                            <Button type="button" size="sm" variant="outline" onClick={handleClose} disabled={mutation.isPending}>
+                                Cancelar
+                            </Button>
+                            <Button type="submit" size="sm" form="safra-form" disabled={mutation.isPending}>
+                                {mutation.isPending
+                                    ? <><Loader2 className="size-3.5 mr-1.5 animate-spin" />Salvando...</>
+                                    : "Salvar Alterações"}
+                            </Button>
+                        </>
+                    ) : (
+                        <div className="flex w-full items-center justify-between gap-2">
+                            {step > 1 ? (
+                                <Button
+                                    type="button"
+                                    size="sm"
+                                    variant="outline"
+                                    onClick={() => setStep((s) => (s === 3 ? 2 : 1))}
+                                    disabled={mutation.isPending}
+                                >
+                                    <ArrowLeft className="size-3.5 mr-1.5" />
+                                    Voltar
+                                </Button>
+                            ) : (
+                                <Button type="button" size="sm" variant="outline" onClick={handleClose} disabled={mutation.isPending}>
+                                    Cancelar
+                                </Button>
+                            )}
+
+                            {step === 1 && (
+                                <Button type="button" size="sm" variant="outline" onClick={handleNextFromStep1}>
+                                    Avançar: Estimativa
+                                    <ArrowRight className="size-3.5 ml-1.5" />
+                                </Button>
+                            )}
+                            {step === 2 && (
+                                <Button type="button" size="sm" variant="outline" onClick={() => setStep(3)}>
+                                    Revisar e confirmar
+                                    <ArrowRight className="size-3.5 ml-1.5" />
+                                </Button>
+                            )}
+                            {step === 3 && (
+                                <Button
+                                    type="submit"
+                                    size="sm"
+                                    form="safra-form"
+                                    disabled={mutation.isPending}
+                                    className="border-emerald-600 bg-emerald-600 text-white hover:bg-emerald-700 hover:text-white"
+                                >
+                                    {mutation.isPending ? (
+                                        <><Loader2 className="size-3.5 mr-1.5 animate-spin" />Criando...</>
+                                    ) : (
+                                        <><Check className="size-3.5 mr-1.5" />Criar e abrir safra</>
+                                    )}
+                                </Button>
+                            )}
+                        </div>
+                    )}
                 </DialogFooter>
             </DialogContent>
         </Dialog>

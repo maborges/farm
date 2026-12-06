@@ -1,36 +1,27 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState } from "react";
 import { usePathname } from "next/navigation";
 import { AppWindow } from "lucide-react";
-import { useVisibleNavigation } from "@/hooks/use-visible-navigation";
-import { useIsMobile } from "@/hooks/use-mobile";
 import { Button } from "@/components/ui/button";
-import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet";
+import { useIsMobile } from "@/hooks/use-mobile";
+import { useVisibleNavigation } from "@/hooks/use-visible-navigation";
 import { MegaMenuDesktop } from "./mega-menu-desktop";
 import { MegaMenuMobile } from "./mega-menu-mobile";
 
-export function AppMegaMenu() {
-    const [isOpen, setIsOpen] = useState(false);
-    const pathname = usePathname();
-    const isMobile = useIsMobile();
-    const { moduleGroups, accessItems, settingsItems, searchParams, activeModule } = useVisibleNavigation();
+interface MegaMenuTriggerProps extends React.ComponentPropsWithoutRef<typeof Button> {
+    isOpen: boolean;
+}
 
-    // Fecha o menu automaticamente quando a rota mudar
-    useEffect(() => {
-        setIsOpen(false);
-    }, [pathname, searchParams]);
-    
-    const activeLabel = activeModule === "CADASTROS" ? "Cadastros" : moduleGroups.find(g => g.key === activeModule)?.label;
-
-    // O gatilho do Menu (acessível)
-    const Trigger = React.forwardRef<HTMLButtonElement, React.ComponentPropsWithoutRef<typeof Button>>((props, ref) => (
+const MegaMenuTrigger = React.forwardRef<HTMLButtonElement, MegaMenuTriggerProps>(
+    ({ isOpen, ...props }, ref) => (
         <Button
             ref={ref}
-            variant="ghost"
-            size="icon-sm"
-            className="text-primary"
+            variant="outline"
+            size="sm"
+            className="h-8 w-8 p-0 rounded-sm border-border text-primary shrink-0"
             aria-expanded={isOpen}
             aria-controls="app-mega-menu-panel"
             aria-label="Abrir Mega Menu"
@@ -39,34 +30,72 @@ export function AppMegaMenu() {
             <AppWindow className="h-4 w-4" />
             <span className="sr-only">Abrir Mega Menu</span>
         </Button>
-    ));
-    Trigger.displayName = "Trigger";
+    )
+);
+MegaMenuTrigger.displayName = "MegaMenuTrigger";
+
+export function AppMegaMenu() {
+    const pathname = usePathname();
+    const isMobile = useIsMobile();
+    const {
+        moduleGroups,
+        coreSections,
+        backofficeSections,
+        accessItems,
+        settingsItems,
+        searchParams,
+    } = useVisibleNavigation();
+
+    const currentRouteKey = `${pathname}?${searchParams.toString()}`;
+    const [openForRoute, setOpenForRoute] = useState<string | null>(null);
+    const isOpen = openForRoute === currentRouteKey;
+    const handleOpenChange = (nextOpen: boolean) => {
+        setOpenForRoute(nextOpen ? currentRouteKey : null);
+    };
 
     if (isMobile) {
         return (
-            <Sheet open={isOpen} onOpenChange={setIsOpen}>
+            <Sheet open={isOpen} onOpenChange={handleOpenChange}>
                 <SheetTrigger asChild>
-                    <Trigger />
+                    <MegaMenuTrigger isOpen={isOpen} />
                 </SheetTrigger>
                 <SheetContent side="left" className="w-[85vw] max-w-[320px] p-0 flex flex-col" id="app-mega-menu-panel">
-                    <MegaMenuMobile moduleGroups={moduleGroups} accessItems={accessItems} settingsItems={settingsItems} pathname={pathname} searchParams={searchParams} onClose={() => setIsOpen(false)} />
+                    <MegaMenuMobile
+                        moduleGroups={moduleGroups}
+                        coreSections={coreSections}
+                        backofficeSections={backofficeSections}
+                        accessItems={accessItems}
+                        settingsItems={settingsItems}
+                        pathname={pathname}
+                        searchParams={searchParams}
+                        onClose={() => setOpenForRoute(null)}
+                    />
                 </SheetContent>
             </Sheet>
         );
     }
 
     return (
-        <Popover open={isOpen} onOpenChange={setIsOpen}>
+        <Popover open={isOpen} onOpenChange={handleOpenChange}>
             <PopoverTrigger asChild>
-                <Trigger />
+                <MegaMenuTrigger isOpen={isOpen} />
             </PopoverTrigger>
-            <PopoverContent 
+            <PopoverContent
                 id="app-mega-menu-panel"
-                className="w-[95vw] max-w-[1200px] p-0 shadow-lg border-muted overflow-hidden" 
-                align="start" 
+                className="w-[95vw] max-w-[1040px] p-0 shadow-lg border-muted overflow-hidden"
+                align="start"
                 sideOffset={8}
             >
-                <MegaMenuDesktop moduleGroups={moduleGroups} accessItems={accessItems} settingsItems={settingsItems} pathname={pathname} searchParams={searchParams} onClose={() => setIsOpen(false)} />
+                <MegaMenuDesktop
+                    moduleGroups={moduleGroups}
+                    coreSections={coreSections}
+                    backofficeSections={backofficeSections}
+                    accessItems={accessItems}
+                    settingsItems={settingsItems}
+                    pathname={pathname}
+                    searchParams={searchParams}
+                    onClose={() => setOpenForRoute(null)}
+                />
             </PopoverContent>
         </Popover>
     );

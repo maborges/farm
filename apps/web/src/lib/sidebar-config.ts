@@ -26,6 +26,8 @@ export interface SidebarMenuItem {
   alertBadge?: boolean;
   /** Se verdadeiro, só ativa se a rota for exatamente igual ao href */
   exact?: boolean;
+  /** Se verdadeiro, aparece no Fluxo Essencial do Produtor/Owner */
+  essential?: boolean;
 }
 
 export interface SidebarSection {
@@ -37,11 +39,16 @@ export interface SidebarSection {
   items: SidebarMenuItem[];
 }
 
+export type ModuleCategory = "operacional" | "controle";
+
 export interface SidebarModuleGroup {
   key: string;
   label: string;
   icon: React.ElementType;
+  category: ModuleCategory;
   moduleId?: string; // ex: "A1_PLANEJAMENTO", "P1_REBANHO", "F1_TESOURARIA"
+  /** Se verdadeiro, aparece no Fluxo Essencial do Produtor/Owner */
+  essential?: boolean;
   sections: SidebarSection[];
 }
 
@@ -56,8 +63,8 @@ export const CORE_CADASTROS: SidebarSection[] = [
     label: 'Minha Propriedade',
     icon: MapPin,
     items: [
-      { href: '/cadastros/propriedades', icon: Trees, label: 'Unidades Produtivas', tip: 'Cadastro operacional, sede e estrutura das suas fazendas', permission: 'tenant:fazendas:view', exact: true },
-      { href: '/cadastros/propriedades/talhoes', icon: MapPin, label: 'Georreferenciamento', tip: 'Mapa e geometria dos talhões', permission: 'agricola:talhoes:view' },
+      { href: '/cadastros/propriedades', icon: Trees, label: 'Unidades Produtivas', tip: 'Cadastro operacional, sede e estrutura das suas fazendas', permission: 'tenant:fazendas:view', exact: true, essential: true },
+      { href: '/cadastros/propriedades/talhoes', icon: MapPin, label: 'Georreferenciamento', tip: 'Mapa e geometria dos talhões', permission: 'agricola:talhoes:view', essential: true },
       { href: '/cadastros/commodities', icon: Sprout, label: 'Commodities', tip: 'Produtos agropecuários', permission: 'cadastros:commodities:view' },
     ],
   },
@@ -66,7 +73,7 @@ export const CORE_CADASTROS: SidebarSection[] = [
     label: 'Insumos & Ativos',
     icon: Package,
     items: [
-      { href: '/cadastros/produtos', icon: Package, label: 'Catálogo de Produtos', tip: 'Catálogo', permission: 'cadastros:produtos:view' },
+      { href: '/cadastros/produtos', icon: Package, label: 'Catálogo de Produtos', tip: 'Catálogo', permission: 'cadastros:produtos:view', essential: true },
       { href: '/cadastros/equipamentos', icon: Tractor, label: 'Equipamentos & Frota', tip: 'Ativos', permission: 'operacional:frota:view' },
       { href: '/cadastros/tipos-servico', icon: Wrench, label: 'Tipos de Serviço', tip: 'Serviços terceirizados', permission: 'cadastros:produtos:view' },
     ],
@@ -76,7 +83,7 @@ export const CORE_CADASTROS: SidebarSection[] = [
     label: 'Pessoas & Parceiros',
     icon: Users,
     items: [
-      { href: '/cadastros/pessoas', icon: Users, label: 'Pessoas & Parceiros', tip: 'Contatos', permission: 'cadastros:pessoas:view' },
+      { href: '/cadastros/pessoas', icon: Users, label: 'Pessoas & Parceiros', tip: 'Contatos', permission: 'cadastros:pessoas:view', essential: true },
     ],
   },
   {
@@ -109,6 +116,7 @@ export const MODULOS_OPERACIONAIS: SidebarModuleGroup[] = [
     key: 'I1',
     label: 'Imóveis Rurais',
     icon: Landmark,
+    category: 'controle',
     moduleId: 'IMOVEIS_CADASTRO',
     sections: [
       {
@@ -136,7 +144,9 @@ export const MODULOS_OPERACIONAIS: SidebarModuleGroup[] = [
     key: 'A1',
     label: 'Agricultura',
     icon: Sprout,
+    category: 'operacional',
     moduleId: 'A1_PLANEJAMENTO',
+    essential: true,
     sections: [
       {
         key: 'A1-visao-geral',
@@ -144,7 +154,7 @@ export const MODULOS_OPERACIONAIS: SidebarModuleGroup[] = [
         icon: LayoutDashboard,
         items: [
           { href: '/agricola', icon: LayoutDashboard, label: 'Painel Agrícola', tip: 'Dashboard', permission: 'agricola:dashboard:view', exact: true },
-          { href: '/agricola/safras', icon: ClipboardList, label: 'Safras e Painel da Safra', tip: 'Liste, crie ou selecione a safra em operação', permission: 'agricola:safras:view', exact: true },
+          { href: '/agricola/safras', icon: ClipboardList, label: 'Safras e Painel da Safra', tip: 'Liste, crie ou selecione a safra em operação', permission: 'agricola:safras:view', exact: true, essential: true },
         ],
       },
       {
@@ -156,7 +166,7 @@ export const MODULOS_OPERACIONAIS: SidebarModuleGroup[] = [
           { href: '/agricola/safras?redirect=orcamento', icon: Calculator, label: 'Orçamento de Safra', tip: 'Selecione a safra para acessar o orçamento', permission: 'agricola:planejamento:view' },
           { href: '/agricola/cadastros/culturas', icon: Sprout, label: 'Culturas e Variedades', tip: 'Culturas', permission: 'agricola:cadastros:view' },
           { href: '/agricola/cadastros/receitas-aplicacao', icon: FlaskConical, label: 'Receitas de Aplicação', tip: 'Receitas', permission: 'agricola:receita_aplicacao:visualizar' },
-          { href: '/agricola/custos', icon: Wallet, label: 'Custeio Agrícola', tip: 'Custos', permission: 'agricola:custos:view' },
+          { href: '/agricola/custos', icon: Wallet, label: 'Custeio Agrícola', tip: 'Custos', permission: 'agricola:custos:view', essential: true },
           { href: '/agricola/templates', icon: LayoutTemplate, label: 'Templates de Operação', tip: 'Modelos de fase e operação reutilizáveis', permission: 'agricola:template:listar' },
         ],
       },
@@ -165,7 +175,7 @@ export const MODULOS_OPERACIONAIS: SidebarModuleGroup[] = [
         label: '② Diagnóstico',
         icon: Satellite,
         items: [
-          { href: '/agricola/analises-solo', icon: Beaker, label: 'Análises de Solo', tip: 'Solo', permission: 'agricola:analises_solo:view' },
+          { href: '/agricola/analises-solo', icon: Beaker, label: 'Análises de Solo', tip: 'Solo', permission: 'agricola:analises_solo:view', essential: true },
           { href: '/agricola/monitoramento', icon: Bug, label: 'Pragas & Doenças', tip: 'Sanidade', permission: 'agricola:monitoramento:view' },
           { href: '/agricola/defensivos', icon: ShieldAlert, label: 'Fitossanitário', tip: 'Defensivos', permission: 'agricola:monitoramento:view' },
           { href: '/dashboard/agricola/receituarios', icon: FileSignature, label: 'Receituário Agronômico', tip: 'Receituários e CREA', permission: 'agricola:receituario:ler' },
@@ -180,7 +190,7 @@ export const MODULOS_OPERACIONAIS: SidebarModuleGroup[] = [
         label: '③ Execução',
         icon: Tractor,
         items: [
-          { href: '/agricola/operacoes', icon: Tractor, label: 'Operações Consolidadas', tip: 'Operações', permission: 'agricola:operacoes:view' },
+          { href: '/agricola/operacoes', icon: Tractor, label: 'Operações Consolidadas', tip: 'Operações', permission: 'agricola:operacoes:view', essential: true },
           {
             href: '/agricola/caderno',
             icon: BookOpen,
@@ -197,7 +207,7 @@ export const MODULOS_OPERACIONAIS: SidebarModuleGroup[] = [
         label: '④ Produção',
         icon: ClipboardList,
         items: [
-          { href: '/agricola/romaneios', icon: Wheat, label: 'Romaneios de Colheita', tip: 'Colheita', permission: 'agricola:colheita:view' },
+          { href: '/agricola/romaneios', icon: Wheat, label: 'Romaneios de Colheita', tip: 'Colheita', permission: 'agricola:colheita:view', essential: true },
           { href: '/dashboard/agricola/produtos-colhidos', icon: Wallet, label: 'Produtos Colhidos', tip: 'Custo e margem por lote', permission: 'agricola:colheita:view' },
           { href: '/agricola/safras?redirect=beneficiamento', icon: Pickaxe, label: 'Beneficiamento', tip: 'Selecione a safra para acessar o beneficiamento', permission: 'agricola:beneficiamento:view' },
         ],
@@ -208,7 +218,7 @@ export const MODULOS_OPERACIONAIS: SidebarModuleGroup[] = [
         icon: TrendingUp,
         items: [
           { href: '/dashboard/agricola/rentabilidade', icon: TrendingUp, label: 'Rentabilidade Agrícola', tip: 'Rentabilidade e Margem', minimumTier: 'PROFISSIONAL', permission: 'agricola:relatorios:view' },
-          { href: '/dashboard/agricola/dre', icon: FileText, label: 'DRE Agrícola v1', tip: 'Visão oficial econômica', minimumTier: 'PROFISSIONAL', permission: 'agricola:relatorios:view' },
+          { href: '/dashboard/financeiro/dre?visao=agricola', icon: FileText, label: 'DRE Agrícola', tip: 'Visão oficial econômica', minimumTier: 'PROFISSIONAL', permission: 'agricola:relatorios:view' },
           { href: '/agricola/relatorios', icon: FileText, label: 'Relatórios', tip: 'Relatórios', permission: 'agricola:relatorios:view' },
           { href: '/dashboard/agricola', icon: Sprout, label: 'Ciclos de Produção', tip: 'Safras e desempenho produtivo', minimumTier: 'PROFISSIONAL', permission: 'agricola:dashboard:view', exact: true },
         ],
@@ -224,11 +234,70 @@ export const MODULOS_OPERACIONAIS: SidebarModuleGroup[] = [
     ],
   },
 
+  // ③ PECUÁRIA — estrutura → rebanho → saúde → resultados
+  {
+    key: 'P1',
+    label: 'Pecuária',
+    icon: Beef,
+    category: 'operacional',
+    moduleId: 'P1_REBANHO',
+    essential: true,
+    sections: [
+      {
+        key: 'P1-dashboard',
+        label: 'Dashboard',
+        icon: LayoutDashboard,
+        items: [
+          { href: '/dashboard/pecuaria', icon: LayoutDashboard, label: 'Painel de Rebanhos', tip: 'Dashboard', permission: 'pecuaria:dashboard:view', exact: true, essential: true },
+          { href: '/dashboard/pecuaria/sync-campo', icon: RefreshCcw, label: 'Sync Campo', tip: 'Monitoramento de Sincronização', permission: 'pecuaria:sync_campo:view' },
+        ],
+      },
+      {
+        key: 'P1-estrutura',
+        label: '① Estrutura',
+        icon: MapPin,
+        items: [
+          { href: '/dashboard/pecuaria/piquetes', icon: MapPin, label: 'Piquetes & Pastos', tip: 'Pastos', permission: 'pecuaria:piquetes:view' },
+        ],
+      },
+      {
+        key: 'P1-rebanho',
+        label: '② Rebanho',
+        icon: Beef,
+        items: [
+          { href: '/dashboard/pecuaria/animais', icon: Beef, label: 'Meus Animais', tip: 'Animais', permission: 'pecuaria:animais:view' },
+          { href: '/dashboard/pecuaria/lotes', icon: ClipboardList, label: 'Lotes', tip: 'Lotes', permission: 'pecuaria:lotes:view', essential: true },
+          { href: '/dashboard/pecuaria/importar', icon: Upload, label: 'Importar Planilhas', tip: 'Importar CSV/Excel', permission: 'pecuaria:lotes:view' },
+          { href: '/dashboard/pecuaria/manejos/planejamento', icon: CalendarClock, label: 'Planejamento de Manejos', tip: 'Planejamento', permission: 'pecuaria:manejos:view' },
+          { href: '/dashboard/pecuaria/genetica', icon: Dna, label: 'Genética', tip: 'DEP e acasalamentos', permission: 'pecuaria:reproducao:view' },
+        ],
+      },
+      {
+        key: 'P1-saude',
+        label: '③ Saúde & Nutrição',
+        icon: Syringe,
+        items: [
+          { href: '/dashboard/pecuaria/manejo', icon: Syringe, label: 'Manejos Sanitários', tip: 'Tratamentos', permission: 'pecuaria:manejos:view' },
+          { href: '/dashboard/pecuaria/confinamento', icon: Warehouse, label: 'Confinamento', tip: 'TMR e cochos', permission: 'pecuaria:confinamento:view' },
+        ],
+      },
+      {
+        key: 'P1-leite',
+        label: '④ Leite',
+        icon: Milk,
+        items: [
+          { href: '/dashboard/pecuaria/leite', icon: Milk, label: 'Produção de Leite', tip: 'Qualidade e destino', permission: 'pecuaria:leite:view' },
+        ],
+      },
+    ],
+  },
+
   // ── CLIMA E PREVISÃO ──
   {
     key: 'C1',
     label: 'Clima e Previsão',
     icon: CloudSun,
+    category: 'operacional',
     sections: [
       {
         key: 'C1-visao-geral',
@@ -265,7 +334,9 @@ export const MODULOS_OPERACIONAIS: SidebarModuleGroup[] = [
     key: 'O1',
     label: 'Estoque & Suprimento',
     icon: Warehouse,
+    category: 'operacional',
     moduleId: 'O2_ESTOQUE',
+    essential: true,
     sections: [
       {
         key: 'O1-dashboard',
@@ -282,7 +353,7 @@ export const MODULOS_OPERACIONAIS: SidebarModuleGroup[] = [
         moduleId: 'O3_COMPRAS',
         items: [
           { href: '/suprimentos/compras/solicitacoes', icon: ClipboardList, label: 'Solicitações de Compra', tip: 'Gestão de Solicitações', permission: 'operacional:compras:view' },
-          { href: '/suprimentos/compras', icon: ShoppingCart, label: 'Pedidos de Compra', tip: 'POs', permission: 'operacional:compras:view', exact: true },
+          { href: '/suprimentos/compras', icon: ShoppingCart, label: 'Pedidos de Compra', tip: 'POs', permission: 'operacional:compras:view', exact: true, essential: true },
           { href: '/dashboard/operacional/fornecedores', icon: Users, label: 'Fornecedores', tip: 'Suppliers', permission: 'estoque:fornecedores:view' },
         ],
       },
@@ -292,7 +363,7 @@ export const MODULOS_OPERACIONAIS: SidebarModuleGroup[] = [
         icon: Package,
         items: [
           { href: '/suprimentos/saldos', icon: Activity, label: 'Saldos de Estoque', tip: 'Saldos', permission: 'estoque:saldo:view' },
-          { href: '/suprimentos/estoque', icon: Package, label: 'Almoxarifado', tip: 'Inventário', permission: 'estoque:movimentacoes:view' },
+          { href: '/suprimentos/estoque', icon: Package, label: 'Almoxarifado', tip: 'Inventário', permission: 'estoque:movimentacoes:view', essential: true },
           { href: '/suprimentos/lotes', icon: Layers, label: 'Lotes de Estoque', tip: 'Lotes', permission: 'estoque:lotes:view' },
           { href: '/suprimentos/requisicoes', icon: FileCheck, label: 'Requisições', tip: 'Requisições', permission: 'estoque:movimentacoes:view' },
         ],
@@ -305,6 +376,7 @@ export const MODULOS_OPERACIONAIS: SidebarModuleGroup[] = [
     key: 'O1-FROTA',
     label: 'Frota & Manutenção',
     icon: Tractor,
+    category: 'operacional',
     moduleId: 'O1_FROTA',
     sections: [
       {
@@ -335,65 +407,11 @@ export const MODULOS_OPERACIONAIS: SidebarModuleGroup[] = [
     ],
   },
 
-  // ③ PECUÁRIA — estrutura → rebanho → saúde → resultados
-  {
-    key: 'P1',
-    label: 'Pecuária',
-    icon: Beef,
-    moduleId: 'P1_REBANHO',
-    sections: [
-      {
-        key: 'P1-dashboard',
-        label: 'Dashboard',
-        icon: LayoutDashboard,
-        items: [
-          { href: '/dashboard/pecuaria', icon: LayoutDashboard, label: 'Painel de Rebanhos', tip: 'Dashboard', permission: 'pecuaria:dashboard:view', exact: true },
-          { href: '/dashboard/pecuaria/sync-campo', icon: RefreshCcw, label: 'Sync Campo', tip: 'Monitoramento de Sincronização', permission: 'pecuaria:sync_campo:view' },
-        ],
-      },
-      {
-        key: 'P1-estrutura',
-        label: '① Estrutura',
-        icon: MapPin,
-        items: [
-          { href: '/dashboard/pecuaria/piquetes', icon: MapPin, label: 'Piquetes & Pastos', tip: 'Pastos', permission: 'pecuaria:piquetes:view' },
-        ],
-      },
-      {
-        key: 'P1-rebanho',
-        label: '② Rebanho',
-        icon: Beef,
-        items: [
-          { href: '/dashboard/pecuaria/animais', icon: Beef, label: 'Meus Animais', tip: 'Animais', permission: 'pecuaria:animais:view' },
-          { href: '/dashboard/pecuaria/lotes', icon: ClipboardList, label: 'Lotes', tip: 'Lotes', permission: 'pecuaria:lotes:view' },
-          { href: '/dashboard/pecuaria/importar', icon: Upload, label: 'Importar Planilhas', tip: 'Importar CSV/Excel', permission: 'pecuaria:lotes:view' },
-          { href: '/dashboard/pecuaria/manejos/planejamento', icon: CalendarClock, label: 'Planejamento de Manejos', tip: 'Planejamento', permission: 'pecuaria:manejos:view' },
-          { href: '/dashboard/pecuaria/genetica', icon: Dna, label: 'Genética', tip: 'DEP e acasalamentos', permission: 'pecuaria:reproducao:view' },
-        ],
-      },
-      {
-        key: 'P1-saude',
-        label: '③ Saúde & Nutrição',
-        icon: Syringe,
-        items: [
-          { href: '/dashboard/pecuaria/manejo', icon: Syringe, label: 'Manejos Sanitários', tip: 'Tratamentos', permission: 'pecuaria:manejos:view' },
-          { href: '/dashboard/pecuaria/confinamento', icon: Warehouse, label: 'Confinamento', tip: 'TMR e cochos', permission: 'pecuaria:confinamento:view' },
-        ],
-      },
-      {
-        key: 'P1-leite',
-        label: '④ Leite',
-        icon: Milk,
-        items: [
-          { href: '/dashboard/pecuaria/leite', icon: Milk, label: 'Produção de Leite', tip: 'Qualidade e destino', permission: 'pecuaria:leite:view' },
-        ],
-      },
-    ],
-  },
   {
     key: 'O4-BALANCA',
     label: 'Balança (Pondaxis)',
     icon: Scale,
+    category: 'operacional',
     moduleId: 'O4_BALANCA',
     sections: [
       {
@@ -420,14 +438,16 @@ export const MODULOS_OPERACIONAIS: SidebarModuleGroup[] = [
     key: 'F1',
     label: 'Financeiro',
     icon: Receipt,
+    category: 'controle',
     moduleId: 'F1_TESOURARIA',
+    essential: true,
     sections: [
       {
         key: 'F1-dashboard',
         label: 'Dashboard',
         icon: LayoutDashboard,
         items: [
-          { href: '/dashboard/financeiro', icon: LayoutDashboard, label: 'Painel Financeiro', tip: 'Dashboard', permission: 'financeiro:dashboard:view', exact: true },
+          { href: '/dashboard/financeiro', icon: LayoutDashboard, label: 'Painel Financeiro', tip: 'Dashboard', permission: 'financeiro:dashboard:view', exact: true, essential: true },
         ],
       },
       {
@@ -435,8 +455,8 @@ export const MODULOS_OPERACIONAIS: SidebarModuleGroup[] = [
         label: '① Receitas & Vendas',
         icon: CreditCard,
         items: [
-          { href: '/dashboard/financeiro/receitas', icon: CreditCard, label: 'Minhas Receitas', tip: 'Vendas', permission: 'financeiro:receitas:view' },
-          { href: '/dashboard/financeiro/romaneios', icon: Wheat, label: 'Romaneios de Colheita', tip: 'Romaneios', permission: 'agricola:colheita:view' },
+          { href: '/dashboard/financeiro/receitas', icon: CreditCard, label: 'Minhas Receitas', tip: 'Vendas', permission: 'financeiro:receitas:view', essential: true },
+          { href: '/agricola/romaneios', icon: Wheat, label: 'Romaneios de Colheita', tip: 'Romaneios', permission: 'agricola:colheita:view' },
         ],
       },
       {
@@ -444,7 +464,7 @@ export const MODULOS_OPERACIONAIS: SidebarModuleGroup[] = [
         label: '② Despesas & Custos',
         icon: Wallet,
         items: [
-          { href: '/dashboard/financeiro/despesas', icon: Wallet, label: 'Minhas Despesas', tip: 'Gastos', permission: 'financeiro:despesas:view' },
+          { href: '/dashboard/financeiro/despesas', icon: Wallet, label: 'Minhas Despesas', tip: 'Gastos', permission: 'financeiro:despesas:view', essential: true },
           { href: '/dashboard/financeiro/ordens-pagamento', icon: ClipboardList, label: 'Ordens de Pagamento', tip: 'Remessas e homologação', permission: 'financeiro:despesas:view' },
         ],
       },
@@ -464,9 +484,9 @@ export const MODULOS_OPERACIONAIS: SidebarModuleGroup[] = [
         items: [
           { href: '/dashboard/financeiro/planos-conta', icon: Landmark, label: 'Planos de Conta', tip: 'Contas', permission: 'financeiro:categorias:view' },
           { href: '/dashboard/financeiro/custos', icon: Wallet, label: 'Custos ABC', tip: 'Rateio e centro de custos', minimumTier: 'PROFISSIONAL', permission: 'financeiro:centro_custo:view' },
-          { href: '/dashboard/financeiro/fluxo-caixa', icon: BarChart3, label: 'Fluxo de Caixa', tip: 'Caixa', permission: 'financeiro:fluxo_caixa:view' },
+          { href: '/dashboard/financeiro/fluxo-caixa', icon: BarChart3, label: 'Fluxo de Caixa', tip: 'Caixa', permission: 'financeiro:fluxo_caixa:view', essential: true },
           { href: '/dashboard/financeiro/lancamentos', icon: ClipboardList, label: 'Lançamentos Operacionais', tip: 'Análise por Safra', permission: 'financeiro:lancamentos:view' },
-          { href: '/dashboard/financeiro/dre', icon: FileText, label: 'DRE Operacional', tip: 'Resultado por Safra', permission: 'financeiro:dre:view' },
+          { href: '/dashboard/financeiro/dre', icon: FileText, label: 'DRE Operacional', tip: 'Resultado por Safra', permission: 'financeiro:dre:view', essential: true },
           { href: '/dashboard/financeiro/viabilidade', icon: TrendingUp, label: 'Viabilidade (VPL/TIR)', tip: 'Payback, VPL, TIR e TMA', permission: 'financeiro:dre:view' },
         ],
       },
@@ -500,6 +520,7 @@ export const MODULOS_OPERACIONAIS: SidebarModuleGroup[] = [
     key: 'RH',
     label: 'Recursos Humanos',
     icon: Users,
+    category: 'controle',
     moduleId: 'RH1_REMUNERACAO',
     sections: [
       {
@@ -536,6 +557,7 @@ export const MODULOS_OPERACIONAIS: SidebarModuleGroup[] = [
     key: 'RH2',
     label: 'Segurança do Trabalho',
     icon: Shield,
+    category: 'controle',
     moduleId: 'RH2_SEGURANCA',
     sections: [
       {
@@ -554,6 +576,7 @@ export const MODULOS_OPERACIONAIS: SidebarModuleGroup[] = [
     key: 'AM1',
     label: 'Ambiental',
     icon: Trees,
+    category: 'controle',
     moduleId: 'AM1_COMPLIANCE',
     sections: [
       {
@@ -596,6 +619,7 @@ export const MODULOS_OPERACIONAIS: SidebarModuleGroup[] = [
     key: 'IA1',
     label: 'Copiloto IA',
     icon: BrainCircuit,
+    category: 'controle',
     moduleId: 'EXT_IA',
     sections: [
       {
@@ -630,7 +654,8 @@ export const MODULOS_OPERACIONAIS: SidebarModuleGroup[] = [
   {
     key: 'CAMPO',
     label: 'Campo PWA',
-    icon: Sprout,
+    icon: Smartphone,
+    category: 'operacional',
     moduleId: 'A2_CAMPO',
     sections: [
       {

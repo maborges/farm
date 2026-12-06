@@ -127,8 +127,8 @@ export function DashboardActionGrid({
 
   return (
     <QuickActionGrid
-      label="Ações & Atalhos Operacionais"
-      columnsClassName="grid-cols-2 sm:grid-cols-4 lg:grid-cols-8"
+      label="Atalhos operacionais"
+      columnsClassName="grid-cols-2 sm:grid-cols-4 xl:grid-cols-8"
       actions={actions}
     />
   );

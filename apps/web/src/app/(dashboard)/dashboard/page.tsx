@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
 import { useHasModule, useModules } from "@/hooks/use-has-module";
@@ -7,10 +8,11 @@ import { usePermission } from "@/hooks/use-permission";
 import { apiFetch } from "@/lib/api";
 import type { ModuleId } from "@/types/global";
 import { useAppStore } from "@/lib/stores/app-store";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/shared/empty-state";
 import { PageHeader } from "@/components/shared/page-header";
+import { ProducerSafraCommand } from "@/components/dashboard/producer-safra-command";
+import { SafraCreateDialog } from "@/components/agricola/safra-create-dialog";
 import { DashboardAlertsCard, type AlertSummaryPayload } from "@/components/dashboard/dashboard-alerts-card";
 import { DashboardCopilotCard } from "@/components/dashboard/dashboard-copilot-card";
 import { DashboardMaturidadeCard } from "@/components/dashboard/dashboard-maturidade-card";
@@ -273,6 +275,8 @@ function DashboardContent() {
   const isImpersonating = Boolean(impersonation?.active);
   const isReady = _hasHydrated && !!tenant && (!user?.is_superuser || isImpersonating);
 
+  const [isCreateSafraOpen, setIsCreateSafraOpen] = useState(false);
+
   const canViewSafras = usePermission("agricola:safras:view");
   const canViewTarefas = usePermission("campo:tarefas:view");
   const canViewEstoque = usePermission("estoque:movimentacoes:view");
@@ -328,14 +332,6 @@ function DashboardContent() {
     );
   }
 
-  const statusLabel = profile.isMixed
-    ? "Fazenda mista"
-    : profile.hasAgriculture
-      ? "Perfil agrícola"
-      : profile.hasLivestock
-        ? "Perfil pecuário"
-        : "Perfil operacional";
-
   const financeData = financeiroQuery.data;
   const operationalData = operacionalQuery.data;
   const agricolaData = agricolaQuery.data;
@@ -357,37 +353,35 @@ function DashboardContent() {
   return (
     <div className="flex flex-1 flex-col gap-6 p-6">
       <PageHeader
-        title="Visão do Dia"
-        description={`Central operacional de ${contextoLabel}. O que precisa da sua atenção agora.`}
+        title="Painel do Produtor"
+        description={`Acompanhe sua safra ativa, o próximo passo e a saúde financeira de ${contextoLabel}.`}
         icon={<LayoutDashboard className="text-primary" size={22} />}
         breadcrumbs={[
-          { label: "Dashboard", href: "/dashboard" },
-          { label: "Visão do Dia" },
+          { label: "Início", href: "/dashboard" },
+          { label: "Painel do Produtor" },
         ]}
       />
 
-      <div className="flex flex-wrap items-center gap-2">
-        <Badge variant="secondary" className="rounded-sm">
-          {statusLabel}
-        </Badge>
-        {profile.isMixed && <Badge className="rounded-sm bg-primary/10 text-primary border-primary/20">Ambos os domínios</Badge>}
-        {!profile.hasFinance && <Badge variant="outline" className="rounded-sm">Financeiro indisponível</Badge>}
-        {!profile.hasAgriculture && <Badge variant="outline" className="rounded-sm">Agricultura indisponível</Badge>}
-        {!profile.hasLivestock && <Badge variant="outline" className="rounded-sm">Pecuária indisponível</Badge>}
-      </div>
-
-      <DashboardMaturidadeCard unidadeProdutivaId={activeFazendaId} />
-
-      {/* CENTRAL DE COMANDOS & ATALHOS OPERACIONAIS (Todos disponíveis e agrupados em formato de botão com ícone e descritivo) */}
-      <DashboardActionGrid
+      {/* COMANDO DA SAFRA ATIVA + CAIXA + CUSTO + PROJEÇÃO */}
+      <ProducerSafraCommand
+        isReady={isReady}
+        canViewSafras={canViewSafras}
         hasAgriculture={profile.hasAgriculture}
         hasFinance={profile.hasFinance}
-        hasLivestock={profile.hasLivestock}
-        canViewSafras={canViewSafras}
-        canViewTarefas={canViewTarefas}
-        canViewEstoque={canViewEstoque}
-        canViewFinanceiro={canViewFinanceiro}
-        canViewPecuaria={canViewPecuaria}
+        caixaAtual={financeData ? financeData.saldo_mes : null}
+        aReceber={financeData ? financeData.total_a_receber : null}
+        aPagar={financeData ? financeData.total_a_pagar : null}
+        onCreateSafra={() => setIsCreateSafraOpen(true)}
+      />
+
+      {/* GUIA DE PRIMEIROS PASSOS (Apenas quando houver pendências de configuração inicial) */}
+      <FirstStepsCard
+        isLoading={firstStepsIsLoading}
+        hasProperty={unidadesProdutivasAutorizadas.length > 0}
+        hasHarvest={Boolean(agricolaData?.kpis.total_safras_ativas)}
+        hasOperation={Boolean(operationalData?.concluidas)}
+        hasFinance={profile.hasFinance}
+        hasFinanceData={hasFinancialData(financeData)}
       />
 
       {/* PRECISA DE ATENÇÃO (Prioridade máxima de acompanhamento) */}
@@ -499,15 +493,19 @@ function DashboardContent() {
         <Button asChild variant="link" className="w-fit px-0 text-xs text-muted-foreground"><Link href="/aprendizado"><BookOpen className="mr-1 size-3.5" aria-hidden="true" />Aprenda a usar melhor a plataforma</Link></Button>
       </div>
 
-      {/* GUIA DE PRIMEIROS PASSOS (Apenas quando houver pendências de configuração inicial) */}
-      <FirstStepsCard
-        isLoading={firstStepsIsLoading}
-        hasProperty={unidadesProdutivasAutorizadas.length > 0}
-        hasHarvest={Boolean(agricolaData?.kpis.total_safras_ativas)}
-        hasOperation={Boolean(operationalData?.concluidas)}
+      {/* CENTRAL DE COMANDOS & MATURIDADE */}
+      <DashboardActionGrid
+        hasAgriculture={profile.hasAgriculture}
         hasFinance={profile.hasFinance}
-        hasFinanceData={hasFinancialData(financeData)}
+        hasLivestock={profile.hasLivestock}
+        canViewSafras={canViewSafras}
+        canViewTarefas={canViewTarefas}
+        canViewEstoque={canViewEstoque}
+        canViewFinanceiro={canViewFinanceiro}
+        canViewPecuaria={canViewPecuaria}
       />
+
+      <DashboardMaturidadeCard unidadeProdutivaId={activeFazendaId} />
 
       {/* INDICADORES RESUMIDOS */}
       <div className="mt-8 border-t pt-8 space-y-6">
@@ -677,6 +675,12 @@ function DashboardContent() {
           </SectionShell>
         )}
       </div>
+      {isCreateSafraOpen && (
+        <SafraCreateDialog
+          open={isCreateSafraOpen}
+          onOpenChange={setIsCreateSafraOpen}
+        />
+      )}
     </div>
   );
 }

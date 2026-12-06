@@ -50,6 +50,7 @@ import {
     CORE_CADASTROS,
     MODULOS_OPERACIONAIS,
     BACKOFFICE_SECTIONS,
+    type SidebarModuleGroup,
 } from "@/lib/sidebar-config";
 import {
     getSidebarModuleFromPath,
@@ -97,31 +98,11 @@ function itemMatchesSearch(item: SearchableItem, query: string) {
     return haystack.includes(query);
 }
 
-// Active button style per module
+// Active button style shared across all module & section groups
 const activeMenuClass =
-    "relative data-[active=true]:bg-primary/5 data-[active=true]:text-primary data-[active=true]:font-semibold before:absolute before:left-0 before:top-1 before:bottom-1 before:w-[2px] before:bg-primary before:rounded-full before:opacity-0 data-[active=true]:before:opacity-100 transition-all";
-
-const moduleActive: Record<string, string> = {
-    A1: activeMenuClass,
-    P1: activeMenuClass,
-    F1: activeMenuClass,
-    O1: activeMenuClass,
-    "O4-BALANCA": activeMenuClass,
-    RH: activeMenuClass,
-    RH2: activeMenuClass,
-    AM1: activeMenuClass,
-};
+    "relative data-[active=true]:bg-primary/5 data-[active=true]:text-primary data-[active=true]:font-semibold before:absolute before:left-0 before:top-1 before:bottom-1 before:w-[2px] before:bg-primary before:rounded-full before:opacity-0 data-[active=true]:before:opacity-100 transition-colors duration-150";
 
 const backofficeActive = activeMenuClass;
-
-// Get active style for a section header based on the module key
-function getSectionActiveStyle(moduleKey: string) {
-    const activeClass = moduleActive[moduleKey] || "data-[active=true]:bg-primary/5 data-[active=true]:text-primary";
-    return cn(
-        "w-full px-1.5 py-0.5 text-xs font-semibold text-muted-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground",
-        activeClass
-    );
-}
 
 function BackofficeNav({
     pathname,
@@ -253,6 +234,14 @@ export function AppSidebar() {
                 : Laptop;
 
     const { moduleGroups, coreSections, backofficeSections, accessItems, settingsItems, activeModule, activeBackofficeSection } = useVisibleNavigation();
+    const operacionalModules = useMemo(
+        () => moduleGroups.filter((moduleGroup) => moduleGroup.category === "operacional"),
+        [moduleGroups]
+    );
+    const controleModules = useMemo(
+        () => moduleGroups.filter((moduleGroup) => moduleGroup.category === "controle"),
+        [moduleGroups]
+    );
 
     // ── Unified toggle state ───────────────────────────────────────────────
     // Each key maps to "auto" | "open" | "closed"
@@ -347,7 +336,7 @@ export function AppSidebar() {
                     group: moduleGroup.label,
                     section: section.label,
                     moduleId: section.moduleId ?? moduleGroup.moduleId,
-                    activeClassName: moduleActive[moduleGroup.key as keyof typeof moduleActive],
+                    activeClassName: activeMenuClass,
                 }))
             ),
         }));
@@ -447,6 +436,75 @@ export function AppSidebar() {
     // ── Resolved module/section state for Cadastros ────────────────────────
     const isCadastrosOpen = isModuleOpen("CADASTROS");
     const cadastrosSubmenuId = "sidebar-module-CADASTROS";
+
+    const renderModuleGroup = (moduleGroup: SidebarModuleGroup) => {
+        const moduleKey = moduleGroup.key as ModuleKey;
+        const moduleIsOpen = isModuleOpen(moduleKey);
+        const moduleSubmenuId = `sidebar-module-${moduleGroup.key}`;
+        const moduleIsActive = moduleGroup.sections.some((section) =>
+            section.items.some((item) => isItemActive(item.href, pathname, searchParams, item.exact))
+        );
+
+        return (
+            <ModuleGate key={moduleGroup.key} moduleId={moduleGroup.moduleId}>
+                <SidebarMenuItem>
+                    <SidebarMenuButton
+                        onClick={() => handleModuleToggle(moduleKey)}
+                        isActive={moduleIsActive}
+                        tooltip={moduleGroup.label}
+                        className={activeMenuClass}
+                        aria-expanded={moduleIsOpen}
+                        aria-controls={moduleSubmenuId}
+                    >
+                        <moduleGroup.icon className="size-3.5 text-primary" />
+                        <span className="font-semibold">{moduleGroup.label}</span>
+                        {moduleIsOpen ? <ChevronDown className="ml-auto size-3.5 " /> : <ChevronRight className="ml-auto size-3.5 " />}
+                    </SidebarMenuButton>
+
+                    {moduleIsOpen && (
+                        <SidebarMenuSub id={moduleSubmenuId}>
+                            {moduleGroup.sections.map((section) => {
+                                const visibleItems = section.items.filter(
+                                    (item) =>
+                                        (!item.minimumTier || tierAtLeast(activePlanTier, item.minimumTier)) &&
+                                        canSeeTenantItem(user, item.permission)
+                                );
+                                if (visibleItems.length === 0) {
+                                    return null;
+                                }
+                                const sectionModuleId = section.moduleId ?? moduleGroup.moduleId;
+
+                                return (
+                                    <ModuleGate key={section.key} moduleId={sectionModuleId}>
+                                        <React.Fragment>
+                                            <SidebarMenuSubItem>
+                                                <div className="px-2 pb-1 pt-2 text-xs font-semibold text-foreground/75">
+                                                    {section.label}
+                                                </div>
+                                            </SidebarMenuSubItem>
+                                            {visibleItems.map((item) => (
+                                                <SidebarMenuSubItem key={`${item.href}-${item.label}`}>
+                                                    <SidebarMenuSubButton title={item.tip} isActive={isItemActive(item.href, pathname, searchParams, item.exact)} render={<Link href={item.href} onClick={handleNavigation} />}>
+                                                        <item.icon className="size-3.5 flex-shrink-0 text-primary" />
+                                                        <span className="truncate">{item.label}</span>
+                                                        {item.alertBadge && hasCadernoAlerta && (
+                                                            <Badge variant="destructive" className="ml-auto">
+                                                                <AlertCircle className="size-3" />
+                                                            </Badge>
+                                                        )}
+                                                    </SidebarMenuSubButton>
+                                                </SidebarMenuSubItem>
+                                            ))}
+                                        </React.Fragment>
+                                    </ModuleGate>
+                                );
+                            })}
+                        </SidebarMenuSub>
+                    )}
+                </SidebarMenuItem>
+            </ModuleGate>
+        );
+    };
 
     return (
         <Sidebar collapsible="icon">
@@ -649,153 +707,75 @@ export function AppSidebar() {
                                                     </SidebarGroup>
                                                 )}
 
-                                                {/* ── Módulos ───────────────────────────────── */}
-                                                {tenant && (
+                                                {/* ── Cadastros (Core) ──────────────────────── */}
+                                                {tenant && coreSections.length > 0 && (
                                                     <SidebarGroup>
-                                                        <SidebarGroupLabel>Módulos</SidebarGroupLabel>
+                                                        <SidebarGroupLabel>Cadastros</SidebarGroupLabel>
                                                         <SidebarGroupContent>
                                                             <SidebarMenu>
+                                                                <SidebarMenuItem>
+                                                                    <SidebarMenuButton
+                                                                        onClick={() => handleModuleToggle("CADASTROS")}
+                                                                        isActive={pathname.startsWith("/cadastros")}
+                                                                        tooltip="Cadastros.."
+                                                                        className={activeMenuClass}
+                                                                        aria-expanded={isCadastrosOpen}
+                                                                        aria-controls={cadastrosSubmenuId}
+                                                                    >
+                                                                        {CORE_CADASTROS[0]?.icon && (() => {
+                                                                            const Icon = CORE_CADASTROS[0].icon;
+                                                                            return <Icon className="size-3.5 text-primary" />;
+                                                                        })()}
+                                                                        <span className="font-semibold">Cadastros</span>
+                                                                        {isCadastrosOpen ? <ChevronDown className="ml-auto size-3.5 " /> : <ChevronRight className="ml-auto size-3.5 " />}
+                                                                    </SidebarMenuButton>
+                                                                    {isCadastrosOpen && (
+                                                                        <SidebarMenuSub id={cadastrosSubmenuId}>
+                                                                            {coreSections.map((section) => (
+                                                                                <React.Fragment key={section.key}>
+                                                                                    <SidebarMenuSubItem>
+                                                                                        <div className="px-2 pb-1 pt-2 text-xs font-semibold text-foreground/75">
+                                                                                            {section.label}
+                                                                                        </div>
+                                                                                    </SidebarMenuSubItem>
 
-                                                                {/* CORE — Cadastros e Tabelas Compartilhadas */}
-                                                                {coreSections.length > 0 && (
-                                                                    <SidebarMenuItem>
-                                                                        <SidebarMenuButton
-                                                                            onClick={() => handleModuleToggle("CADASTROS")}
-                                                                            isActive={pathname.startsWith("/cadastros")}
-                                                                            tooltip="Cadastros.."
-                                                                            aria-expanded={isCadastrosOpen}
-                                                                            aria-controls={cadastrosSubmenuId}
-                                                                        >
-                                                                            {CORE_CADASTROS[0]?.icon && (() => {
-                                                                                const Icon = CORE_CADASTROS[0].icon;
-                                                                                return <Icon className="size-3.5 text-primary" />;
-                                                                            })()}
-                                                                            <span className="font-semibold">Cadastros</span>
-                                                                            {isCadastrosOpen ? <ChevronDown className="ml-auto size-3.5 " /> : <ChevronRight className="ml-auto size-3.5 " />}
-                                                                        </SidebarMenuButton>
-                                                                        {isCadastrosOpen && (
-                                                                            <SidebarMenuSub id={cadastrosSubmenuId}>
-                                                                                {coreSections.map((section) => (
-                                                                                    <React.Fragment key={section.key}>
-                                                                                        {/* Seção de label */}
-                                                                                        <SidebarMenuSubItem>
-                                                                                            <div className="px-2 py-1.5 text-[10px] font-semibold text-muted-foreground/60">
-                                                                                                {section.label}
-                                                                                            </div>
+                                                                                    {section.items.map((item) => (
+                                                                                        <SidebarMenuSubItem key={`${item.href}-${item.label}`}>
+                                                                                            <SidebarMenuSubButton title={item.tip} isActive={isItemActive(item.href, pathname, searchParams, item.exact)} render={<Link href={item.href} onClick={handleNavigation} />}>
+                                                                                                <item.icon className="size-3.5 flex-shrink-0 text-primary" />
+                                                                                                <span className="truncate">{item.label}</span>
+                                                                                            </SidebarMenuSubButton>
                                                                                         </SidebarMenuSubItem>
+                                                                                    ))}
+                                                                                </React.Fragment>
+                                                                            ))}
+                                                                        </SidebarMenuSub>
+                                                                    )}
+                                                                </SidebarMenuItem>
+                                                            </SidebarMenu>
+                                                        </SidebarGroupContent>
+                                                    </SidebarGroup>
+                                                )}
 
-                                                                                        {/* Items dessa seção */}
-                                                                                        {section.items.map((item) => (
-                                                                                            <SidebarMenuSubItem key={`${item.href}-${item.label}`}>
-                                                                                                <SidebarMenuSubButton title={item.tip} isActive={isItemActive(item.href, pathname, searchParams, item.exact)} render={<Link href={item.href} onClick={handleNavigation} />}>
-                                                                                                    <item.icon className="size-3.5 flex-shrink-0 text-primary" />
-                                                                                                    <span>{item.label}</span>
-                                                                                                </SidebarMenuSubButton>
-                                                                                            </SidebarMenuSubItem>
-                                                                                        ))}
-                                                                                    </React.Fragment>
-                                                                                ))}
-                                                                            </SidebarMenuSub>
-                                                                        )}
-                                                                    </SidebarMenuItem>
-                                                                )}
+                                                {/* ── Módulos Operacionais ──────────────────── */}
+                                                {tenant && operacionalModules.length > 0 && (
+                                                    <SidebarGroup>
+                                                        <SidebarGroupLabel>Operacional</SidebarGroupLabel>
+                                                        <SidebarGroupContent>
+                                                            <SidebarMenu>
+                                                                {operacionalModules.map(renderModuleGroup)}
+                                                            </SidebarMenu>
+                                                        </SidebarGroupContent>
+                                                    </SidebarGroup>
+                                                )}
 
-                                                                {/* Módulos Operacionais */}
-                                                                {moduleGroups.map((moduleGroup) => {
-                                                                    const moduleKey = moduleGroup.key as ModuleKey;
-                                                                    const moduleIsOpen = isModuleOpen(moduleKey);
-                                                                    const moduleSubmenuId = `sidebar-module-${moduleGroup.key}`;
-                                                                    const moduleIsActive = moduleGroup.sections.some((section) =>
-                                                                        section.items.some((item) => isItemActive(item.href, pathname, searchParams, item.exact))
-                                                                    );
-
-                                                                    return (
-                                                                        <ModuleGate key={moduleGroup.key} moduleId={moduleGroup.moduleId}>
-                                                                            <SidebarMenuItem>
-                                                                                <SidebarMenuButton
-                                                                                    onClick={() => handleModuleToggle(moduleKey)}
-                                                                                    isActive={moduleIsActive}
-                                                                                    tooltip={moduleGroup.label}
-                                                                                    className={cn(moduleActive[moduleGroup.key as keyof typeof moduleActive] || "data-[active=true]:bg-primary/10 data-[active=true]:text-primary")}
-                                                                                    aria-expanded={moduleIsOpen}
-                                                                                    aria-controls={moduleSubmenuId}
-                                                                                >
-                                                                                    <moduleGroup.icon className="size-3.5 text-primary" />
-                                                                                    <span className="font-semibold">{moduleGroup.label}</span>
-                                                                                    {moduleIsOpen ? <ChevronDown className="ml-auto size-3.5 " /> : <ChevronRight className="ml-auto size-3.5 " />}
-                                                                                </SidebarMenuButton>
-
-                                                                                {moduleIsOpen && (
-                                                                                    <SidebarMenuSub id={moduleSubmenuId}>
-                                                                                        {moduleGroup.sections.map((section) => {
-                                                                                            const visibleItems = section.items.filter(
-                                                                                                (item) =>
-                                                                                                    (!item.minimumTier || tierAtLeast(activePlanTier, item.minimumTier)) &&
-                                                                                                    canSeeTenantItem(user, item.permission)
-                                                                                            );
-                                                                                            if (visibleItems.length === 0) {
-                                                                                                return null;
-                                                                                            }
-                                                                                            const isDirectGroup = section.label === "Dashboard" || section.label === "Visão Geral";
-
-                                                                                            const sectionModuleId = section.moduleId ?? moduleGroup.moduleId;
-
-                                                                                            if (isDirectGroup) {
-                                                                                                return (
-                                                                                                    <ModuleGate key={section.key} moduleId={sectionModuleId}>
-                                                                                                        {visibleItems.map((item) => (
-                                                                                                            <SidebarMenuSubItem key={`${item.href}-${item.label}`} className="mb-1">
-                                                                                                                <SidebarMenuSubButton title={item.tip} isActive={isItemActive(item.href, pathname, searchParams, item.exact)} render={<Link href={item.href} onClick={handleNavigation} />} className="font-semibold text-primary">
-                                                                                                                    <item.icon className="size-3.5 flex-shrink-0" />
-                                                                                                                    <span className="truncate">{item.label}</span>
-                                                                                                                    {item.alertBadge && hasCadernoAlerta && (
-                                                                                                                        <Badge variant="destructive" className="ml-auto">
-                                                                                                                            <AlertCircle className="size-3" />
-                                                                                                                        </Badge>
-                                                                                                                    )}
-                                                                                                                </SidebarMenuSubButton>
-                                                                                                            </SidebarMenuSubItem>
-                                                                                                        ))}
-                                                                                                    </ModuleGate>
-                                                                                                );
-                                                                                            }
-
-                                                                                            return (
-                                                                                                <ModuleGate key={section.key} moduleId={sectionModuleId}>
-                                                                                                    <React.Fragment>
-                                                                                                        <SidebarMenuSubItem>
-                                                                                                            <div className={cn(
-                                                                                                                "px-1.5 pb-1 pt-2 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground/70",
-                                                                                                                getSectionActiveStyle(moduleGroup.key)
-                                                                                                            )}>
-                                                                                                                {section.label}
-                                                                                                            </div>
-                                                                                                        </SidebarMenuSubItem>
-                                                                                                        {visibleItems.map((item) => (
-                                                                                                            <SidebarMenuSubItem key={`${item.href}-${item.label}`}>
-                                                                                                                <SidebarMenuSubButton title={item.tip} isActive={isItemActive(item.href, pathname, searchParams, item.exact)} render={<Link href={item.href} onClick={handleNavigation} />}>
-                                                                                                                    <item.icon className="size-3.5 flex-shrink-0 text-primary" />
-                                                                                                                    <span className="truncate">{item.label}</span>
-                                                                                                                    {item.alertBadge && hasCadernoAlerta && (
-                                                                                                                        <Badge variant="destructive" className="ml-auto">
-                                                                                                                            <AlertCircle className="size-3" />
-                                                                                                                        </Badge>
-                                                                                                                    )}
-                                                                                                                </SidebarMenuSubButton>
-                                                                                                            </SidebarMenuSubItem>
-                                                                                                        ))}
-                                                                                                    </React.Fragment>
-                                                                                                </ModuleGate>
-                                                                                            );
-                                                                                        })}
-                                                                                    </SidebarMenuSub>
-                                                                                )}
-                                                                            </SidebarMenuItem>
-                                                                        </ModuleGate>
-                                                                    );
-                                                                })}
-
-
+                                                {/* ── Módulos de Controle ───────────────────── */}
+                                                {tenant && controleModules.length > 0 && (
+                                                    <SidebarGroup>
+                                                        <SidebarGroupLabel>Controle</SidebarGroupLabel>
+                                                        <SidebarGroupContent>
+                                                            <SidebarMenu>
+                                                                {controleModules.map(renderModuleGroup)}
                                                             </SidebarMenu>
                                                         </SidebarGroupContent>
                                                     </SidebarGroup>

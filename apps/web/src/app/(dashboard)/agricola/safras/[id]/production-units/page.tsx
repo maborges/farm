@@ -26,6 +26,7 @@ import {
   Form, FormControl, FormField, FormItem, FormLabel, FormMessage,
 } from "@/components/ui/form";
 import { ScrollArea } from "@/components/ui/scroll-area";
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { getSafraLabel } from "@/lib/safra-label";
 
 // ---------------------------------------------------------------------------
@@ -232,39 +233,38 @@ export default function ProductionUnitsPage({
       sortable: false,
       filterable: false,
       cell: (_, row) => (
-        <div className="flex items-center gap-0 justify-end">
-          <Button
-            size="icon"
-            variant="ghost"
-            className="size-7 text-primary hover:text-primary"
-            aria-label="Ver cenários"
-            asChild
-          >
-            <Link href={`/agricola/safras/${safraId}/cenarios`}>
-              <BarChart2 className="size-3.5" />
-            </Link>
-          </Button>
-          <Button
-            size="icon"
-            variant="ghost"
-            className="size-7 text-primary hover:text-primary"
-            aria-label="Editar"
-            onClick={() => setEditing(row)}
-          >
-            <Pencil className="size-3.5" />
-          </Button>
-          {row.status === "ATIVA" && (
-            <Button
-              size="icon"
-              variant="ghost"
-              className="size-7 text-destructive hover:text-destructive"
-              aria-label="Encerrar"
-              onClick={() => setEncerrandoId(row.id)}
-            >
-              <Power className="size-3.5" />
-            </Button>
-          )}
-        </div>
+        <TooltipProvider>
+          <div className="flex items-center justify-end gap-0">
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button size="icon" variant="ghost" className="size-7 text-primary hover:text-primary" aria-label="Ver cenários" asChild>
+                  <Link href={`/agricola/safras/${safraId}/cenarios`}>
+                    <BarChart2 className="size-3.5" />
+                  </Link>
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent side="top" className="text-xs">Ver cenários</TooltipContent>
+            </Tooltip>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button size="icon" variant="ghost" className="size-7 text-primary hover:text-primary" aria-label="Editar" onClick={() => setEditing(row)}>
+                  <Pencil className="size-3.5" />
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent side="top" className="text-xs">Editar</TooltipContent>
+            </Tooltip>
+            {row.status === "ATIVA" && (
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <Button size="icon" variant="ghost" className="size-7 text-destructive hover:text-destructive" aria-label="Encerrar" onClick={() => setEncerrandoId(row.id)}>
+                    <Power className="size-3.5" />
+                  </Button>
+                </TooltipTrigger>
+                <TooltipContent side="top" className="text-xs">Encerrar</TooltipContent>
+              </Tooltip>
+            )}
+          </div>
+        </TooltipProvider>
       ),
     },
   ];

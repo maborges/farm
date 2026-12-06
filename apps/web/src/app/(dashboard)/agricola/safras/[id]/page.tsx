@@ -1,31 +1,23 @@
 "use client";
 
-import { useState, useMemo } from "react";
+import { useState, useMemo, use } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { apiFetch } from "@/lib/api";
-import { use } from "react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { PageHeader } from "@/components/shared/page-header";
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { SafraTimeline } from "@/components/agricola/safra-timeline";
 import { SafraChecklist } from "@/components/agricola/safra-checklist";
 import { SafraCreateDialog } from "@/components/agricola/safra-create-dialog";
-import { QuickActionGrid } from "@/components/ui/quick-action-grid";
+import { SafraMacroJourney } from "@/components/agricola/safra-macro-journey";
+import { SafraSaudeProjecao } from "@/components/agricola/safra-saude-projecao";
 import {
-    ClipboardList, Bug, Leaf, CheckSquare, FlaskConical, Wheat, Coffee,
-    Calculator, Satellite, BookOpen, Sprout, Pencil,
-    History, ListTodo, BarChart2, ArrowRight, Layers, Gauge,
-    Package, DollarSign, AlertTriangle, Rocket, Wallet, BarChart3,
+    ClipboardList, Pencil, AlertTriangle,
 } from "lucide-react";
 import { getSafraLabel } from "@/lib/safra-label";
-import Link from "next/link";
-import { usePathname } from "next/navigation";
-import { format } from "date-fns";
-import { ptBR } from "date-fns/locale";
+import { useSearchParams } from "next/navigation";
 import { cn } from "@/lib/utils";
-import { useHasTier } from "@/hooks/use-has-tier";
 
 // ---------------------------------------------------------------------------
 // Types
@@ -116,115 +108,16 @@ const FASE_COLOR: Record<string, string> = {
     CANCELADA: "bg-red-500/10 text-red-700 dark:text-red-400 border-red-500/20",
 };
 
-function fmt(d: string | null) {
-    if (!d) return "—";
-    return format(new Date(d), "dd/MM/yyyy", { locale: ptBR });
-}
-
-// ---------------------------------------------------------------------------
-// Module groups config (mega menu)
-// ---------------------------------------------------------------------------
-
-interface NavItem {
-    href: string;
-    icon: React.ElementType;
-    label: string;
-    desc: string;
-    color: string;
-}
-
-interface NavGroup {
-    key: string;
-    label: string;
-    items: NavItem[];
-}
-
-// ---------------------------------------------------------------------------
-// KPI Strip — cenário BASE
-// ---------------------------------------------------------------------------
-
-function fmtBRL(v: number | null): string {
-    if (v === null || v === undefined) return "—";
-    return v.toLocaleString("pt-BR", { style: "currency", currency: "BRL", minimumFractionDigits: 2, maximumFractionDigits: 2 });
-}
-
-function fmtPct(receita: number | null, margem: number | null): string {
-    if (!receita || !margem || receita === 0) return "—";
-    return (margem / receita * 100).toLocaleString("pt-BR", { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + "%";
-}
-
-function fmtSc(v: number | null): string {
-    if (v === null || v === undefined) return "—";
-    return v.toLocaleString("pt-BR", { minimumFractionDigits: 3, maximumFractionDigits: 3 }) + " sc/ha";
-}
-
-interface CenarioBaseStripProps {
-    cenario: CenarioListItem;
-    safraId: string;
-}
-
-function CenarioBaseStrip({ cenario, safraId }: CenarioBaseStripProps) {
-    const margemPositiva = (cenario.margem_contribuicao_total ?? 0) >= 0;
-
-    return (
-        <div className="rounded-sm border bg-card">
-            <div className="flex items-center justify-between px-4 py-2.5 border-b">
-                <div className="flex items-center gap-2">
-                    <BarChart2 className="size-3.5 text-purple-600" />
-                    <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">Projeção BASE</span>
-                </div>
-                <Link
-                    href={`/agricola/safras/${safraId}/cenarios`}
-                    className="flex items-center gap-1 text-xs text-primary hover:underline"
-                >
-                    Ver cenários <ArrowRight className="size-3" />
-                </Link>
-            </div>
-            <div className="grid grid-cols-2 sm:grid-cols-4 divide-x divide-y sm:divide-y-0">
-                <div className="px-4 py-3">
-                    <p className="text-xs text-muted-foreground">Receita Bruta</p>
-                    <p className="text-sm font-semibold mt-0.5 tabular-nums">
-                        {fmtBRL(cenario.receita_bruta_total)}
-                    </p>
-                </div>
-                <div className="px-4 py-3">
-                    <p className="text-xs text-muted-foreground">Custo Total</p>
-                    <p className="text-sm font-semibold mt-0.5 tabular-nums">
-                        {fmtBRL(cenario.custo_total)}
-                    </p>
-                </div>
-                <div className="px-4 py-3">
-                    <p className="text-xs text-muted-foreground">Margem</p>
-                    <div className="flex items-baseline gap-1.5 mt-0.5">
-                        <p className={cn("text-sm font-semibold tabular-nums", margemPositiva ? "text-emerald-600" : "text-destructive")}>
-                            {fmtBRL(cenario.margem_contribuicao_total)}
-                        </p>
-                        <span className={cn("text-xs tabular-nums", margemPositiva ? "text-emerald-500" : "text-destructive/80")}>
-                            {fmtPct(cenario.receita_bruta_total, cenario.margem_contribuicao_total)}
-                        </span>
-                    </div>
-                </div>
-                <div className="px-4 py-3">
-                    <p className="text-xs text-muted-foreground">Ponto de Equilíbrio</p>
-                    <p className="text-sm font-semibold mt-0.5 tabular-nums">
-                        {fmtSc(cenario.ponto_equilibrio_sc_ha)}
-                    </p>
-                </div>
-            </div>
-        </div>
-    );
-}
-
 // ---------------------------------------------------------------------------
 // Page
 // ---------------------------------------------------------------------------
 
 export default function SafraDetailPage({ params }: { params: Promise<{ id: string }> }) {
     const { id } = use(params);
-    const pathname = usePathname();
+    const searchParams = useSearchParams();
+    const initialStageParam = searchParams.get("etapa");
     const queryKey = ["safra", id];
     const [isEditOpen, setIsEditOpen] = useState(false);
-    const hasProfessionalTier = useHasTier("PROFISSIONAL");
 
     const { data: safra, isLoading } = useQuery<Safra>({
         queryKey,
@@ -261,6 +154,34 @@ export default function SafraDetailPage({ params }: { params: Promise<{ id: stri
     });
 
     const cenarioBase = cenarios.find((c) => c.eh_base && c.status === "ATIVO") ?? null;
+
+    const { data: resumoFinanceiro } = useQuery<{
+        financeiro: {
+            total_operacoes: number;
+            custo_operacoes_total: number;
+            custo_por_ha: number;
+            total_romaneios: number;
+            total_sacas: number;
+            despesa_total: number;
+            receita_total: number;
+            lucro_bruto: number;
+        };
+    }>({
+        queryKey: ["safra-resumo-financeiro", id],
+        queryFn: () => apiFetch(`/agricola/dashboard/safras/${id}/resumo-financeiro`),
+        enabled: !!safra,
+        retry: false,
+    });
+
+    const { data: orcamentoResumo } = useQuery<{
+        total_planejado?: number;
+        custo_total_planejado?: number;
+    }>({
+        queryKey: ["safra-orcamento-resumo", id],
+        queryFn: () => apiFetch(`/agricola/planejamento/safras/${id}/orcamento`),
+        enabled: !!safra,
+        retry: false,
+    });
 
     const initialCultivos = useMemo(() => {
         return (cultivos ?? []).map(c => ({
@@ -304,14 +225,23 @@ export default function SafraDetailPage({ params }: { params: Promise<{ id: stri
             return s + (areaRural?.area_hectares ?? areaRural?.area_hectares_manual ?? a.area_ha ?? 0);
         }, 0), 0);
 
+    const metaTotalSacas = initialCultivos.reduce((sum, c) => {
+        const areaCultivo = c.areas.reduce((s, a) => {
+            const areaRural = areaRuralMap.get(a.area_id);
+            return s + (areaRural?.area_hectares ?? areaRural?.area_hectares_manual ?? a.area_ha ?? 0);
+        }, 0);
+        return sum + areaCultivo * (c.produtividade_meta_sc_ha ?? 0);
+    }, 0);
+
     const titulo = initialCultivos.length === 1
         ? `${initialCultivos[0].cultura} — Safra ${safra.ano_safra}`
         : initialCultivos.length > 1
             ? `Multi-cultivo — Safra ${safra.ano_safra}`
             : `Safra ${safra.ano_safra}`;
-    const safraLabel = getSafraLabel(safra);
 
     const faseColorClass = FASE_COLOR[safra.status] ?? "bg-muted text-muted-foreground border-border";
+    const fin = resumoFinanceiro?.financeiro ?? null;
+    const orcamentoTotal = orcamentoResumo?.total_planejado ?? orcamentoResumo?.custo_total_planejado ?? null;
 
     return (
         <div className="p-6 space-y-6">
@@ -321,14 +251,14 @@ export default function SafraDetailPage({ params }: { params: Promise<{ id: stri
                 icon={<ClipboardList className="text-primary" size={22} />}
                 description={
                     initialCultivos.length === 1
-                        ? (initialCultivos[0].cultivar_nome ?? "")
+                        ? `${initialCultivos[0].cultivar_nome ? initialCultivos[0].cultivar_nome + " · " : ""}${areaTotal > 0 ? areaTotal.toLocaleString("pt-BR", { maximumFractionDigits: 1 }) + " ha" : ""}`
                         : initialCultivos.length > 1
-                            ? `${initialCultivos.length} cultivos`
+                            ? `${initialCultivos.length} cultivos · ${areaTotal.toLocaleString("pt-BR", { maximumFractionDigits: 1 })} ha`
                             : "Nenhum cultivo cadastrado"
                 }
                 actions={
                     <div className="flex items-center gap-2 flex-wrap justify-end">
-                        <span className={cn("text-xs font-medium px-2.5 py-1 rounded-full border", faseColorClass)}>
+                        <span className={cn("text-xs font-medium px-2.5 py-1 rounded-sm border", faseColorClass)}>
                             {FASE_LABEL[safra.status] ?? safra.status}
                         </span>
                         {safra.status === "PLANEJADA" && (
@@ -340,150 +270,42 @@ export default function SafraDetailPage({ params }: { params: Promise<{ id: stri
                 }
             />
 
-            {/* Timeline (At the very top) */}
+            {/* Saúde e Projeção da Safra */}
+            <SafraSaudeProjecao
+                safraId={id}
+                areaTotalHa={areaTotal}
+                metaTotalSacas={metaTotalSacas}
+                cenarioBase={cenarioBase}
+                financeiro={fin}
+                orcamentoTotal={orcamentoTotal}
+            />
+
+            {/* Sequência Operacional Guiada (5 Macro-Etapas → Micro-Passos) */}
+            <SafraMacroJourney
+                safraId={id}
+                statusAtual={safra.status}
+                initialStageParam={initialStageParam}
+                metrics={{
+                    cultivosCount: initialCultivos.length,
+                    areaTotalHa: areaTotal,
+                    tarefasAbertas,
+                    operacoesCount: fin?.total_operacoes ?? 0,
+                    romaneiosCount: fin?.total_romaneios ?? 0,
+                    sacasColhidas: fin?.total_sacas ?? 0,
+                    despesaTotal: fin?.despesa_total ?? 0,
+                    receitaTotal: fin?.receita_total ?? 0,
+                    temCenarioBase: Boolean(cenarioBase),
+                }}
+            />
+
+            {/* Controle de Avanço de Fase (Timeline Técnica) */}
             <SafraTimeline
                 safraId={id}
                 statusAtual={safra.status}
                 queryKey={queryKey}
             />
 
-            {/* AÇÕES RÁPIDAS
-                Linha 1: 1. Cultivos | 2. Orçamento | 3. Estoque & Insumos | 4. Tarefas | 5. Operações | 6. Caderno de Campo
-                Linha 2: 7. Fenologia | 8. Monitoramento | 9. Histórico de Fases | 10. Romaneios | 11. Dashboard
-            */}
-            <QuickActionGrid
-                label="Ações Rápidas da Safra"
-                layout="centered"
-                actions={[
-                    {
-                        title: "Cultivos",
-                        description: "Cultivos, talhões e unidades operacionais da safra",
-                        icon: Sprout,
-                        href: `/agricola/safras/${id}/production-units`,
-                        badge: initialCultivos.length > 0 ? initialCultivos.length : null,
-                    },
-                    {
-                        title: "Orçamento",
-                        description: "Custos previstos e controle orçamentário",
-                        icon: Wallet,
-                        href: `/agricola/safras/${id}/orcamento`,
-                    },
-                    {
-                        title: "Estoque & Insumos",
-                        description: "Aplicações de insumos e saldo de estoque da safra",
-                        icon: Package,
-                        href: `/agricola/safras/${id}/estoque`,
-                    },
-                    {
-                        title: "Tarefas",
-                        description: "Planejamento, aprovação e execução das atividades da safra",
-                        icon: ListTodo,
-                        href: `/agricola/safras/${id}/tarefas`,
-                        badge: tarefasAbertas > 0 ? tarefasAbertas : null,
-                    },
-                    {
-                        title: "Operações",
-                        description: "Registro de tratos culturais, plantio e colheita",
-                        icon: ClipboardList,
-                        href: `/agricola/safras/${id}/operacoes`,
-                    },
-                    {
-                        title: "Caderno de Campo",
-                        description: "Anotações diárias, fotos e ocorrências da safra",
-                        icon: BookOpen,
-                        href: `/agricola/safras/${id}/caderno`,
-                    },
-                    {
-                        title: "Fenologia",
-                        description: "Estágios de desenvolvimento da cultura por talhão",
-                        icon: Leaf,
-                        href: `/agricola/safras/${id}/fenologia`,
-                    },
-                    {
-                        title: "Monitoramento",
-                        description: "Controle de pragas, doenças e armadilhas fitossanitárias",
-                        icon: Bug,
-                        href: `/agricola/safras/${id}/monitoramento`,
-                    },
-                    {
-                        title: "Histórico de Fases",
-                        description: "Linha do tempo das mudanças de fase da safra",
-                        icon: History,
-                        href: `/agricola/safras/${id}/historico`,
-                    },
-                    {
-                        title: "Romaneios",
-                        description: "Controle de pesagens, cargas e entrega de colheita",
-                        icon: Wheat,
-                        href: `/agricola/safras/${id}/romaneios`,
-                    },
-                    {
-                        title: "Dashboard",
-                        description: "Análise avançada, produtividade e DRE da safra",
-                        icon: BarChart3,
-                        href: `/agricola/safras/${id}/dashboard`,
-                        badge: !hasProfessionalTier ? "PRO" : undefined,
-                    },
-                ]}
-            />
-
             <div className="flex flex-col gap-6 mt-2">
-                {/* Resumo - KPIs Compactos */}
-                <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-                    <Card className="rounded-sm shadow-sm bg-card p-4 flex items-center justify-between gap-3">
-                        <div className="min-w-0">
-                            <p className="text-xs font-medium text-muted-foreground">Cultivos</p>
-                            <p className="mt-1 text-2xl font-bold leading-tight">{initialCultivos.length}</p>
-                        </div>
-                        <div className="size-10 rounded-sm bg-primary/10 flex items-center justify-center shrink-0">
-                            <Sprout className="size-5 text-primary" />
-                        </div>
-                    </Card>
-
-                    <Card className="rounded-sm shadow-sm bg-card p-4 flex items-center justify-between gap-3">
-                        <div className="min-w-0">
-                            <p className="text-xs font-medium text-muted-foreground">Área total</p>
-                            <p className="mt-1 text-2xl font-bold leading-tight">
-                                {areaTotal > 0 ? `${areaTotal.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ha` : "—"}
-                            </p>
-                        </div>
-                        <div className="size-10 rounded-sm bg-emerald-500/10 flex items-center justify-center shrink-0">
-                            <Layers className="size-5 text-emerald-600" />
-                        </div>
-                    </Card>
-
-                    <Card className="rounded-sm shadow-sm bg-card p-4 flex items-center justify-between gap-3">
-                        <div className="min-w-0">
-                            <p className="text-xs font-medium text-muted-foreground">Fase atual</p>
-                            <p className="mt-1 text-xl font-bold leading-tight truncate text-amber-600">
-                                {FASE_LABEL[safra.status] ?? safra.status}
-                            </p>
-                        </div>
-                        <div className="size-10 rounded-sm bg-amber-500/10 flex items-center justify-center shrink-0">
-                            <ClipboardList className="size-5 text-amber-600" />
-                        </div>
-                    </Card>
-
-                    <Card className="rounded-sm shadow-sm bg-card p-4 flex items-center justify-between gap-3">
-                        <div className="min-w-0">
-                            <p className="text-xs font-medium text-muted-foreground">Atualização</p>
-                            <p className="mt-1 text-xl font-bold leading-tight truncate">
-                                {fmt(safra.updated_at)}
-                            </p>
-                        </div>
-                        <div className="size-10 rounded-sm bg-slate-500/10 flex items-center justify-center shrink-0">
-                            <History className="size-5 text-slate-600" />
-                        </div>
-                    </Card>
-                </div>
-
-                {/* KPI Strip — cenário BASE */}
-                {cenarioBase && (
-                    <div className="shadow-sm rounded-sm">
-                        <CenarioBaseStrip cenario={cenarioBase} safraId={id} />
-                    </div>
-                )}
-
                 {/* Checklist da fase atual */}
                 {!["ENCERRADA", "CANCELADA"].includes(safra.status) && culturaAtual && (
                     <Card className="border-alert-warning-border shadow-sm">

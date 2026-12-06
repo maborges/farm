@@ -1,6 +1,8 @@
 "use client";
 
+import { Suspense } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { SafraContextBanner } from "@/components/agricola/safra-context-banner";
 import { apiFetch } from "@/lib/api";
 import {
   ShoppingBag, Search, Filter, MoreHorizontal,
@@ -285,6 +287,9 @@ export function PedidosClient({ initialData }: { initialData: Pedido[] }) {
 
   return (
     <div className="p-6 space-y-6 w-full">
+      <Suspense fallback={null}>
+        <SafraContextBanner />
+      </Suspense>
       <PageHeader
         title="Pedidos de Compra"
         description="Acompanhe a oficialização, o recebimento e o histórico financeiro dos pedidos."

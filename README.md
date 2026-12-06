@@ -91,6 +91,7 @@ Registre novas features no arquivo do módulo e acrescente o título no índice 
 - Correção: Erro de Renderização em Custeio Agrícola (`/agricola/custos`)
 - Monitoramento Vegetativo NDVI (`/dashboard/agricola/ndvi` e `/agricola/safras/[id]/ndvi`)
 - Modelos Fitossanitários Base (Referência Embrapa/UFV) e Trava de Uso Personalizado
+- Jornada Guiada da Safra, Painel Executivo do Produtor e Consolidação Operacional
 
 ### [Financeiro e Gestão (viabilidade, caixa, CapEx, planos e maturidade)](docs/features/financeiro-gestao.md)
 

@@ -445,14 +445,9 @@ function ItemModal({
                                 {(errors as any).origem_id && <p className="text-destructive text-[10px]">{(errors as any).origem_id.message as string}</p>}
                             </div>
                         )}
-                        <div className="grid grid-cols-3 gap-3">
-                            <div className="grid gap-1.5 col-span-1">
-                                <Label className="text-xs font-medium">Qtd.</Label>
-                                <Input type="number" step="0.01" {...register("quantidade", { setValueAs: (v) => v === "" || isNaN(Number(v)) ? null : Number(v) })} placeholder="0" />
-                                {errors.quantidade && <p className="text-destructive text-[10px]">{errors.quantidade.message as string}</p>}
-                            </div>
-                            <div className="grid gap-1.5 col-span-1">
-                                <Label className="text-xs font-medium">Unidade</Label>
+                        <div className="grid gap-1.5">
+                            <Label className="text-xs font-medium">Unidade</Label>
+                            <div className="grid grid-cols-[1fr_96px] gap-2 items-center">
                                 <Controller
                                     name="unidade_medida_id"
                                     control={control}
@@ -466,20 +461,27 @@ function ItemModal({
                                         />
                                     )}
                                 />
-                                <Input {...register("unidade")} placeholder="kg, sc, L..." className="h-7 text-[11px]" />
-                                {errors.unidade && <p className="text-destructive text-[10px]">{errors.unidade.message as string}</p>}
+                                <Input {...register("unidade")} placeholder="kg, sc, L" className="h-9 text-sm text-center" />
                             </div>
-                            <div className="grid gap-1.5 col-span-1">
+                            {errors.unidade && <p className="text-destructive text-[10px]">{errors.unidade.message as string}</p>}
+                        </div>
+                        <div className="grid grid-cols-2 gap-3 items-start">
+                            <div className="grid gap-1.5">
+                                <Label className="text-xs font-medium">Qtd.</Label>
+                                <Input type="number" step="0.01" className="tabular-nums" {...register("quantidade", { setValueAs: (v) => v === "" || isNaN(Number(v)) ? null : Number(v) })} placeholder="0" />
+                                {errors.quantidade && <p className="text-destructive text-[10px]">{errors.quantidade.message as string}</p>}
+                            </div>
+                            <div className="grid gap-1.5">
                                 {isManual ? (
                                     <>
                                         <Label className="text-xs font-medium">Custo Unit. (R$)</Label>
-                                        <Input type="number" step="0.01" {...register("custo_unitario", { setValueAs: (v) => v === "" || isNaN(Number(v)) ? null : Number(v) })} placeholder="0,00" />
+                                        <Input type="number" step="0.01" className="tabular-nums" {...register("custo_unitario", { setValueAs: (v) => v === "" || isNaN(Number(v)) ? null : Number(v) })} placeholder="0,00" />
                                         {errors.custo_unitario && <p className="text-destructive text-[10px]">{errors.custo_unitario.message as string}</p>}
                                     </>
                                 ) : (
                                     <>
                                         <Label className="text-xs font-medium">Custo capturado (R$)</Label>
-                                        <div className="h-9 rounded-sm border bg-muted/40 px-3 text-xs flex items-center text-muted-foreground">
+                                        <div className="h-9 rounded-sm border bg-muted/40 px-3 text-xs flex items-center text-muted-foreground tabular-nums">
                                             {item ? brl(item.custo_unitario_snapshot ?? 0) : "capturado ao salvar"}
                                         </div>
                                     </>

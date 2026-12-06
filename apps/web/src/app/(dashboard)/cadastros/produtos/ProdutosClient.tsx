@@ -65,6 +65,7 @@ const CATEGORIAS_SISTEMA_AGRICOLAS = new Set([
   "11111111-ca70-0000-0000-000000000002", // Defensivos Agrícolas
   "11111111-ca70-0000-0000-000000000003", // Fertilizantes e Corretivos
   "11111111-ca70-0000-0000-000000000004", // Inoculantes
+  "11111111-ca70-0000-0000-000000000005", // Adjuvantes
 ]);
 
 // Achata a árvore de categorias em ordem pai → filhos (DFS), com `depth` para
@@ -172,7 +173,7 @@ const buildProdutoPayload = (data: FormState, categorias: CategoriaProduto[]) =>
 
   delete payload.principio_ativo;
 
-  if (isCategoriaAgricola(data.categoria_id, categorias)) {
+  if (isCategoriaAgricola(data.categoria_id, categorias) || principioAtivo) {
     payload.detalhe_agricola = { principio_ativo: principioAtivo };
   }
 
@@ -613,7 +614,7 @@ export function ProdutosClient({
                       </FormItem>
                     )}
                   />
-                  {isCategoriaAgricola(watchedForm.categoria_id, categorias) ? (
+                  {!watchedForm.categoria_id || isCategoriaAgricola(watchedForm.categoria_id, categorias) ? (
                     <FormField
                       control={formMethods.control}
                       name="principio_ativo"
@@ -621,7 +622,7 @@ export function ProdutosClient({
                         <FormItem className="space-y-1.5">
                           <FormLabel className="text-xs font-medium">Princípio Ativo</FormLabel>
                           <FormControl>
-                            <Input {...field} maxLength={30} placeholder="Ex: Glifosato" className="h-8 rounded-sm text-xs" value={field.value ?? ""} />
+                            <Input {...field} maxLength={300} placeholder="Ex: Glifosato" className="h-8 rounded-sm text-xs" value={field.value ?? ""} />
                           </FormControl>
                           <FormMessage />
                         </FormItem>

@@ -48,7 +48,6 @@ export function useVisibleNavigation() {
                     .filter((item) => canSeeTenantItem(user, item.permission))
             })).filter(section => section.items.length > 0)
         })).filter(group => {
-            // Se o grupo tem ModuleGate, validar aqui
             if (group.moduleId && !hasModule(group.moduleId as any)) return false;
             return group.sections.length > 0;
         });

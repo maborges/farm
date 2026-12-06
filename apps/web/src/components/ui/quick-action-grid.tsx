@@ -41,16 +41,16 @@ export function QuickActionGrid({
   const isCentered = layout === "centered";
 
   return (
-    <div className={cn("space-y-2", className)}>
+    <div className={cn("space-y-3", className)}>
       {isCentered && (
         <style>{`
           .quick-action-item {
-            width: calc((100% - 10px) / 2);
-            max-width: calc((100% - 10px) / 2);
-            flex: 0 0 calc((100% - 10px) / 2);
-            height: 96px;
-            min-height: 96px;
-            max-height: 96px;
+            width: calc((100% - 14px) / 2);
+            max-width: calc((100% - 14px) / 2);
+            flex: 0 0 calc((100% - 14px) / 2);
+            height: 108px;
+            min-height: 108px;
+            max-height: 108px;
             box-sizing: border-box;
           }
           .quick-action-item > * {
@@ -60,35 +60,32 @@ export function QuickActionGrid({
           }
           @media (min-width: 640px) {
             .quick-action-item {
-              width: calc((100% - 20px) / 3);
-              max-width: calc((100% - 20px) / 3);
-              flex: 0 0 calc((100% - 20px) / 3);
+              width: calc((100% - 28px) / 3);
+              max-width: calc((100% - 28px) / 3);
+              flex: 0 0 calc((100% - 28px) / 3);
             }
           }
           @media (min-width: 1024px) {
             .quick-action-item {
-              width: calc((100% - 50px) / 6);
-              max-width: calc((100% - 50px) / 6);
-              flex: 0 0 calc((100% - 50px) / 6);
+              width: calc((100% - 70px) / 6);
+              max-width: calc((100% - 70px) / 6);
+              flex: 0 0 calc((100% - 70px) / 6);
             }
           }
         `}</style>
       )}
 
-      <div className="flex items-center justify-between">
-        <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+      {label && (
+        <h3 className="text-sm font-medium text-muted-foreground">
           {label}
-        </p>
-        <span className="text-[11px] text-muted-foreground">
-          {actions.length} atalhos diretos
-        </span>
-      </div>
+        </h3>
+      )}
 
       <div
         className={
           isCentered
-            ? "flex flex-wrap justify-center gap-2.5"
-            : cn("grid gap-2", columnsClassName)
+            ? "flex flex-wrap justify-center gap-3.5"
+            : cn("grid gap-3.5", columnsClassName)
         }
       >
         {actions.map((action, idx) => {
@@ -96,28 +93,26 @@ export function QuickActionGrid({
           const key = action.id ?? `${action.title}-${action.href ?? idx}`;
 
           const innerContent = (
-            <div className="w-full h-full flex flex-col items-center justify-center gap-1.5">
+            <div className="w-full h-full flex flex-col items-center justify-center gap-3 px-2 py-3">
               <div className="relative flex items-center justify-center">
-                <div className="size-10 rounded-sm bg-primary/10 text-primary group-hover:bg-primary group-hover:text-primary-foreground transition-all duration-200 shadow-2xs flex items-center justify-center p-0 overflow-hidden">
-                  <Icon className="size-5 shrink-0" />
-                </div>
+                <Icon className="size-6 stroke-[1.6] text-primary transition-transform duration-150 group-hover:scale-105 shrink-0" />
                 {action.badge ? (
                   <Badge
                     variant={action.badgeVariant ?? "secondary"}
-                    className="absolute -top-1 -right-2 text-[9px] px-1 py-0 h-3.5 rounded-sm font-semibold truncate max-w-[65px]"
+                    className="absolute -top-2 -right-3.5 text-[10px] px-1.5 py-0 h-4 rounded-sm font-medium truncate max-w-[65px]"
                   >
                     {action.badge}
                   </Badge>
                 ) : null}
               </div>
-              <div className="font-semibold text-xs leading-tight text-foreground group-hover:text-primary transition-colors text-center line-clamp-2 px-1">
+              <span className="font-medium text-[13px] leading-tight text-foreground group-hover:text-primary transition-colors duration-150 text-center line-clamp-2">
                 {action.title}
-              </div>
+              </span>
             </div>
           );
 
           const buttonClassName =
-            "w-full h-full p-2 flex flex-col items-center justify-center text-center rounded-sm border-border/70 hover:border-primary/60 hover:bg-primary/[0.03] transition-colors group relative overflow-hidden";
+            "w-full h-full min-h-[108px] p-2 flex flex-col items-center justify-center text-center rounded-2xl border border-border bg-gradient-to-b from-card to-muted/35 ring-1 ring-inset ring-white/70 dark:ring-white/10 shadow-[0_3px_0_0_hsl(var(--border)),0_6px_14px_-4px_rgb(0_0_0/0.08)] hover:-translate-y-0.5 hover:border-primary/50 hover:shadow-[0_4px_0_0_hsl(var(--primary)/0.35),0_10px_20px_-6px_hsl(var(--primary)/0.18)] active:translate-y-[2px] active:shadow-[0_1px_0_0_hsl(var(--border))] transition-[transform,box-shadow,border-color] duration-150 ease-out group relative overflow-hidden";
 
           return (
             <div

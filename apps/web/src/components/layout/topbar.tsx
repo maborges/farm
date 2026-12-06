@@ -35,8 +35,13 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { SidebarTrigger } from "@/components/ui/sidebar";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipProvider,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
 import { useTheme } from "@/components/theme-provider";
-import { useDemoAccess } from "@/hooks/use-demo-access";
 import { useNavigationPreference } from "@/hooks/use-navigation-preference";
 import { useVisibleNavigation } from "@/hooks/use-visible-navigation";
 import { useDeviceContext } from "@/lib/device/use-device-context";
@@ -48,7 +53,6 @@ import { ChangePasswordDialog } from "./change-password-dialog";
 import { ContextSelector } from "./context-selector";
 import { AppMegaMenu } from "./mega-menu/app-mega-menu";
 import { NotificationBell } from "./notification-bell";
-import { QuickAddMenu } from "./quick-add-menu";
 import { TenantSwitcher } from "./tenant-switcher";
 import { ToolbarWeatherWidget } from "./weather/toolbar-weather-widget";
 import { ImpersonationBanner } from "./impersonation-banner";
@@ -62,7 +66,6 @@ interface MobileHeaderContext {
 
 export function Topbar(): React.ReactElement {
   const { user, logout, tenant, activeFazendaId, unidadesProdutivasAutorizadas } = useAppStore();
-  const { isReadOnly } = useDemoAccess();
   const { mode, setMode, isUpdating } = useNavigationPreference();
   const { deviceCategory, executionMode, isHydrated } = useDeviceContext();
   const {
@@ -72,6 +75,7 @@ export function Topbar(): React.ReactElement {
     accessItems,
     settingsItems,
     searchParams,
+    activeModule,
   } = useVisibleNavigation();
   const pathname = usePathname();
   const router = useRouter();
@@ -161,6 +165,41 @@ export function Topbar(): React.ReactElement {
       icon: LayoutDashboard,
     };
   })();
+
+  const operacionalQuickModules = moduleGroups.filter((g) => g.category === "operacional");
+  const controleQuickModules = moduleGroups.filter((g) => g.category === "controle");
+
+  const renderQuickModuleButton = (group: (typeof moduleGroups)[number]) => {
+    const firstItem = group.sections.flatMap((section) => section.items)[0];
+    if (!firstItem) return null;
+
+    const isActive = activeModule === group.key;
+    const Icon = group.icon;
+    const tooltipLabel = `${group.label} · ${firstItem.label}`;
+
+    return (
+      <Tooltip key={group.key}>
+        <TooltipTrigger asChild>
+          <Button
+            asChild
+            variant="outline"
+            size="sm"
+            className={cn(
+              "h-8 w-8 p-0 rounded-sm shrink-0 transition-colors",
+              isActive
+                ? "border-primary/40 bg-primary/10 text-primary hover:bg-primary/15"
+                : "text-muted-foreground hover:text-foreground",
+            )}
+          >
+            <Link href={firstItem.href} aria-label={tooltipLabel}>
+              <Icon className="size-4" />
+            </Link>
+          </Button>
+        </TooltipTrigger>
+        <TooltipContent side="bottom">{tooltipLabel}</TooltipContent>
+      </Tooltip>
+    );
+  };
 
   const changeNavigationMode = (nextMode: "sidebar" | "mega-menu") => {
     if (nextMode !== mode) {
@@ -264,24 +303,32 @@ export function Topbar(): React.ReactElement {
           )}
         </div>
 
-        {/* Controles Direitos: Contexto Multiempresa, Indicador Adaptativo, Notificações, Tema e Conta */}
+        {/* Bloco Central: Acesso rápido aos painéis dos módulos (Desktop) */}
+        {tenant && (operacionalQuickModules.length > 0 || controleQuickModules.length > 0) && (
+          <TooltipProvider delay={200}>
+            <nav
+              aria-label="Acesso rápido aos módulos"
+              className="hidden xl:flex items-center gap-1 rounded-sm border border-border/60 bg-muted/30 p-0.5"
+            >
+              {operacionalQuickModules.map(renderQuickModuleButton)}
+              {operacionalQuickModules.length > 0 && controleQuickModules.length > 0 && (
+                <span aria-hidden="true" className="mx-0.5 h-4 w-px bg-border" />
+              )}
+              {controleQuickModules.map(renderQuickModuleButton)}
+            </nav>
+          </TooltipProvider>
+        )}
+
+        {/* Controles Direitos: Contexto Multiempresa, Clima, Indicador Adaptativo, Notificações, Tema e Conta */}
         <div className="flex min-w-0 flex-1 items-center justify-end gap-1.5 sm:gap-2.5">
           <div className="hidden min-w-0 flex-1 items-center justify-end gap-1.5 md:flex">
             <TenantSwitcher />
             <ChevronRight size={12} className="text-primary/40 shrink-0" />
             <ContextSelector />
-            {!isReadOnly && <QuickAddMenu />}
             <ToolbarWeatherWidget />
           </div>
 
           <div className="flex shrink-0 items-center gap-1.5 sm:gap-2 md:border-l md:border-border md:pl-3">
-            {/* Atalho rápido de criação no mobile */}
-            {!isReadOnly && (
-              <div className="md:hidden">
-                <QuickAddMenu />
-              </div>
-            )}
-
             {/* Indicador Adaptativo de Ambiente (Mobile / Tablet / Standalone / Web) */}
             <Badge
               variant="outline"
@@ -306,19 +353,28 @@ export function Topbar(): React.ReactElement {
               </span>
             </Badge>
 
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => setTheme(isDark ? "light" : "dark")}
-              className="h-8 w-8 p-0 rounded-sm relative overflow-hidden text-primary hover:text-foreground"
-              aria-label="Mudar o tema"
-            >
-              {isDark ? (
-                <Sun className="size-4 shrink-0 transition-all duration-300" />
-              ) : (
-                <Moon className="size-4 shrink-0 transition-all duration-300" />
-              )}
-            </Button>
+            <TooltipProvider delay={200}>
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => setTheme(isDark ? "light" : "dark")}
+                    className="h-8 w-8 p-0 rounded-sm relative overflow-hidden text-primary hover:text-foreground"
+                    aria-label="Mudar o tema"
+                  >
+                    {isDark ? (
+                      <Sun className="size-4 shrink-0 transition-all duration-300" />
+                    ) : (
+                      <Moon className="size-4 shrink-0 transition-all duration-300" />
+                    )}
+                  </Button>
+                </TooltipTrigger>
+                <TooltipContent side="bottom">
+                  {isDark ? "Mudar para tema claro" : "Mudar para tema escuro"}
+                </TooltipContent>
+              </Tooltip>
+            </TooltipProvider>
 
             <NotificationBell />
 
@@ -331,7 +387,7 @@ export function Topbar(): React.ReactElement {
                   className="h-8 min-w-0 gap-1.5 rounded-sm px-2 hover:bg-muted/60 hover:text-foreground aria-expanded:bg-muted/70 aria-expanded:text-foreground focus-visible:ring-primary/20"
                 >
                   <Avatar className="h-5 w-5 size-5 border border-border/60 bg-muted rounded-sm">
-                    <AvatarImage src={avatarSrc} alt={displayName} />
+                    <AvatarImage key={avatarSrc ?? "avatar-fallback"} src={avatarSrc} alt={displayName} />
                     <AvatarFallback className="rounded-sm text-[10px] font-bold">
                       {userInitial}
                     </AvatarFallback>
@@ -345,12 +401,20 @@ export function Topbar(): React.ReactElement {
                 </Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end" sideOffset={8} className="w-56 rounded-sm">
-                <DropdownMenuLabel className="flex flex-col gap-1 px-3 py-2">
-                  <span className="text-sm font-semibold text-foreground leading-none">
-                    {displayName}
-                  </span>
-                  <span className="text-xs text-muted-foreground truncate max-w-48">
-                    {user?.email ?? ""}
+                <DropdownMenuLabel className="flex items-center gap-2.5 px-3 py-2">
+                  <Avatar className="size-9 shrink-0 rounded-sm border border-border/60 bg-muted">
+                    <AvatarImage key={avatarSrc ?? "avatar-fallback"} src={avatarSrc} alt={displayName} />
+                    <AvatarFallback className="rounded-sm text-xs font-bold">
+                      {userInitial}
+                    </AvatarFallback>
+                  </Avatar>
+                  <span className="flex min-w-0 flex-col gap-1">
+                    <span className="text-sm font-semibold leading-none text-foreground">
+                      {displayName}
+                    </span>
+                    <span className="max-w-48 truncate text-xs text-muted-foreground">
+                      {user?.email ?? ""}
+                    </span>
                   </span>
                 </DropdownMenuLabel>
                 <DropdownMenuSeparator />

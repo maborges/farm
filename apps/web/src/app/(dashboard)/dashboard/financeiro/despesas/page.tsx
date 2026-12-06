@@ -1,6 +1,7 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { Suspense, useMemo, useState } from "react";
+import { SafraContextBanner } from "@/components/agricola/safra-context-banner";
 import Link from "next/link";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { apiFetch } from "@/lib/api";
@@ -347,6 +348,9 @@ export default function DespesasPage() {
 
     return (
         <div className="p-6 space-y-6">
+            <Suspense fallback={null}>
+                <SafraContextBanner />
+            </Suspense>
             <PageHeader
                 title="Minhas Despesas"
                 description="Acompanhe boletos, faturas e controle o Custeio ABC da agricultura."
