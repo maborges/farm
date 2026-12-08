@@ -1,0 +1,81 @@
+{
+  "title": "02 - Como se cadastrar e planos",
+  "voice": "pt-BR-ThalitaMultilingualNeural",
+  "intro_seconds": 4.0,
+  "outro_seconds": 4.0,
+  "total_duration": 136.608,
+  "scenes": [
+    {
+      "id": "cena-01-saudacao",
+      "audio": "audio/cena-01-saudacao.mp3",
+      "duration": 11.88,
+      "pause_after": 0.6,
+      "start": 4.0,
+      "end": 15.88,
+      "text": "Bem-vindo de volta à plataforma DeepFarms! Neste segundo vídeo, você vai conhecer os planos, aprender a usar a aba de simulação e fazer o seu cadastro passo a passo com quatorze dias grátis."
+    },
+    {
+      "id": "cena-02-planos-aviso",
+      "audio": "audio/cena-02-planos-aviso.mp3",
+      "duration": 13.776,
+      "pause_after": 0.6,
+      "start": 16.48,
+      "end": 30.256,
+      "text": "Aqui na seção de planos, você vê as opções disponíveis para cada perfil de fazenda. Vale lembrar que, embora os valores apareçam na tela durante este vídeo, eles podem ter sido atualizados na tabela vigente da plataforma."
+    },
+    {
+      "id": "cena-03-aba-simulacao",
+      "audio": "audio/cena-03-aba-simulacao.mp3",
+      "duration": 21.336,
+      "pause_after": 0.6,
+      "start": 30.856,
+      "end": 52.192,
+      "text": "Ao clicar para começar ou simular sua fazenda, você entra na aba de simulação. Nela, basta informar a área total, a área de APP e Reserva Legal — que são totalmente isentas —, o tamanho do rebanho, os acessos simultâneos no painel web e a cultura predominante. Você também pode alternar entre cobrança mensal e anual para comparar o desconto."
+    },
+    {
+      "id": "cena-04-heq-resumo",
+      "audio": "audio/cena-04-heq-resumo.mp3",
+      "duration": 10.2,
+      "pause_after": 0.6,
+      "start": 52.792,
+      "end": 62.992,
+      "text": "Automaticamente, o simulador calcula os Hectares Equivalentes e indica o pacote ideal, já mostrando que o aplicativo de campo é liberado para toda a equipe sem custo adicional."
+    },
+    {
+      "id": "cena-05-cadastro-obrigatorios",
+      "audio": "audio/cena-05-cadastro-obrigatorios.mp3",
+      "duration": 10.584,
+      "pause_after": 0.6,
+      "start": 63.592,
+      "end": 74.176,
+      "text": "Avançando para a etapa de cadastro, você preenche primeiro os campos obrigatórios: o nome do produtor ou da fazenda, seu nome completo, usuário de acesso, e-mail e senha."
+    },
+    {
+      "id": "cena-06-cadastro-opcionais",
+      "audio": "audio/cena-06-cadastro-opcionais.mp3",
+      "duration": 19.32,
+      "pause_after": 0.6,
+      "start": 74.776,
+      "end": 94.096,
+      "text": "Repare que existem campos não obrigatórios, como CPF ou CNPJ do produtor, apelido e WhatsApp. Mesmo não sendo obrigatórios agora, é muito importante preenchê-los — se não no momento do cadastro, logo depois dentro da plataforma — pois eles agilizam o suporte, os alertas críticos e o faturamento."
+    },
+    {
+      "id": "cena-07-teste-14-dias",
+      "audio": "audio/cena-07-teste-14-dias.mp3",
+      "duration": 23.424,
+      "pause_after": 0.6,
+      "start": 94.696,
+      "end": 118.12,
+      "text": "Na última etapa, você revisa tudo antes de confirmar. Nada será cobrado agora: você tem quatorze dias completos para testar sem cartão de crédito. Se desistir, não precisa cancelar nada. Caso tenha interesse em continuar, uma cobrança será gerada após o período. E se precisar de mais alguns dias de teste, basta falar com o comercial pelo menu de acesso ao suporte."
+    },
+    {
+      "id": "cena-08-encerramento",
+      "audio": "audio/cena-08-encerramento.mp3",
+      "duration": 13.488,
+      "pause_after": 0.4,
+      "start": 118.72,
+      "end": 132.208,
+      "text": "Ao concluir o cadastro, você receberá um e-mail de confirmação — e somente após clicar no link de confirmação o seu acesso à plataforma será liberado. No próximo vídeo, vamos navegar por dentro do sistema. Até lá!"
+    }
+  ]
+}

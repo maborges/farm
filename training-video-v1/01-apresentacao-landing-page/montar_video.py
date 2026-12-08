@@ -27,6 +27,24 @@ OUT_SUBTITLED = BASE_DIR / "01-Apresentacao-do-DeepFarms-legendado.mp4"
 FPS = 30
 
 
+def probe_duration(path: Path) -> float:
+    """Retorna a duração em segundos usando ffprobe."""
+    out = subprocess.check_output(
+        [
+            "ffprobe",
+            "-v",
+            "error",
+            "-show_entries",
+            "format=duration",
+            "-of",
+            "default=noprint_wrappers=1:nokey=1",
+            str(path),
+        ],
+        text=True,
+    )
+    return round(float(out.strip()), 3)
+
+
 def find_background_music() -> Path | None:
     """Procura música instrumental na pasta da aula."""
     for ext in ("mp3", "wav", "m4a", "ogg"):
@@ -122,8 +140,8 @@ def normalize_screen_clip() -> None:
     print(f"[OK] Captura normalizada: {SCREEN_CLIP.name}")
 
 
-def build_audio_track() -> None:
-    """Posiciona cada cena após os 4s de entrada e mixa música de fundo audível."""
+def build_audio_track(total_dur: float) -> None:
+    """Posiciona cada cena após os 4s de entrada e mixa música de fundo até o fim da saída."""
     scenes = TIMINGS["scenes"]
     inputs: list[str] = []
     filter_parts: list[str] = []
@@ -165,7 +183,6 @@ def build_audio_track() -> None:
     )
 
     music_path = find_background_music()
-    total_dur = float(TIMINGS["total_duration"])
     if music_path is None:
         subprocess.run(
             [
@@ -231,13 +248,17 @@ def build_audio_track() -> None:
 
 
 def build_final_video() -> None:
-    """Concatena entrada (4s) + tela + saída (4s), junta áudio e queima legendas suaves."""
+    """Normaliza a captura, calcula a duração real com entrada/saída de 4s, mixa áudio e renderiza."""
     intro_dur = float(TIMINGS.get("intro_seconds", 4.0))
     outro_dur = float(TIMINGS.get("outro_seconds", 4.0))
 
     build_hero_clip(INTRO_CLIP, intro_dur, reverse_zoom=False)
     normalize_screen_clip()
     build_hero_clip(OUTRO_CLIP, outro_dur, reverse_zoom=True)
+
+    screen_dur = probe_duration(SCREEN_CLIP)
+    actual_total_dur = round(intro_dur + screen_dur + outro_dur, 3)
+    build_audio_track(actual_total_dur)
 
     CONCAT_LIST.write_text(
         "\n".join(
@@ -315,5 +336,4 @@ def build_final_video() -> None:
 
 
 if __name__ == "__main__":
-    build_audio_track()
     build_final_video()
