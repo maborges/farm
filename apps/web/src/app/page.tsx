@@ -338,6 +338,48 @@ export default async function Home() {
           </div>
 
           <ModuleCatalogExplorer categories={moduleCatalog} />
+
+          {/* Pondaxis embedded highlight */}
+          <div className="rounded-sm border border-primary/30 bg-muted/40 p-6 sm:p-8">
+            <div className="grid gap-8 lg:grid-cols-[1.15fr_0.85fr] lg:items-center">
+              <div className="space-y-3">
+                <div className="flex items-center gap-3">
+                  <Image
+                    src="/pondaxis/logo.png"
+                    alt="Logo Pondaxis"
+                    width={48}
+                    height={48}
+                    className="size-12 shrink-0 rounded-sm object-contain"
+                  />
+                  <span className="inline-flex items-center rounded-sm border border-primary/30 bg-primary/10 px-2.5 py-1 text-xs font-semibold text-primary">
+                    Integração embarcada • Sem custo adicional
+                  </span>
+                </div>
+                <h3 className="font-[family-name:var(--font-outfit)] text-2xl font-semibold leading-tight tracking-[-0.02em] text-foreground">
+                  Plataforma de Balança Pondaxis já integrada à sua fazenda.
+                </h3>
+                <p className="text-sm leading-6 text-muted-foreground sm:text-base sm:leading-7">
+                  A <strong className="font-semibold text-foreground">Pondaxis</strong> é uma plataforma dedicada à gestão de pesagens rodoviárias (colheita, insumos e vendas) e de curral (manejo de rebanho). Ela conecta direto ao indicador da balança, funciona mesmo sem internet e envia cada pesagem automaticamente para o DeepFarms — já embarcada, sem nenhum custo adicional.
+                </p>
+              </div>
+              <ul className="grid gap-3 sm:grid-cols-2">
+                {[
+                  "Leitura direta do indicador físico, sem digitação manual.",
+                  "Estação offline-first: pesa caminhões e animais mesmo sem internet.",
+                  "Alimenta romaneios, estoque, compras e pecuária em tempo real.",
+                  "100% inclusa na assinatura, sem cobrança extra por integração.",
+                ].map((item) => (
+                  <li
+                    key={item}
+                    className="flex items-start gap-2.5 rounded-sm border border-border/80 bg-card p-3.5 text-sm leading-5 text-foreground"
+                  >
+                    <Check className="mt-0.5 size-4 shrink-0 text-primary" />
+                    <span>{item}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          </div>
         </div>
       </section>
 
@@ -411,8 +453,8 @@ export default async function Home() {
               <h2 className="font-[family-name:var(--font-outfit)] text-3xl font-semibold leading-[1.12] tracking-[-0.025em] text-foreground sm:text-4xl text-balance">
                 Todos os pacotes com 100% dos módulos liberados.
               </h2>
-              <p className="max-w-[60ch] text-base leading-7 text-muted-foreground">
-                Você não paga por módulo bloqueado. O valor é calculado pela área produtiva equivalente e pela quantidade de acessos simultâneos no painel web.
+              <p className="max-w-[64ch] text-base leading-7 text-muted-foreground">
+                Não importa o tamanho da propriedade: todo produtor acessa 100% dos módulos sem restrições. Para tornar a cobrança justa, trabalhamos com <strong className="font-semibold text-foreground">Hectares Equivalentes (HEq)</strong> — uma métrica que considera apenas a área produtiva equivalente (lavoura, pecuária ou mista), isentando APP, Reserva Legal e evitando cobrança dupla em safrinha — somada aos acessos simultâneos no painel web.
               </p>
             </div>
             <Button asChild size="sm" variant="outline" className="h-10 w-fit rounded-sm px-4 text-sm font-medium">

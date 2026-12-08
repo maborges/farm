@@ -1,0 +1,81 @@
+{
+  "title": "01 - Apresentação do DeepFarms",
+  "voice": "pt-BR-ThalitaMultilingualNeural",
+  "intro_seconds": 4.0,
+  "outro_seconds": 4.0,
+  "total_duration": 148.344,
+  "scenes": [
+    {
+      "id": "cena-01-saudacao",
+      "audio": "audio/cena-01-saudacao.mp3",
+      "duration": 14.52,
+      "pause_after": 0.6,
+      "start": 4.0,
+      "end": 18.52,
+      "text": "Bem-vindo à plataforma DeepFarms! Neste primeiro vídeo, você vai conhecer as principais dores do produtor rural, como a plataforma integra toda a fazenda, a balança Pondaxis embarcada e os benefícios gratuitos do DeepFarms Agro."
+    },
+    {
+      "id": "cena-02-dores",
+      "audio": "audio/cena-02-dores.mp3",
+      "duration": 20.616,
+      "pause_after": 0.6,
+      "start": 19.12,
+      "end": 39.736,
+      "text": "Planilha de estoque que não bate com o campo, custo da safra ou da arroba fechado só meses depois e risco na hora de comprovar conformidade. A DeepFarms nasceu para resolver exatamente isso: substituir controles paralelos por uma base única, onde cada atividade no campo atualiza automaticamente o almoxarifado, o financeiro e os relatórios."
+    },
+    {
+      "id": "cena-03-fluxo-modulos",
+      "audio": "audio/cena-03-fluxo-modulos.mp3",
+      "duration": 16.44,
+      "pause_after": 0.6,
+      "start": 40.336,
+      "end": 56.776,
+      "text": "Do planejamento da safra ao retorno de sobras ao estoque, tudo é conectado sem redigitação. Na suíte de módulos, você controla lavoura, pecuária, frota, estoque, imóveis rurais, equipe, ambiental e conta com um Copiloto de Inteligência Artificial."
+    },
+    {
+      "id": "cena-04-pondaxis",
+      "audio": "audio/cena-04-pondaxis.mp3",
+      "duration": 21.744,
+      "pause_after": 0.6,
+      "start": 57.376,
+      "end": 79.12,
+      "text": "E tem um diferencial importante: a integração com a Pondaxis já vem embarcada sem nenhum custo adicional. A Pondaxis é uma plataforma dedicada à pesagem rodoviária de cargas e de curral para o gado. Ela lê direto o indicador da balança, funciona mesmo sem internet e envia cada pesagem automaticamente para os romaneios, estoque e pecuária do DeepFarms."
+    },
+    {
+      "id": "cena-05-conformidade",
+      "audio": "audio/cena-05-conformidade.mp3",
+      "duration": 9.48,
+      "pause_after": 0.6,
+      "start": 79.72,
+      "end": 89.2,
+      "text": "Tudo isso com rastreabilidade ponta a ponta, assinatura digital de EPI sem internet e conformidade pronta para exigências como EUDR e auditorias."
+    },
+    {
+      "id": "cena-06-heq-planos",
+      "audio": "audio/cena-06-heq-planos.mp3",
+      "duration": 24.432,
+      "pause_after": 0.6,
+      "start": 89.8,
+      "end": 114.232,
+      "text": "Outro ponto essencial: não importa o tamanho da fazenda — do pequeno produtor ao grande grupo, todos têm acesso a cem por cento dos módulos sem restrições. Para tornar o valor justo, trabalhamos com Hectares Equivalentes: medimos apenas a área produtiva real, isentamos APP e Reserva Legal e não cobramos em dobro por safra e safrinha. E sobre os planos e valores, vamos falar em detalhes no próximo vídeo."
+    },
+    {
+      "id": "cena-07-agro",
+      "audio": "audio/cena-07-agro.mp3",
+      "duration": 19.488,
+      "pause_after": 0.6,
+      "start": 114.832,
+      "end": 134.32,
+      "text": "Antes de fechar, um benefício que a plataforma entrega sem custo nenhum: aqui no menu, em Agro Ferramentas, você acessa o DeepFarms Agro. Ele traz previsão do tempo, cotações de mercado e calculadoras rurais em um aplicativo leve para o seu celular, que funciona inclusive sem internet — gratuito para qualquer produtor."
+    },
+    {
+      "id": "cena-08-encerramento",
+      "audio": "audio/cena-08-encerramento.mp3",
+      "duration": 9.024,
+      "pause_after": 0.4,
+      "start": 134.92,
+      "end": 143.944,
+      "text": "Quer ver como os planos funcionam na prática? No próximo vídeo eu te mostro como simular sua fazenda em Hectares Equivalentes. Até lá!"
+    }
+  ]
+}

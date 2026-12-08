@@ -204,9 +204,9 @@ export const pricingRules: PricingRuleItem[] = [
       "Do pacote Familiar ao Grupo, todos os assinantes recebem acesso integral a toda a plataforma, sem cobrança por módulo bloqueado.",
   },
   {
-    title: "APP e Reserva Legal isentas",
+    title: "Hectares Equivalentes (HEq)",
     description:
-      "Áreas de preservação ambiental têm custo zero na assinatura, e safra + safrinha no mesmo talhão não cobram em dobro.",
+      "Medimos apenas a área produtiva real (lavoura e pecuária), isentando APP e Reserva Legal e sem cobrar em dobro por safra + safrinha. Preço justo do pequeno ao grande produtor.",
   },
   {
     title: "App Campo sem custo por usuário",
