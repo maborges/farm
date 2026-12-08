@@ -324,7 +324,7 @@ export default function TarefasCampoPage() {
     <div className="p-4 md:p-8 space-y-6">
       <PageHeader
         title="Tarefas de Campo"
-        description="Planeje e acompanhe as atividades dos operadores"
+        description="Acompanhe as atividades dos operadores · Tarefas da safra aparecem aqui após gerar OS"
         icon={<ClipboardList className="size-5 text-primary" />}
         breadcrumbs={[
           { label: "Operacional", href: "/operacional" },

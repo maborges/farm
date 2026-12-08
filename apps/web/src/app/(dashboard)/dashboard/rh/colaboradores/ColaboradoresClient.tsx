@@ -137,7 +137,8 @@ export function ColaboradoresClient({
     const { data: colaboradores = [], isLoading, isFetching } = useQuery<Colaborador[]>({
         queryKey: ["rh", "colaboradores", activeFazendaId],
         queryFn: () => fetchColaboradores(activeFazendaId),
-        initialData: activeFazendaId === initialActiveFazendaId ? initialColaboradores : undefined,
+        initialData: (activeFazendaId ?? undefined) === (initialActiveFazendaId ?? undefined) ? initialColaboradores : undefined,
+        placeholderData: (previousData) => previousData,
     });
 
     const criarMut = useMutation({

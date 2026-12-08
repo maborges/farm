@@ -88,12 +88,35 @@ interface UnidadeProdutiva {
 // Schema
 // ---------------------------------------------------------------------------
 
+const requiredPositiveNumber = (requiredMsg: string, positiveMsg: string) =>
+  z.preprocess(
+    (value) => {
+      if (value === "" || value === null || value === undefined) return undefined;
+      const num = Number(value);
+      return Number.isNaN(num) ? undefined : num;
+    },
+    z.number({ error: requiredMsg }).positive(positiveMsg),
+  );
+
+const requiredRangeNumber = (requiredMsg: string, min: number, max: number) =>
+  z.preprocess(
+    (value) => {
+      if (value === "" || value === null || value === undefined) return undefined;
+      const num = Number(value);
+      return Number.isNaN(num) ? undefined : num;
+    },
+    z
+      .number({ error: requiredMsg })
+      .min(min, `Valor mínimo é ${min}`)
+      .max(max, `Valor máximo é ${max}`),
+  );
+
 const puSchema = z.object({
   cultivo_id: z.string().uuid("Selecione um cultivo"),
   area_id: z.string().uuid("Selecione uma área"),
   cultivo_area_id: z.string().uuid().nullable().optional(),
-  percentual_participacao: z.coerce.number().min(0).max(100),
-  area_ha: z.coerce.number().positive("Área deve ser positiva"),
+  percentual_participacao: requiredRangeNumber("Informe o percentual de participação", 0, 100),
+  area_ha: requiredPositiveNumber("Informe a área em hectares", "Área deve ser maior que zero"),
   data_inicio: z.preprocess((value) => (value === "" ? undefined : value), z.string().optional()),
   data_fim: z.preprocess((value) => (value === "" ? undefined : value), z.string().optional()),
 });
@@ -102,8 +125,8 @@ type PUFormData = z.infer<typeof puSchema>;
 type PUFormInput = z.input<typeof puSchema>;
 
 const updateSchema = z.object({
-  percentual_participacao: z.coerce.number().min(0).max(100).optional(),
-  area_ha: z.coerce.number().positive().optional(),
+  percentual_participacao: requiredRangeNumber("Informe o percentual de participação", 0, 100).optional(),
+  area_ha: requiredPositiveNumber("Informe a área em hectares", "Área deve ser maior que zero").optional(),
   data_inicio: z.preprocess((value) => (value === "" ? undefined : value), z.string().optional()),
   data_fim: z.preprocess((value) => (value === "" ? undefined : value), z.string().optional()),
 });
@@ -533,6 +556,11 @@ function CreateDialog({
                                 const selectedArea = areaOptions.find((a) => a.areaId === value);
                                 field.onChange(value);
                                 form.setValue("cultivo_area_id", selectedArea?.cultivoAreaId ?? null);
+                                if (selectedArea?.areaHectares != null) {
+                                  form.setValue("area_ha", selectedArea.areaHectares, {
+                                    shouldValidate: true,
+                                  });
+                                }
                               }}
                               value={field.value}
                               disabled={!selectedCultivoId}

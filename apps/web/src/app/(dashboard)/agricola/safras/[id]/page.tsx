@@ -16,6 +16,7 @@ import {
     ClipboardList, Pencil, AlertTriangle,
 } from "lucide-react";
 import { getSafraLabel } from "@/lib/safra-label";
+import { useEstoqueMovimentacoes, useEstoqueSaldo } from "@/hooks/use-estoque";
 import { useSearchParams } from "next/navigation";
 import { cn } from "@/lib/utils";
 
@@ -174,6 +175,8 @@ export default function SafraDetailPage({ params }: { params: Promise<{ id: stri
     });
 
     const { data: orcamentoResumo } = useQuery<{
+        previsto?: { custo_total?: number } | null;
+        itens?: unknown[];
         total_planejado?: number;
         custo_total_planejado?: number;
     }>({
@@ -182,6 +185,54 @@ export default function SafraDetailPage({ params }: { params: Promise<{ id: stri
         enabled: !!safra,
         retry: false,
     });
+
+    const { data: analisesSolo = [] } = useQuery<{ id: string; talhao_id: string }[]>({
+        queryKey: ["analises-solo-safra-journey", id],
+        queryFn: async () => {
+            try {
+                return await apiFetch<{ id: string; talhao_id: string }[]>("/analises-solo/", {
+                    suppressErrorLog: true,
+                });
+            } catch {
+                return [];
+            }
+        },
+        enabled: !!safra,
+        retry: false,
+    });
+
+    const { data: planosOperacionais = [] } = useQuery<{ status?: string }[]>({
+        queryKey: ["safra-planos-operacionais-journey", id],
+        queryFn: async () => {
+            try {
+                return await apiFetch<{ status?: string }[]>(`/agricola/planejamento-operacional/?safra_id=${id}`, {
+                    suppressErrorLog: true,
+                });
+            } catch {
+                return [];
+            }
+        },
+        enabled: !!safra,
+        retry: false,
+    });
+
+    const { data: beneficiamentos = [] } = useQuery<unknown[]>({
+        queryKey: ["safra-beneficiamentos-journey", id],
+        queryFn: async () => {
+            try {
+                return await apiFetch<unknown[]>(`/beneficiamento?safra_id=${id}`, {
+                    suppressErrorLog: true,
+                });
+            } catch {
+                return [];
+            }
+        },
+        enabled: !!safra,
+        retry: false,
+    });
+
+    const estoqueSaldo = useEstoqueSaldo(id);
+    const estoqueMovimentacoes = useEstoqueMovimentacoes(id, { limit: 100, offset: 0 });
 
     const initialCultivos = useMemo(() => {
         return (cultivos ?? []).map(c => ({
@@ -204,6 +255,11 @@ export default function SafraDetailPage({ params }: { params: Promise<{ id: stri
                 })),
         }));
     }, [cultivos]);
+
+    const talhaoIdsDaSafra = useMemo(
+        () => new Set(initialCultivos.flatMap((c) => c.areas.map((a) => a.area_id))),
+        [initialCultivos],
+    );
 
     if (isLoading || !safra) {
         return (
@@ -241,7 +297,28 @@ export default function SafraDetailPage({ params }: { params: Promise<{ id: stri
 
     const faseColorClass = FASE_COLOR[safra.status] ?? "bg-muted text-muted-foreground border-border";
     const fin = resumoFinanceiro?.financeiro ?? null;
-    const orcamentoTotal = orcamentoResumo?.total_planejado ?? orcamentoResumo?.custo_total_planejado ?? null;
+    const orcamentoTotal =
+        orcamentoResumo?.previsto?.custo_total ??
+        orcamentoResumo?.total_planejado ??
+        orcamentoResumo?.custo_total_planejado ??
+        null;
+
+    const analisesVinculadasCultivo = initialCultivos
+        .flatMap((c) => c.areas)
+        .filter((a) => Boolean(a.analise_solo_id) || (a.analise_status && a.analise_status !== "NAO_SELECIONADA"))
+        .length;
+    const analisesLista = Array.isArray(analisesSolo) ? analisesSolo : [];
+    const analisesNosTalhoes = analisesLista.filter((a) => talhaoIdsDaSafra.has(a.talhao_id)).length;
+    const analisesSoloCount = Math.max(analisesVinculadasCultivo, analisesNosTalhoes);
+    const planosOperacionaisCount = Array.isArray(planosOperacionais)
+        ? planosOperacionais.filter((p) => p?.status !== "CANCELADO").length
+        : 0;
+    const beneficiamentosCount = Array.isArray(beneficiamentos) ? beneficiamentos.length : 0;
+
+    const movsEstoque = estoqueMovimentacoes.data?.movimentacoes ?? [];
+    const estoqueEntradasCount = movsEstoque.filter((m) => m.tipo === "ENTRADA").length;
+    const estoqueSaidasCount = movsEstoque.filter((m) => m.tipo === "SAIDA").length;
+    const estoqueProdutosAtivos = estoqueSaldo.data?.total_produtos_ativos ?? 0;
 
     return (
         <div className="p-6 space-y-6">
@@ -288,10 +365,18 @@ export default function SafraDetailPage({ params }: { params: Promise<{ id: stri
                 metrics={{
                     cultivosCount: initialCultivos.length,
                     areaTotalHa: areaTotal,
+                    analisesSoloCount,
+                    orcamentoTotal,
+                    planosOperacionaisCount,
+                    estoqueProdutosAtivos,
+                    estoqueEntradasCount,
+                    estoqueSaidasCount,
+                    tarefasTotal: tarefasSafra.length,
                     tarefasAbertas,
                     operacoesCount: fin?.total_operacoes ?? 0,
                     romaneiosCount: fin?.total_romaneios ?? 0,
                     sacasColhidas: fin?.total_sacas ?? 0,
+                    beneficiamentosCount,
                     despesaTotal: fin?.despesa_total ?? 0,
                     receitaTotal: fin?.receita_total ?? 0,
                     temCenarioBase: Boolean(cenarioBase),

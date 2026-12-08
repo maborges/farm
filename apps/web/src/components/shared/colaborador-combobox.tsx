@@ -15,6 +15,12 @@ export interface ColaboradorComboboxItem {
   tipo_contrato?: string | null;
 }
 
+interface PessoaItem {
+  id: string;
+  nome_exibicao?: string | null;
+  nome?: string | null;
+}
+
 export function ColaboradorCombobox({ value, onChange, onSelectColaborador, valueKey = "id", className }: {
   value: string;
   onChange: (colaboradorId: string) => void;
@@ -27,8 +33,46 @@ export function ColaboradorCombobox({ value, onChange, onSelectColaborador, valu
   const containerRef = useRef<HTMLDivElement>(null);
 
   const { data: colaboradores = [], isFetching } = useQuery<ColaboradorComboboxItem[]>({
-    queryKey: ["colaboradores-busca", termo],
-    queryFn: () => apiFetch(`/rh/colaboradores?q=${encodeURIComponent(termo)}`),
+    queryKey: ["colaboradores-busca", valueKey, termo],
+    queryFn: async () => {
+      const rhPromise = apiFetch<ColaboradorComboboxItem[]>(
+        `/rh/colaboradores?q=${encodeURIComponent(termo)}`,
+        { suppressErrorLog: true },
+      ).catch(() => []);
+
+      if (valueKey !== "pessoa_id") {
+        return rhPromise;
+      }
+
+      const pessoasPromise = apiFetch<PessoaItem[]>("/cadastros/pessoas?ativo=true", {
+        suppressErrorLog: true,
+      }).catch(() => []);
+
+      const [rhList, pessoasList] = await Promise.all([rhPromise, pessoasPromise]);
+      const porPessoa = new Map<string, ColaboradorComboboxItem>();
+
+      for (const colab of Array.isArray(rhList) ? rhList : []) {
+        porPessoa.set(colab.pessoa_id, colab);
+      }
+
+      const termoNormalizado = termo.trim().toLowerCase();
+      for (const pessoa of Array.isArray(pessoasList) ? pessoasList : []) {
+        if (porPessoa.has(pessoa.id)) continue;
+        const nomePessoa = (pessoa.nome_exibicao ?? pessoa.nome ?? "").trim();
+        if (!nomePessoa) continue;
+        if (termoNormalizado && !nomePessoa.toLowerCase().includes(termoNormalizado)) continue;
+        porPessoa.set(pessoa.id, {
+          id: pessoa.id,
+          pessoa_id: pessoa.id,
+          nome: nomePessoa,
+          tipo_contrato: null,
+        });
+      }
+
+      return Array.from(porPessoa.values()).sort((a, b) =>
+        a.nome.localeCompare(b.nome, "pt-BR"),
+      );
+    },
     enabled: aberto,
     staleTime: 30_000,
   });

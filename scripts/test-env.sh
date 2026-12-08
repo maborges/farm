@@ -11,7 +11,7 @@ usage() {
 Uso: pnpm test:env <comando> [opções]
 
 Comandos:
-  start [--worker]  Inicia API, Web, Campo e Agro; --worker inclui o worker.
+  start [--worker] [--build] Inicia API, Web, Campo e Agro.
   stop              Encerra somente os processos iniciados pelo script.
   status            Mostra o estado dos serviços.
   restart <seleção> Reinicia serviços selecionados ou todos.
@@ -28,6 +28,7 @@ Uso: pnpm test:env start [--worker]
 
 Inicia API (8000), Web (3000), Campo (3002) e Agro (3004).
 --worker inicia também o worker de automações (sem porta HTTP).
+--build compila Web, Campo e Agro antes de iniciar e executa Next.js em modo start.
 
 Requer services/api/.venv, services/api/.env.local e dependências Node instaladas.
 PostgreSQL e Redis devem estar configurados e disponíveis conforme .env.local.
@@ -43,7 +44,7 @@ EOF
       cat <<'EOF'
 Uso: pnpm test:env restart <seleção>
 
-Opções: --api --web --campo --agro --worker --all
+Opções: --api --web --campo --agro --worker --all --build
 Exemplos:
   pnpm test:env restart --api --web
   pnpm test:env restart --all
@@ -207,17 +208,19 @@ check_services() {
 }
 
 start_selected() {
-  local start_api=false start_web=false start_campo=false start_agro=false start_worker=false
+  local start_api=false start_web=false start_campo=false start_agro=false start_worker=false build=false arg
   if [[ "${1:-}" == "--help" || "${1:-}" == "-h" ]]; then
     command_help start
     return 0
   fi
-  if [[ "${1:-}" == "--worker" ]]; then
-    start_api=true start_worker=true start_web=true start_campo=true start_agro=true
-  elif [[ $# -gt 0 ]]; then usage >&2; return 2
-  else
-    start_api=true start_web=true start_campo=true start_agro=true
-  fi
+  for arg in "$@"; do
+    case "$arg" in
+      --worker) start_worker=true ;;
+      --build) build=true ;;
+      *) echo "Opção desconhecida: $arg" >&2; command_help start >&2; return 2 ;;
+    esac
+  done
+  start_api=true start_web=true start_campo=true start_agro=true
   mkdir -p "$LOG_DIR" "$PID_DIR"
   check_services "$start_api" "$start_web" "$start_campo" "$start_agro"
   [[ "$start_worker" != true || -f "$ROOT_DIR/scripts/run_worker.py" ]] || return 1
@@ -225,18 +228,29 @@ start_selected() {
   $start_web && check_port web 3000
   $start_campo && check_port campo 3002
   $start_agro && check_port agro 3004
+  if [[ "$build" == true ]]; then
+    local app
+    for app in web campo agro; do
+      echo "Compilando apps/${app}..."
+      pnpm --dir "$ROOT_DIR/apps/$app" build || return $?
+    done
+  fi
 
   if [[ "$start_api" == true ]]; then
-    launch_service api "$ROOT_DIR/services/api" 'http://127.0.0.1:8000/health/live' "$ROOT_DIR/services/api/.venv/bin/uvicorn" main:app --reload --host 127.0.0.1 --port 8000
+    if [[ "$build" == true ]]; then
+      launch_service api "$ROOT_DIR/services/api" 'http://127.0.0.1:8000/health/live' "$ROOT_DIR/services/api/.venv/bin/uvicorn" main:app --host 127.0.0.1 --port 8000
+    else
+      launch_service api "$ROOT_DIR/services/api" 'http://127.0.0.1:8000/health/live' "$ROOT_DIR/services/api/.venv/bin/uvicorn" main:app --reload --host 127.0.0.1 --port 8000
+    fi
   fi
   if [[ "$start_web" == true ]]; then
-    launch_service web "$ROOT_DIR" 'http://127.0.0.1:3000/' pnpm --dir "$ROOT_DIR/apps/web" dev --port 3000
+    if [[ "$build" == true ]]; then launch_service web "$ROOT_DIR" 'http://127.0.0.1:3000/' pnpm --dir "$ROOT_DIR/apps/web" start --port 3000; else launch_service web "$ROOT_DIR" 'http://127.0.0.1:3000/' pnpm --dir "$ROOT_DIR/apps/web" dev --port 3000; fi
   fi
   if [[ "$start_campo" == true ]]; then
-    launch_service campo "$ROOT_DIR" 'http://127.0.0.1:3002/' pnpm --dir "$ROOT_DIR/apps/campo" dev
+    if [[ "$build" == true ]]; then launch_service campo "$ROOT_DIR" 'http://127.0.0.1:3002/' pnpm --dir "$ROOT_DIR/apps/campo" start; else launch_service campo "$ROOT_DIR" 'http://127.0.0.1:3002/' pnpm --dir "$ROOT_DIR/apps/campo" dev; fi
   fi
   if [[ "$start_agro" == true ]]; then
-    launch_service agro "$ROOT_DIR" 'http://127.0.0.1:3004/' pnpm --dir "$ROOT_DIR/apps/agro" dev
+    if [[ "$build" == true ]]; then launch_service agro "$ROOT_DIR" 'http://127.0.0.1:3004/' pnpm --dir "$ROOT_DIR/apps/agro" start; else launch_service agro "$ROOT_DIR" 'http://127.0.0.1:3004/' pnpm --dir "$ROOT_DIR/apps/agro" dev; fi
   fi
   if [[ "$start_worker" == true ]]; then launch_worker; fi
 
@@ -300,9 +314,10 @@ restart_selected() {
   if [[ "${1:-}" == "--help" || "${1:-}" == "-h" ]]; then command_help restart; return 0; fi
   [[ $# -gt 0 ]] || { echo 'Informe serviços ou --all para restart.' >&2; command_help restart >&2; return 2; }
   local -A selected=([api]=false [web]=false [campo]=false [agro]=false [worker]=false)
-  local arg name port
+  local arg name port build=false
   for arg in "$@"; do
     case "$arg" in
+      --build) build=true ;;
       --all) for name in api web campo agro worker; do selected[$name]=true; done ;;
       --api) selected[api]=true ;;
       --web) selected[web]=true ;;
@@ -317,22 +332,29 @@ restart_selected() {
   check_services "${selected[api]}" "${selected[web]}" "${selected[campo]}" "${selected[agro]}"
   [[ "${selected[worker]}" != true || -x "$ROOT_DIR/services/api/.venv/bin/python" ]] || { echo 'Ambiente Python ausente para o worker.' >&2; return 1; }
   for name in api web campo agro worker; do [[ "${selected[$name]}" != true ]] || stop_named "$name"; done
+  if [[ "$build" == true ]]; then
+    for name in web campo agro; do
+      [[ "${selected[$name]}" == true ]] || continue
+      echo "Compilando apps/${name}..."
+      pnpm --dir "$ROOT_DIR/apps/$name" build || return $?
+    done
+  fi
   for name in api web campo agro; do
     [[ "${selected[$name]}" == true ]] || continue
     case "$name" in api) port=8000 ;; web) port=3000 ;; campo) port=3002 ;; agro) port=3004 ;; esac
     check_port "$name" "$port"
   done
   if [[ "${selected[api]}" == true ]]; then
-    launch_service api "$ROOT_DIR/services/api" 'http://127.0.0.1:8000/health/live' "$ROOT_DIR/services/api/.venv/bin/uvicorn" main:app --reload --host 127.0.0.1 --port 8000
+    if [[ "$build" == true ]]; then launch_service api "$ROOT_DIR/services/api" 'http://127.0.0.1:8000/health/live' "$ROOT_DIR/services/api/.venv/bin/uvicorn" main:app --host 127.0.0.1 --port 8000; else launch_service api "$ROOT_DIR/services/api" 'http://127.0.0.1:8000/health/live' "$ROOT_DIR/services/api/.venv/bin/uvicorn" main:app --reload --host 127.0.0.1 --port 8000; fi
   fi
   if [[ "${selected[web]}" == true ]]; then
-    launch_service web "$ROOT_DIR" 'http://127.0.0.1:3000/' pnpm --dir "$ROOT_DIR/apps/web" dev
+    if [[ "$build" == true ]]; then launch_service web "$ROOT_DIR" 'http://127.0.0.1:3000/' pnpm --dir "$ROOT_DIR/apps/web" start --port 3000; else launch_service web "$ROOT_DIR" 'http://127.0.0.1:3000/' pnpm --dir "$ROOT_DIR/apps/web" dev; fi
   fi
   if [[ "${selected[campo]}" == true ]]; then
-    launch_service campo "$ROOT_DIR" 'http://127.0.0.1:3002/' pnpm --dir "$ROOT_DIR/apps/campo" dev
+    if [[ "$build" == true ]]; then launch_service campo "$ROOT_DIR" 'http://127.0.0.1:3002/' pnpm --dir "$ROOT_DIR/apps/campo" start; else launch_service campo "$ROOT_DIR" 'http://127.0.0.1:3002/' pnpm --dir "$ROOT_DIR/apps/campo" dev; fi
   fi
   if [[ "${selected[agro]}" == true ]]; then
-    launch_service agro "$ROOT_DIR" 'http://127.0.0.1:3004/' pnpm --dir "$ROOT_DIR/apps/agro" dev
+    if [[ "$build" == true ]]; then launch_service agro "$ROOT_DIR" 'http://127.0.0.1:3004/' pnpm --dir "$ROOT_DIR/apps/agro" start; else launch_service agro "$ROOT_DIR" 'http://127.0.0.1:3004/' pnpm --dir "$ROOT_DIR/apps/agro" dev; fi
   fi
   if [[ "${selected[worker]}" == true ]]; then launch_worker; fi
   echo 'Serviços selecionados reiniciados.'

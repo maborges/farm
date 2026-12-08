@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import { useQuery, useQueries, useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { apiFetch } from "@/lib/api";
@@ -29,7 +30,7 @@ import {
     Plus, Trash2, ClipboardCheck, CalendarDays, PackageSearch,
     Users2, ShoppingCart, Lock, Unlock, RotateCw, CheckCircle2, XCircle, Save,
     Scale, TrendingUp, TrendingDown, MapPin, AlertTriangle, Layers, FlaskConical,
-    Pencil, Ban, Eye, Tractor, HelpCircle, Package,
+    Pencil, Ban, Eye, Tractor, HelpCircle, Package, ArrowRight,
 } from "lucide-react";
 
 // ── Types ─────────────────────────────────────────────────────────────────────
@@ -215,6 +216,7 @@ function CreatePlanoDialog({ open, onClose, safraId, plano }: { open: boolean; o
             reset();
             onClose();
         },
+        onError: (err: Error) => toast.error(err.message),
     });
 
     return (
@@ -279,9 +281,10 @@ function AddTarefaDialog({ open, onClose, safraId, planoId }: { open: boolean; o
     const [tarefaId, setTarefaId] = useState("");
 
     const { data: tarefas = [], isLoading: loadingTarefas, isError: erroTarefas, error: erroTarefasObj } = useQuery<SafraTarefa[]>({
-        queryKey: ["safra-tarefas", safraId],
+        queryKey: ["safras", safraId, "tarefas"],
         queryFn: () => apiFetch(`/safras/${safraId}/tarefas`),
         enabled: open,
+        staleTime: 0,
     });
 
     const { data: itensAtuais = [], isLoading: loadingItens, isError: erroItens } = useQuery<PlanoItem[]>({
@@ -300,9 +303,20 @@ function AddTarefaDialog({ open, onClose, safraId, planoId }: { open: boolean; o
 
     const jaAdicionadas = new Set(itensAtuais.map((i) => i.safra_tarefa_id));
     const aprovadas = tarefas.filter((t) => t.status === "APROVADA");
+    const pendentesAprovacao = tarefas.filter((t) => t.status === "PENDENTE_APROVACAO");
     const elegiveis = aprovadas.filter((t) => !jaAdicionadas.has(t.id));
     const isLoading = loadingTarefas || loadingItens;
     const isError = erroTarefas || erroItens;
+
+    const aprovarTarefa = useMutation({
+        mutationFn: (id: string) => apiFetch(`/tarefas/${id}/aprovar`, { method: "PATCH" }),
+        onSuccess: (_data, id) => {
+            qc.invalidateQueries({ queryKey: ["safras", safraId, "tarefas"] });
+            setTarefaId(id);
+            toast.success("Tarefa aprovada e pronta para adicionar ao plano.");
+        },
+        onError: (err: Error) => toast.error("Erro ao aprovar tarefa: " + err.message),
+    });
 
     const add = useMutation({
         mutationFn: () =>
@@ -315,6 +329,7 @@ function AddTarefaDialog({ open, onClose, safraId, planoId }: { open: boolean; o
             setTarefaId("");
             onClose();
         },
+        onError: (err: Error) => toast.error(err.message),
     });
 
     return (
@@ -323,7 +338,7 @@ function AddTarefaDialog({ open, onClose, safraId, planoId }: { open: boolean; o
                 <DialogHeader>
                     <DialogTitle>Adicionar tarefa ao plano</DialogTitle>
                     <DialogDescription>
-                        Somente tarefas já aprovadas e ainda não incluídas em outro plano ativo aparecem aqui.
+                        Somente tarefas da safra já aprovadas e ainda não incluídas em outro plano ativo aparecem para seleção.
                     </DialogDescription>
                 </DialogHeader>
                 <DialogBody className="flex flex-col gap-3">
@@ -332,33 +347,78 @@ function AddTarefaDialog({ open, onClose, safraId, planoId }: { open: boolean; o
                     ) : isError ? (
                         <p className="text-sm text-destructive text-center py-4">
                             Não foi possível carregar as tarefas desta safra.
-                            {erroTarefasObj instanceof Error ? ` ${erroTarefasObj.message}` : " Verifique sua permissão de acesso a Tarefas de Campo."}
-                        </p>
-                    ) : aprovadas.length === 0 ? (
-                        <p className="text-sm text-muted-foreground text-center py-4">
-                            Nenhuma tarefa aprovada nesta safra. Aprove as tarefas na tela de Tarefas de Campo antes de incluí-las no plano.
-                        </p>
-                    ) : elegiveis.length === 0 ? (
-                        <p className="text-sm text-muted-foreground text-center py-4">
-                            Todas as {aprovadas.length} tarefa(s) aprovada(s) já estão neste plano ou em outro plano ativo.
+                            {erroTarefasObj instanceof Error ? ` ${erroTarefasObj.message}` : " Verifique sua permissão de acesso a Tarefas da Safra."}
                         </p>
                     ) : (
-                        <Select value={tarefaId} onValueChange={setTarefaId}>
-                            <SelectTrigger>
-                                <SelectValue placeholder="Selecione a tarefa" />
-                            </SelectTrigger>
-                            <SelectContent>
-                                {elegiveis.map((t) => {
-                                    const talhao = nomeTalhao(t.talhao_id);
-                                    return (
-                                        <SelectItem key={t.id} value={t.id}>
-                                            {t.descricao}
-                                            {talhao ? ` — ${talhao}` : ""}
-                                        </SelectItem>
-                                    );
-                                })}
-                            </SelectContent>
-                        </Select>
+                        <>
+                            {elegiveis.length > 0 ? (
+                                <Select value={tarefaId} onValueChange={setTarefaId}>
+                                    <SelectTrigger>
+                                        <SelectValue placeholder="Selecione a tarefa aprovada" />
+                                    </SelectTrigger>
+                                    <SelectContent>
+                                        {elegiveis.map((t) => {
+                                            const talhao = nomeTalhao(t.talhao_id);
+                                            return (
+                                                <SelectItem key={t.id} value={t.id}>
+                                                    {t.descricao}
+                                                    {talhao ? ` — ${talhao}` : ""}
+                                                </SelectItem>
+                                            );
+                                        })}
+                                    </SelectContent>
+                                </Select>
+                            ) : (
+                                <div className="flex flex-col items-center gap-3 py-3 text-center">
+                                    <p className="text-sm text-muted-foreground">
+                                        {aprovadas.length === 0
+                                            ? "Nenhuma tarefa aprovada nesta safra."
+                                            : `Todas as ${aprovadas.length} tarefa(s) aprovada(s) já estão neste plano ou em outro plano ativo.`}
+                                    </p>
+                                    <Button asChild variant="outline" size="sm" className="rounded-sm">
+                                        <Link href={`/agricola/safras/${safraId}/tarefas`}>
+                                            Abrir Tarefas da Safra
+                                            <ArrowRight className="ml-1.5 size-3.5" />
+                                        </Link>
+                                    </Button>
+                                </div>
+                            )}
+
+                            {pendentesAprovacao.length > 0 && (
+                                <div className="rounded-sm border border-amber-500/30 bg-amber-500/5 p-3 space-y-2">
+                                    <p className="text-xs font-medium text-amber-700 dark:text-amber-400">
+                                        {pendentesAprovacao.length} tarefa(s) aguardando aprovação:
+                                    </p>
+                                    <div className="space-y-1.5 max-h-40 overflow-y-auto">
+                                        {pendentesAprovacao.map((t) => {
+                                            const talhao = nomeTalhao(t.talhao_id);
+                                            return (
+                                                <div
+                                                    key={t.id}
+                                                    className="flex items-center justify-between gap-2 rounded-sm border border-border/60 bg-card px-2.5 py-1.5"
+                                                >
+                                                    <span className="text-xs text-foreground truncate">
+                                                        {t.descricao}
+                                                        {talhao ? ` — ${talhao}` : ""}
+                                                    </span>
+                                                    <Button
+                                                        type="button"
+                                                        size="sm"
+                                                        variant="outline"
+                                                        className="h-7 shrink-0 rounded-sm text-emerald-700 dark:text-emerald-400 border-emerald-500/30"
+                                                        disabled={aprovarTarefa.isPending}
+                                                        onClick={() => aprovarTarefa.mutate(t.id)}
+                                                    >
+                                                        <CheckCircle2 className="mr-1 size-3.5" />
+                                                        Aprovar
+                                                    </Button>
+                                                </div>
+                                            );
+                                        })}
+                                    </div>
+                                </div>
+                            )}
+                        </>
                     )}
                 </DialogBody>
                 <DialogFooter>
@@ -398,8 +458,9 @@ function AddInsumoDialog({ open, onClose, planoId, itemId, safraTarefaId }: { op
     const qc = useQueryClient();
     const [produtoId, setProdutoId] = useState("");
     const [necessidadeId, setNecessidadeId] = useState("");
+    const [unidadeTravada, setUnidadeTravada] = useState(false);
     const { register, handleSubmit, reset, setValue } = useForm({
-        defaultValues: { unidade_dose: "L", quantidade_planejada: 0 },
+        defaultValues: { unidade_dose: "", quantidade_planejada: 0 },
     });
 
     const { data: necessidades = [] } = useQuery<Necessidade[]>({
@@ -439,8 +500,10 @@ function AddInsumoDialog({ open, onClose, planoId, itemId, safraTarefaId }: { op
             reset();
             setProdutoId("");
             setNecessidadeId("");
+            setUnidadeTravada(false);
             onClose();
         },
+        onError: (err: Error) => toast.error(err.message),
     });
 
     return (
@@ -489,7 +552,13 @@ function AddInsumoDialog({ open, onClose, planoId, itemId, safraTarefaId }: { op
                                             size="sm"
                                             variant={produtoId === s.produto_id ? "default" : "outline"}
                                             className="h-7 text-xs"
-                                            onClick={() => setProdutoId(s.produto_id)}
+                                            onClick={() => {
+                                                setProdutoId(s.produto_id);
+                                                if (s.unidade) {
+                                                    setValue("unidade_dose", s.unidade);
+                                                    setUnidadeTravada(true);
+                                                }
+                                            }}
                                         >
                                             {s.produto_nome}
                                         </Button>
@@ -499,7 +568,21 @@ function AddInsumoDialog({ open, onClose, planoId, itemId, safraTarefaId }: { op
                         )}
                         <div className="grid gap-1.5">
                             <Label className="text-xs font-medium">Produto</Label>
-                            <ProdutoCombobox value={produtoId} onChange={setProdutoId} />
+                            <ProdutoCombobox
+                                value={produtoId}
+                                onChange={(id) => {
+                                    setProdutoId(id);
+                                    if (!id) setUnidadeTravada(false);
+                                }}
+                                onSelectProduto={(produto) => {
+                                    if (produto.unidade_medida) {
+                                        setValue("unidade_dose", produto.unidade_medida);
+                                        setUnidadeTravada(true);
+                                    } else {
+                                        setUnidadeTravada(false);
+                                    }
+                                }}
+                            />
                         </div>
                         <div className="grid grid-cols-2 gap-3">
                             <div className="grid gap-1.5">
@@ -508,7 +591,12 @@ function AddInsumoDialog({ open, onClose, planoId, itemId, safraTarefaId }: { op
                             </div>
                             <div className="grid gap-1.5">
                                 <Label className="text-xs font-medium">Unidade</Label>
-                                <Input {...register("unidade_dose", { required: true })} placeholder="L, kg, sc..." />
+                                <Input
+                                    {...register("unidade_dose", { required: true })}
+                                    readOnly={unidadeTravada}
+                                    className={cn(unidadeTravada && "bg-muted text-muted-foreground cursor-not-allowed")}
+                                    placeholder="Selecione o produto"
+                                />
                             </div>
                         </div>
                     </DialogBody>
@@ -556,6 +644,7 @@ function AddMaoObraDialog({ open, onClose, planoId, itemId }: { open: boolean; o
             setPessoaId("");
             onClose();
         },
+        onError: (err: Error) => toast.error(err.message),
     });
 
     return (
@@ -664,24 +753,28 @@ function PlanoItemPanel({
         mutationFn: (insumoId: string) =>
             apiFetch(`/agricola/planejamento-operacional/${planoId}/tarefas/${item.id}/insumos/${insumoId}/reservar`, { method: "POST" }),
         onSuccess: () => qc.invalidateQueries({ queryKey: ["plano-insumos", item.id] }),
+        onError: (err: Error) => toast.error(err.message),
     });
 
     const liberarReserva = useMutation({
         mutationFn: (insumoId: string) =>
             apiFetch(`/agricola/planejamento-operacional/${planoId}/tarefas/${item.id}/insumos/${insumoId}/reserva`, { method: "DELETE" }),
         onSuccess: () => qc.invalidateQueries({ queryKey: ["plano-insumos", item.id] }),
+        onError: (err: Error) => toast.error(err.message),
     });
 
     const recalcular = useMutation({
         mutationFn: (insumoId: string) =>
             apiFetch(`/agricola/planejamento-operacional/${planoId}/tarefas/${item.id}/insumos/${insumoId}/recalcular`, { method: "POST" }),
         onSuccess: () => qc.invalidateQueries({ queryKey: ["plano-insumos", item.id] }),
+        onError: (err: Error) => toast.error(err.message),
     });
 
     const solicitarCompra = useMutation({
         mutationFn: (insumoId: string) =>
             apiFetch(`/agricola/planejamento-operacional/${planoId}/tarefas/${item.id}/insumos/${insumoId}/solicitar-compra`, { method: "POST" }),
         onSuccess: () => qc.invalidateQueries({ queryKey: ["plano-insumos", item.id] }),
+        onError: (err: Error) => toast.error(err.message),
     });
 
     const removerInsumo = useMutation({
@@ -691,6 +784,7 @@ function PlanoItemPanel({
             qc.invalidateQueries({ queryKey: ["plano-insumos", item.id] });
             setRemoverInsumoId(null);
         },
+        onError: (err: Error) => toast.error(err.message),
     });
 
     const removerMaoObra = useMutation({
@@ -700,6 +794,7 @@ function PlanoItemPanel({
             qc.invalidateQueries({ queryKey: ["plano-mao-obra", item.id] });
             setRemoverMaoObraId(null);
         },
+        onError: (err: Error) => toast.error(err.message),
     });
 
     const custoPlanejado =
@@ -1467,7 +1562,7 @@ function AplicarReceitaDialog({
             // aplicar_receita também resincroniza SafraTarefa.custo_estimado
             // ("Agronômico") com o custo real da receita — sem isso o card de
             // comparação continuaria mostrando o valor antigo até um refresh manual.
-            qc.invalidateQueries({ queryKey: ["safra-tarefas", safraId] });
+            qc.invalidateQueries({ queryKey: ["safras", safraId, "tarefas"] });
             setReceitaId("");
             onClose();
         },
@@ -1639,7 +1734,7 @@ function GerarOSLoteDialog({
                 qc.invalidateQueries({ queryKey: ["plano-itens", planoId] });
                 qc.invalidateQueries({ queryKey: ["plano-insumos", item.itemId] });
             }
-            qc.invalidateQueries({ queryKey: ["safra-tarefas", safraId] });
+            qc.invalidateQueries({ queryKey: ["safras", safraId, "tarefas"] });
         },
     });
 
@@ -1820,7 +1915,7 @@ function PlanoDetailSheet({ open, onClose, safraId, plano }: { open: boolean; on
     const [avisoPendentes, setAvisoPendentes] = useState(false);
 
     const { data: tarefasSafra = [] } = useQuery<SafraTarefa[]>({
-        queryKey: ["safra-tarefas", safraId],
+        queryKey: ["safras", safraId, "tarefas"],
         queryFn: () => apiFetch(`/safras/${safraId}/tarefas`),
         enabled: open,
     });
@@ -1843,6 +1938,7 @@ function PlanoDetailSheet({ open, onClose, safraId, plano }: { open: boolean; on
         mutationFn: (novoStatus: string) =>
             apiFetch(`/agricola/planejamento-operacional/${plano.id}/avancar?novo_status=${novoStatus}`, { method: "POST" }),
         onSuccess: () => qc.invalidateQueries({ queryKey: ["planos-operacionais", safraId] }),
+        onError: (err: Error) => toast.error(err.message),
     });
 
     const findTarefa = (safraTarefaId: string) => tarefasSafra.find((t) => t.id === safraTarefaId);
@@ -2216,6 +2312,7 @@ export function PlanejamentoOperacionalSafra({ safraId }: { safraId: string }) {
             qc.invalidateQueries({ queryKey: ["planos-operacionais", safraId] });
             setCancelandoPlano(null);
         },
+        onError: (err: Error) => toast.error(err.message),
     });
 
     if (isLoading) {

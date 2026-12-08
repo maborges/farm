@@ -29,9 +29,9 @@ export default async function SafraTarefasPage({ params }: PageProps) {
     return (
         <div className="p-6 space-y-6">
             <PageHeader
-                title="Manutenção de Tarefas"
+                title="Tarefas da Safra"
                 icon={<ListTodo className="text-primary" size={22} />}
-                description={safraLabel}
+                description={`${safraLabel} · Planejamento, aprovação e geração de OS`}
             />
 
             <SafraTarefas 

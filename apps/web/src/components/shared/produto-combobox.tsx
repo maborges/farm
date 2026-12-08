@@ -13,6 +13,23 @@ export interface ProdutoComboboxItem {
   nome: string;
   preco_medio?: number | null;
   unidade_medida?: string | null;
+  codigo_interno?: string | null;
+  sku?: string | null;
+  categoria_nome?: string | null;
+  qtd_conteudo?: number | null;
+  unidade_conteudo?: string | null;
+  principio_ativo?: string | null;
+  detalhe_agricola?: {
+    principio_ativo?: string | null;
+  } | null;
+}
+
+function formatEmbalagem(p: ProdutoComboboxItem): string | null {
+  if (p.qtd_conteudo != null && p.qtd_conteudo > 0) {
+    const unit = p.unidade_conteudo || p.unidade_medida || "";
+    return `${p.qtd_conteudo} ${unit}`.trim();
+  }
+  return p.unidade_medida || null;
 }
 
 export function ProdutoCombobox({ value, onChange, onSelectProduto, className }: {
@@ -58,7 +75,7 @@ export function ProdutoCombobox({ value, onChange, onSelectProduto, className }:
       </div>
       {aberto && (
         <div className="absolute z-50 mt-1 w-full rounded-sm border bg-popover shadow-md">
-          <ScrollArea className="max-h-48">
+          <ScrollArea className="max-h-56">
             {isFetching && (
               <p className="px-3 py-2 text-xs text-muted-foreground">Buscando...</p>
             )}
@@ -67,22 +84,42 @@ export function ProdutoCombobox({ value, onChange, onSelectProduto, className }:
                 Nenhum produto encontrado.
               </p>
             )}
-            {produtos.map(p => (
-              <button
-                key={p.id}
-                type="button"
-                className="flex w-full items-center gap-2 px-3 py-2 text-left text-xs hover:bg-accent"
-                onClick={() => { onChange(p.id); onSelectProduto?.(p); setAberto(false); }}
-              >
-                <Package className="size-3.5 text-muted-foreground shrink-0" />
-                <span className="truncate">{p.nome}</span>
-                {p.preco_medio != null && (
-                  <span className="ml-auto text-muted-foreground shrink-0">
-                    {p.preco_medio.toLocaleString("pt-BR", { style: "currency", currency: "BRL" })}
-                  </span>
-                )}
-              </button>
-            ))}
+            {produtos.map(p => {
+              const codigo = p.codigo_interno || p.sku || null;
+              const categoria = p.categoria_nome || null;
+              const embalagem = formatEmbalagem(p);
+              const principioAtivo = p.detalhe_agricola?.principio_ativo || p.principio_ativo || null;
+              const detalhes = [
+                codigo ? `Cód: ${codigo}` : null,
+                categoria ? `Cat: ${categoria}` : null,
+                embalagem ? `Emb: ${embalagem}` : null,
+                principioAtivo ? `P.A.: ${principioAtivo}` : null,
+              ].filter(Boolean);
+
+              return (
+                <button
+                  key={p.id}
+                  type="button"
+                  className="flex w-full flex-col gap-0.5 px-3 py-2 text-left text-xs hover:bg-accent border-b border-border/40 last:border-b-0"
+                  onClick={() => { onChange(p.id); onSelectProduto?.(p); setAberto(false); }}
+                >
+                  <div className="flex w-full items-center gap-2">
+                    <Package className="size-3.5 text-muted-foreground shrink-0" />
+                    <span className="font-medium truncate">{p.nome}</span>
+                    {p.preco_medio != null && (
+                      <span className="ml-auto text-muted-foreground shrink-0 tabular-nums">
+                        {p.preco_medio.toLocaleString("pt-BR", { style: "currency", currency: "BRL" })}
+                      </span>
+                    )}
+                  </div>
+                  {detalhes.length > 0 && (
+                    <div className="pl-5 text-[11px] text-muted-foreground truncate">
+                      {detalhes.join(" · ")}
+                    </div>
+                  )}
+                </button>
+              );
+            })}
           </ScrollArea>
         </div>
       )}

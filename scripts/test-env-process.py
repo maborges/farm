@@ -30,8 +30,9 @@ def matching_command(name: str, root: Path, cwd: str, command: str) -> bool:
         )
     if name in {"web", "campo", "agro"}:
         app_dir = root / "apps" / name
-        pnpm_command = str(app_dir) in command and "pnpm" in command and "dev" in command
-        next_command = cwd == str(app_dir) and "next" in command and "dev" in command
+        mode = "start" if "start" in command else "dev"
+        pnpm_command = str(app_dir) in command and "pnpm" in command and mode in command
+        next_command = cwd == str(app_dir) and "next" in command and mode in command
         return pnpm_command or next_command
     if name == "worker":
         return "scripts/run_worker.py" in command

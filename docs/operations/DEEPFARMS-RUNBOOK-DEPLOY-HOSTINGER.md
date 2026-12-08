@@ -58,108 +58,155 @@ Alterações somente em `docs/**` ou `README.md` não acionam build de imagens.
 
 ---
 
-## 3. Passo a passo completo do deploy padrão (`deploy_hostinger`)
+## 3. Passo a passo do deploy padrão (`deploy_hostinger`)
 
-### Como obter `base_sha` e `<NOVO_SHA>` (40 caracteres)
+### Visão rápida do fluxo
 
-Cada ciclo de release usa **dois hashes diferentes** de 40 caracteres:
-- **`base_sha`:** commit da **última release já publicada no GHCR** (usado pelo `publish-images.yml` para detectar quais componentes mudaram desde aquela publicação até o `HEAD` atual).
-- **`<NOVO_SHA>`:** commit do **novo `HEAD` de `main`** que acabou de receber suas alterações e teve as novas imagens publicadas (passado ao `deploy_hostinger` na VPS).
+```mermaid
+flowchart LR
+    A["1. Local: git push main<br/>Gera NOVO_SHA"] --> B["2. GitHub Actions<br/>Usa BASE_SHA anterior<br/>Publica imagens :NOVO_SHA"]
+    B --> C["3. VPS: --dry-run<br/>Valida NOVO_SHA"]
+    C --> D["4. VPS: deploy_hostinger NOVO_SHA<br/>Atualiza Compose + sobe containers"]
+    D --> E["5. Validar healthchecks<br/>Anotar NOVO_SHA na Seção 6"]
+```
 
-#### 1) Como obter o `base_sha` (para preencher em `publish-images.yml`)
+**Guarde apenas estes 2 hashes (40 caracteres) durante o deploy:**
+- **`BASE_SHA`** = commit da **última release já publicada** (use o valor destacado no topo da **[Seção 6](#6-histórico-de-releases-e-base_sha-atual)**). Ele serve **só** para o GitHub Actions saber o que mudou desde o último deploy.
+- **`NOVO_SHA`** = commit **novo** que você acabou de enviar para `main` (`git rev-parse HEAD`). Ele serve para o `deploy_hostinger` baixar e aplicar as novas imagens na VPS.
 
-Escolha qualquer uma das fontes abaixo (todas apontam o mesmo commit):
-
-1. **Diretamente na VPS (mais confiável — lê o label OCI gravado nas imagens em execução):**
-   O workflow `publish-images.yml` grava `org.opencontainers.image.revision=<SHA>` em cada imagem publicada. Na VPS, execute:
-   ```bash
-   docker inspect farm-api-1 farm-web-1 farm-campo-1 farm-agro-1 \
-     --format '{{.Name}}: {{ index .Config.Labels "org.opencontainers.image.revision" }}'
-   ```
-   *(Quando apenas alguns componentes foram atualizados na última release, use o **SHA mais recente** entre eles — correspondente à última publicação que gerou novas imagens.)*
-
-2. **Pelo GitHub Actions (interface web ou `gh` CLI):**
-   - Na interface web: abra **Actions → Publish DeepFarms images to GHCR**, clique na última execução **verde** em que o job **`publish`** realmente rodou (não pulado) e copie o SHA completo de 40 caracteres do commit no cabeçalho da execução *(ou os últimos 40 caracteres do artefato `release-<componente>-<SHA>`)*.
-   - Via GitHub CLI (`gh`):
-     ```bash
-     gh run list --workflow publish-images.yml --branch main --status success --limit 5 \
-       --json headSha,displayTitle,createdAt
-     ```
-
-3. **Pelo runbook ou histórico Git local:**
-   - Consulte a **Seção 6 (`Histórico de releases e base_sha atual`)** deste runbook.
-   - Ou confira localmente os commits recentes em `origin/main`:
-     ```bash
-     git log origin/main -n 5 --format='%H %ci %s'
-     ```
-
-> **Regras críticas do `base_sha`:**
-> - Ele deve ser o SHA da **última publicação no GHCR** (mesmo se houver vários commits depois dele), **nunca** o `HEAD` recém-enviado — se `base_sha` for igual a `HEAD`, `changed-components` retorna `any=false` e o job **`publish`** é pulado.
-> - Ele precisa ser ancestral do `HEAD` da `main`.
-> - Apenas na **primeira publicação histórica** do repositório utiliza-se `0000000000000000000000000000000000000000` (40 zeros).
-
-#### 2) Como obter o `<NOVO_SHA>` (para rodar `deploy_hostinger`)
-
-1. **Na máquina local, logo após `git push origin main`:**
-   ```bash
-   git rev-parse HEAD
-   # ou para confirmar exatamente o commit enviado no remoto:
-   git rev-parse origin/main
-   ```
-2. **No GitHub Actions:** copie o SHA de 40 caracteres exibido na execução verde recém-finalizada de **Publish DeepFarms images to GHCR** (é o mesmo hash usado na tag `ghcr.io/maborges/deepfarms-<comp>:<NOVO_SHA>` e no artefato `release-<comp>-<NOVO_SHA>`).
-3. **Diretamente na VPS (consultando `refs/heads/main` no GitHub via SSH):**
-   ```bash
-   git ls-remote git@github.com:maborges/farm.git refs/heads/main | awk '{print $1}'
-   ```
-
-> **Importante:** o `deploy_hostinger` exige o hash completo de **40 caracteres** (hashes abreviados de 7 a 39 caracteres são rejeitados).
+> **Regra de ouro:** `BASE_SHA` e `NOVO_SHA` **nunca** são iguais. Se forem iguais, o GitHub Actions entende que nada mudou e pula a publicação das imagens.
 
 ---
 
-### Etapa 1 — Máquina local (`/opt/lampp/htdocs/farm`): Commit e Push para `main`
+### Passo 1 — Máquina local (`/opt/lampp/htdocs/farm`): Commit e Push
 
-1. Revisar alterações, suítes de testes pertinentes, eventual migration Alembic (`alembic heads` com head único), regras de RLS/autenticação e ausência de segredos ou `.env`.
-2. Conferir os arquivos modificados e preparar o(s) commit(s) selecionando caminhos explicitamente (evitar `git add .` sem revisão):
+1. Revise suas alterações, rode os testes pertinentes e garanta que não há segredos ou `.env` no staging. *(Se houver migration Alembic nova, confirme que `alembic heads` possui apenas um head.)*
+2. Faça o commit dos arquivos revisados e envie para `main`:
    ```bash
    git status -s
    git add <arquivos-revisados>
    git commit -m "feat(modulo): descricao objetiva da alteracao"
-   ```
-3. Enviar para `main` e anotar o SHA completo de 40 caracteres (`<NOVO_SHA>`):
-   ```bash
    git push origin main
+   ```
+3. Copie o **`NOVO_SHA`** (40 caracteres):
+   ```bash
    git rev-parse HEAD
    ```
 
 ---
 
-### Etapa 2 — GitHub Actions: Build e publicação das imagens no GHCR
+### Passo 2 — GitHub Actions: Build e publicação das imagens no GHCR
 
-O CI comum (`ci.yml`) apenas valida e constrói imagens sem push. A publicação no GHCR é feita manualmente pelo workflow [`.github/workflows/publish-images.yml`](../../.github/workflows/publish-images.yml), que também não faz SSH na VPS.
+O CI comum (`ci.yml`) apenas testa e valida; quem publica as imagens no GHCR é o workflow manual [`publish-images.yml`](../../.github/workflows/publish-images.yml).
 
-1. No GitHub, acessar **Actions → Publish DeepFarms images to GHCR → Run workflow**.
-2. Preencher os campos do formulário:
+1. No GitHub, abra **Actions → Publish DeepFarms images to GHCR → Run workflow**.
+2. Preencha o formulário:
    - **Use workflow from:** `Branch: main`
-   - **`approve_publish`:** marcar **`true`** *(o valor padrão é `false`; se permanecer desmarcado, o job `publish` é ignorado)*
-   - **`base_sha`:** colar o SHA completo de 40 caracteres da **última release publicada** obtido conforme a subseção **Como obter `base_sha` e `<NOVO_SHA>`** (ou na seção **6. Histórico de releases e `base_sha` atual**; usar 40 zeros somente na primeira publicação histórica).
-3. Acompanhar a execução:
-   - O job `validate` executa a suíte completa (`ci.yml` com `full_validation: true`, incluindo lint/typecheck e homologação do backend em PostgreSQL descartável do runner — sem contato com o banco de produção).
-   - O job `changed-components` executa `scripts/cicd/changed_components.py` entre `base_sha` e `HEAD`, definindo a matriz apenas para os componentes alterados.
-   - Se o Environment **`ghcr-publish`** solicitar aprovação manual, clicar em **Review deployments → Approve and deploy**.
-4. Aguardar todos os jobs (inclusive **`publish`**) finalizarem em verde. Cada componente alterado publica `ghcr.io/maborges/deepfarms-<comp>:<NOVO_SHA>` e envia o artefato `release-<comp>-<NOVO_SHA>` (retido por 90 dias).
+   - **`approve_publish`:** **`true`** *(se deixar `false`, o build roda mas não publica nada)*
+   - **`base_sha`:** cole o **`BASE_SHA`** da última release (disponível na **[Seção 6](#6-histórico-de-releases-e-base_sha-atual)**)
+3. Clique em **Run workflow** e acompanhe:
+   - O job `validate` roda a suíte completa de testes e validações.
+   - O job `changed-components` compara `base_sha..HEAD` e decide quais componentes (`backend`, `web`, `campo`, `agro`) precisam de nova imagem.
+   - Se o Environment **`ghcr-publish`** pedir aprovação manual, clique em **Review deployments → Approve and deploy**.
+4. Aguarde todos os jobs (inclusive **`publish`**) ficarem verdes antes de ir para a VPS.
+
+<details>
+<summary>Não tem certeza do <code>BASE_SHA</code>? Como conferir na VPS ou no GitHub</summary>
+
+- **Na VPS (mais confiável):** lê o commit gravado dentro dos containers em execução:
+  ```bash
+  docker inspect farm-api-1 farm-web-1 farm-campo-1 farm-agro-1 \
+    --format '{{.Name}}: {{ index .Config.Labels "org.opencontainers.image.revision" }}'
+  ```
+  Use o SHA mais recente entre os containers.
+- **Via GitHub CLI (`gh`):**
+  ```bash
+  gh run list --workflow publish-images.yml --branch main --status success --limit 5 \
+    --json headSha,displayTitle,createdAt
+  ```
+- *(Apenas na primeira publicação histórica do repositório usa-se `0000000000000000000000000000000000000000`.)*
+
+</details>
 
 ---
 
-### Etapa 3 — VPS Hostinger: Instalação ou atualização do `deploy_hostinger`
+### Passo 3 — VPS Hostinger: Conferir ambiente e simular (`--dry-run`)
 
-*(Necessário somente na primeira instalação na VPS ou quando houver alteração em [`scripts/deploy_hostinger`](../../scripts/deploy_hostinger).)*
+Conecte na VPS (`ssh deepfarms@IP_DA_VPS`) e entre no diretório do projeto:
+
+```bash
+cd /opt/deepfarms/farm
+docker compose -p farm -f docker-compose.hostinger.yml ps --all
+```
+
+> *(Opcional)* Só atualize o binário `/usr/local/bin/deploy_hostinger` se você tiver alterado `scripts/deploy_hostinger` neste release — veja os comandos na seção **[Referência e instalação da CLI](#31-instalação-atualização-e-referência-da-cli-deploy_hostinger)**.
+
+Simule o deploy com `--dry-run` (não baixa imagens nem altera arquivos):
+
+```bash
+# Detecção automática dos componentes publicados para o NOVO_SHA:
+deploy_hostinger <NOVO_SHA> --dry-run
+
+# Ou informando explicitamente os componentes publicados no Passo 2:
+deploy_hostinger <NOVO_SHA> backend web --dry-run
+```
+
+---
+
+### Passo 4 — VPS Hostinger: Executar o deploy
+
+Com o `--dry-run` validado, rode o deploy real escolhendo **uma** das opções abaixo:
+
+- **Sem migration nova no banco (caso padrão):**
+  ```bash
+  deploy_hostinger <NOVO_SHA>
+  ```
+- **Com migration Alembic nova e revisada:**
+  ```bash
+  deploy_hostinger <NOVO_SHA> --migrate
+  ```
+
+*(Você também pode listar os componentes após o SHA, ex.: `deploy_hostinger <NOVO_SHA> backend web`, caso queira exigir que aqueles componentes específicos existam no GHCR para aquele SHA.)*
+
+**O que o `deploy_hostinger` faz automaticamente:**
+1. Faz `docker pull` das imagens publicadas para `<NOVO_SHA>` e extrai o digest imutável `@sha256:...`.
+2. Cria backup `docker-compose.hostinger.yml.bak.YYYYMMDDHHMMSS`.
+3. Atualiza os digests no `docker-compose.hostinger.yml`.
+4. Sobe os serviços com `docker compose -p farm -f /opt/deepfarms/farm/docker-compose.hostinger.yml up -d`.
+5. *(Se `--migrate`)* Roda `alembic upgrade head` no container `api`.
+6. Mostra o status final dos containers.
+
+---
+
+### Passo 5 — Pós-deploy: Validar saúde e atualizar o Runbook
+
+1. Confirme que os containers estão `Up` e sem reinicializações inesperadas:
+   ```bash
+   docker ps --format 'table {{.Names}}\t{{.Image}}\t{{.Status}}'
+   docker inspect farm-api-1 farm-web-1 \
+     --format '{{.Name}}: Estado={{.State.Status}} Reinicios={{.RestartCount}}'
+   ```
+2. Valide os endpoints HTTP locais na VPS:
+   ```bash
+   curl -fsS -o /dev/null -w 'live HTTP %{http_code}\n' http://127.0.0.1:8000/health/live
+   curl -fsS -o /dev/null -w 'ready HTTP %{http_code}\n' http://127.0.0.1:8000/health/ready
+   curl -fsS -o /dev/null -w 'mercado HTTP %{http_code}\n' http://127.0.0.1:8000/api/v1/public/mercado/precos
+   curl -fsS -o /dev/null -w 'web HTTP %{http_code}\n' http://127.0.0.1:3000/login
+   curl -fsS -o /dev/null -w 'campo HTTP %{http_code}\n' http://127.0.0.1:3002/home
+   curl -fsS -o /dev/null -w 'agro HTTP %{http_code}\n' http://127.0.0.1:3004/
+   ```
+3. Teste os fluxos alterados na aplicação e confira os logs (`docker compose -p farm -f docker-compose.hostinger.yml logs --tail=100 api`).
+4. **Atualize a [Seção 6](#6-histórico-de-releases-e-base_sha-atual)** deste documento anotando o `<NOVO_SHA>` como o próximo `base_sha` e registrando os novos digests `@sha256:...`.
+
+---
+
+### 3.1 Instalação, atualização e referência da CLI `deploy_hostinger`
+
+*(Necessário somente na primeira instalação na VPS ou quando [`scripts/deploy_hostinger`](../../scripts/deploy_hostinger) for alterado.)*
 
 **Pré-requisitos na VPS:** `docker` (com plugin `docker compose`), `python3`, permissão de acesso ao Docker e login ativo no GHCR (`docker login ghcr.io`).
 
-#### Opção A — Recomendada quando a VPS possui o repositório clonado em `/opt/deepfarms/farm`
-
-Não execute `git pull` diretamente em `/opt/deepfarms/farm` se a árvore local contiver arquivos legados ou *untracked* de deploys anteriores (o merge será abortado para proteger os arquivos locais). Extraia **apenas** o script atualizado diretamente de `FETCH_HEAD` para `/usr/local/bin/deploy_hostinger` sem modificar o checkout da VPS:
-
+**Atualizar na VPS com clone em `/opt/deepfarms/farm`** *(sem rodar `git pull`, para não conflitar com arquivos locais)*:
 ```bash
 cd /opt/deepfarms/farm
 git fetch origin main
@@ -167,41 +214,15 @@ git show FETCH_HEAD:scripts/deploy_hostinger | sudo tee /usr/local/bin/deploy_ho
 sudo chmod 755 /usr/local/bin/deploy_hostinger
 ```
 
-#### Opção B — Alternativa quando a VPS não possui clone Git
-
+**Alternativa via `scp` (sem clone Git na VPS):**
 ```bash
-# 1. Na máquina local:
+# Local:
 scp /opt/lampp/htdocs/farm/scripts/deploy_hostinger usuario@IP_DA_VPS:/tmp/deploy_hostinger
-
-# 2. Na VPS:
-sudo install -m 755 /tmp/deploy_hostinger /usr/local/bin/deploy_hostinger
-rm -f /tmp/deploy_hostinger
+# VPS:
+sudo install -m 755 /tmp/deploy_hostinger /usr/local/bin/deploy_hostinger && rm -f /tmp/deploy_hostinger
 ```
 
----
-
-### Etapa 4 — Preflight somente leitura e simulação (`--dry-run`) na VPS
-
-Antes de alterar qualquer container, confirme a saúde atual do host em modo somente leitura:
-
-```bash
-cd /opt/deepfarms/farm
-docker ps --format 'table {{.Names}}\t{{.Image}}\t{{.Status}}'
-docker compose -p farm -f docker-compose.hostinger.yml ps --all
-docker compose -p farm -f docker-compose.hostinger.yml config --quiet
-```
-
-> Não imprima `docker compose config` sem filtro em terminais ou logs, para evitar exposição de variáveis interpoladas do `.env`.
-
-Em seguida, teste a resolução do comando com `--dry-run` (não baixa imagens e não edita o Compose):
-
-```bash
-<deploy_hostinger> <NOVO_SHA> backend web --dry-run
-```
-
-*(Ajuste a lista de componentes para aqueles efetivamente publicados na Etapa 2, ou omita os componentes para detecção automática.)*
-
-#### Referência da CLI `deploy_hostinger`
+#### Opções e variáveis da CLI
 
 ```text
 Uso: deploy_hostinger [COMMIT_SHA] [COMPONENTES...] [OPCOES]
@@ -209,68 +230,16 @@ Uso: deploy_hostinger [COMMIT_SHA] [COMPONENTES...] [OPCOES]
 
 | Parâmetro / Opção / Variável | Comportamento |
 |---|---|
-| `COMMIT_SHA` | Hash SHA completo de **40 caracteres** (hashes curtos de 7–39 chars são rejeitados). Se omitido, o script tenta resolver o `HEAD` da `main` via `git ls-remote "$REPO_URL" refs/heads/main`. **Na VPS, recomenda-se informar o SHA explicitamente** porque o padrão de `DEEPFARMS_REPO_URL` é HTTPS (`https://github.com/maborges/farm.git`) enquanto a VPS utiliza SSH (`git@github.com:maborges/farm.git`). |
-| `COMPONENTES` | Lista opcional entre `backend`, `web`, `campo`, `agro`. **Informados explicitamente:** modo estrito — falha se alguma imagem informada não existir no GHCR para aquele SHA. **Omitidos:** verifica os 4 componentes e atualiza apenas os que possuem imagem publicada para o SHA, mantendo os demais intactos. |
-| `-m`, `--migrate` | Executa `docker compose -p "$PROJECT" -f "$COMPOSE_FILE" exec -T api alembic upgrade head` logo após `up -d`. Usar somente quando a release incluir migration revisada e aprovada. |
-| `-c`, `--compose <caminho>` | Informa caminho alternativo para o `docker-compose`. |
-| `-n`, `--dry-run` | Valida argumentos e exibe commit alvo, Compose e componentes sem alterar a VPS. |
+| `COMMIT_SHA` | Hash SHA completo de **40 caracteres** (hashes curtos de 7–39 chars são rejeitados). Se omitido, resolve `HEAD` de `main` via `git ls-remote`. **Na VPS, informe o SHA explicitamente**, pois o padrão de `DEEPFARMS_REPO_URL` é HTTPS enquanto a VPS usa SSH. |
+| `COMPONENTES` | Lista opcional entre `backend`, `web`, `campo`, `agro`. **Informados:** modo estrito (falha se algum não tiver imagem para o SHA). **Omitidos:** verifica os 4 e atualiza apenas os publicados para aquele SHA. |
+| `-m`, `--migrate` | Executa `alembic upgrade head` no container `api` logo após `up -d`. |
+| `-c`, `--compose <caminho>` | Caminho alternativo para o `docker-compose`. |
+| `-n`, `--dry-run` | Simula a execução sem baixar imagens nem alterar arquivos. |
 | `-h`, `--help` | Exibe a ajuda completa da CLI. |
-| `DEEPFARMS_REPO_URL` | Padrão `https://github.com/maborges/farm.git`. Exporte `git@github.com:maborges/farm.git` caso deseje omitir `COMMIT_SHA` na VPS. |
+| `DEEPFARMS_REPO_URL` | Padrão `https://github.com/maborges/farm.git` (use `git@github.com:maborges/farm.git` na VPS se quiser omitir o SHA). |
 | `DEEPFARMS_GHCR_OWNER` | Padrão `maborges`. |
 | `DEEPFARMS_COMPOSE_FILE` | Padrão `/opt/deepfarms/farm/docker-compose.hostinger.yml`. |
 | `DEEPFARMS_PROJECT` | Padrão `farm`. |
-
----
-
-### Etapa 5 — Execução do deploy na VPS
-
-Utilizando o `<NOVO_SHA>` de 40 caracteres (obtido conforme a subseção **Como obter `base_sha` e `<NOVO_SHA>`**), execute o deploy informando os componentes publicados (ou apenas o SHA):
-
-- **Release sem nova migration de banco:**
-  ```bash
-  deploy_hostinger <NOVO_SHA> backend web
-  ```
-- **Release com nova migration Alembic aprovada:**
-  ```bash
-  deploy_hostinger <NOVO_SHA> backend web --migrate
-  ```
-
-O que o `deploy_hostinger` executa automaticamente em sequência:
-
-1. `docker pull ghcr.io/maborges/deepfarms-<comp>:<NOVO_SHA>` para cada componente selecionado/detectado.
-2. Extração do digest imutável `@sha256:...` via `docker inspect --format='{{index .RepoDigests 0}}'`.
-3. Criação de backup com timestamp: `/opt/deepfarms/farm/docker-compose.hostinger.yml.bak.YYYYMMDDHHMMSS`.
-4. Substituição em Python de todas as ocorrências `ghcr.io/maborges/deepfarms-<comp>@sha256:...` no `docker-compose.hostinger.yml` pelo novo digest.
-5. Subida controlada dos serviços atualizados com `docker compose -p farm -f /opt/deepfarms/farm/docker-compose.hostinger.yml up -d`.
-6. *(Se `--migrate`)* Execução de `docker compose ... exec -T api alembic upgrade head`.
-7. Exibição do estado final com `docker compose ... ps`.
-
----
-
-### Etapa 6 — Homologação pós-deploy e atualização do `base_sha`
-
-Após o término do script:
-
-1. Confirmar que os containers afetados estão `Up` com os novos digests e que `postgres`, `redis`, volumes e demais serviços permaneceram preservados:
-   ```bash
-   docker ps --format 'table {{.Names}}\t{{.Image}}\t{{.Status}}'
-   docker inspect farm-api-1 \
-     --format 'Imagem={{.Config.Image}} Estado={{.State.Status}} Reinicializacoes={{.RestartCount}}'
-   docker inspect farm-web-1 \
-     --format 'Imagem={{.Config.Image}} Estado={{.State.Status}} Reinicializacoes={{.RestartCount}}'
-   ```
-2. Validar healthchecks e endpoints HTTP locais na VPS:
-   ```bash
-   curl -fsS -o /dev/null -w 'live HTTP %{http_code}\n' http://127.0.0.1:8000/health/live
-   curl -fsS -o /dev/null -w 'ready HTTP %{http_code}\n' http://127.0.0.1:8000/health/ready
-   curl -fsS -o /dev/null -w 'mercado HTTP %{http_code}\n' \
-     http://127.0.0.1:8000/api/v1/public/mercado/precos
-   curl -fsS -o /dev/null -w 'web HTTP %{http_code}\n' http://127.0.0.1:3000/login
-   curl -fsS -o /dev/null -w 'campo HTTP %{http_code}\n' http://127.0.0.1:3002/home
-   curl -fsS -o /dev/null -w 'agro HTTP %{http_code}\n' http://127.0.0.1:3004/
-   ```
-3. Validar funcionalmente em produção os fluxos alterados na release (incluindo rotas Agro `/clima`, `/mercado`, `/calculadoras` quando aplicável) e inspecionar logs de `api` e workers para garantir ausência de erros.
-4. Registrar o `<NOVO_SHA>` e os novos digests na **Seção 6** deste runbook para que ele seja utilizado como `base_sha` na próxima execução do workflow `publish-images.yml`.
 
 ---
 
