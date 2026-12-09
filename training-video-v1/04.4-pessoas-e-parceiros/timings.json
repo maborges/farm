@@ -1,0 +1,63 @@
+{
+  "title": "04.4 - Cadastros: Pessoas & Parceiros",
+  "voice": "pt-BR-ThalitaMultilingualNeural",
+  "intro_seconds": 4.0,
+  "outro_seconds": 4.0,
+  "total_duration": 77.352,
+  "scenes": [
+    {
+      "id": "cena-01-saudacao",
+      "audio": "audio/cena-01-saudacao.mp3",
+      "duration": 12.792,
+      "pause_after": 0.6,
+      "start": 4.0,
+      "end": 16.792,
+      "text": "Bem-vindo de volta à plataforma DeepFarms! Neste vídeo, vamos conhecer o cadastro de Pessoas e Parceiros — onde você centraliza fornecedores, clientes, transportadoras e prestadores de serviço."
+    },
+    {
+      "id": "cena-02-lista-unificada",
+      "audio": "audio/cena-02-lista-unificada.mp3",
+      "duration": 9.792,
+      "pause_after": 0.6,
+      "start": 17.392,
+      "end": 27.184,
+      "text": "Na tela principal, você visualiza todos os contatos em uma base única, com busca rápida, filtros por tipo de vínculo e exportação para Excel e PDF."
+    },
+    {
+      "id": "cena-03-nova-pessoa-dados",
+      "audio": "audio/cena-03-nova-pessoa-dados.mp3",
+      "duration": 10.848,
+      "pause_after": 0.6,
+      "start": 27.784,
+      "end": 38.632,
+      "text": "Ao clicar em Nova Pessoa, você escolhe entre Pessoa Física ou Jurídica, define a Base Legal da LGPD e informa nome, CPF ou CNPJ, e-mail e WhatsApp."
+    },
+    {
+      "id": "cena-04-vinculos-multiplos",
+      "audio": "audio/cena-04-vinculos-multiplos.mp3",
+      "duration": 11.616,
+      "pause_after": 0.6,
+      "start": 39.232,
+      "end": 50.848,
+      "text": "Um grande diferencial está nos Vínculos: uma mesma empresa ou pessoa pode atuar como fornecedor de insumos, comprador da safra e transportadora ao mesmo tempo, sem precisar duplicar o cadastro."
+    },
+    {
+      "id": "cena-05-impacto-operacional",
+      "audio": "audio/cena-05-impacto-operacional.mp3",
+      "duration": 12.528,
+      "pause_after": 0.6,
+      "start": 51.448,
+      "end": 63.976,
+      "text": "Esse cadastro alimenta diretamente as cotações e compras, os contratos de venda e arrendamento, a balança Pondaxis e o contas a pagar e receber no financeiro — mantendo tudo rastreado e em conformidade."
+    },
+    {
+      "id": "cena-06-encerramento",
+      "audio": "audio/cena-06-encerramento.mp3",
+      "duration": 8.376,
+      "pause_after": 0.4,
+      "start": 64.576,
+      "end": 72.952,
+      "text": "Com seus parceiros organizados, as compras e vendas da fazenda ganham agilidade. Nos vemos no próximo vídeo. Até lá!"
+    }
+  ]
+}

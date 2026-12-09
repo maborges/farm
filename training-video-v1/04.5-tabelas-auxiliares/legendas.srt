@@ -1,0 +1,95 @@
+1
+00:00:04,000 --> 00:00:06,625
+Bem-vindo de volta à plataforma DeepFarms!
+
+2
+00:00:06,625 --> 00:00:10,062
+Neste vídeo, vamos encerrar o bloco de Cadastros com as
+
+3
+00:00:10,062 --> 00:00:13,374
+Tabelas Auxiliares — tabelas de referência que mantêm
+
+4
+00:00:13,374 --> 00:00:17,248
+produtos, máquinas e colheitas padronizados em toda a fazenda.
+
+5
+00:00:17,848 --> 00:00:21,583
+Em Commodities ficam os produtos agropecuários, como soja,
+
+6
+00:00:21,583 --> 00:00:25,254
+milho, café e boi gordo, com unidade padrão, peso da saca
+
+7
+00:00:25,254 --> 00:00:26,671
+e bolsa de referência.
+
+8
+00:00:26,671 --> 00:00:30,084
+A maior parte já vem pronta do sistema, mas você pode
+
+9
+00:00:30,084 --> 00:00:33,047
+cadastrar culturas específicas da sua região —
+
+10
+00:00:33,047 --> 00:00:36,976
+padronizando a balança Pondaxis, os romaneios e os contratos.
+
+11
+00:00:37,576 --> 00:00:41,102
+Em Marcas, você organiza os fabricantes de insumos,
+
+12
+00:00:41,102 --> 00:00:42,692
+sementes e maquinários.
+
+13
+00:00:42,692 --> 00:00:46,702
+Isso evita nomes duplicados e facilita comparar desempenho
+
+14
+00:00:46,702 --> 00:00:48,016
+e custos por marca.
+
+15
+00:00:48,616 --> 00:00:52,231
+Logo abaixo, em Modelos, você vincula cada modelo à sua
+
+16
+00:00:52,231 --> 00:00:55,978
+marca — como modelos de tratores, colheitadeiras ou peças
+
+17
+00:00:55,978 --> 00:00:58,936
+— agilizando os cadastros de frota e oficina.
+
+18
+00:00:59,536 --> 00:01:02,742
+Por fim, em Categorias de Produto, você agrupa o
+
+19
+00:01:02,742 --> 00:01:06,215
+almoxarifado em defensivos, fertilizantes, sementes,
+
+20
+00:01:06,215 --> 00:01:10,022
+combustíveis e peças — organizando compras, relatórios de
+
+21
+00:01:10,022 --> 00:01:11,824
+estoque e centros de custo.
+
+22
+00:01:12,424 --> 00:01:16,291
+Com as tabelas auxiliares ajustadas, concluímos toda a
+
+23
+00:01:16,291 --> 00:01:18,582
+base de Cadastros da plataforma.
+
+24
+00:01:18,582 --> 00:01:21,088
+Nos vemos no próximo vídeo. Até lá!

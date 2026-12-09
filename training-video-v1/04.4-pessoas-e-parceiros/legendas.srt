@@ -1,0 +1,83 @@
+1
+00:00:04,000 --> 00:00:06,828
+Bem-vindo de volta à plataforma DeepFarms!
+
+2
+00:00:06,828 --> 00:00:10,262
+Neste vídeo, vamos conhecer o cadastro de Pessoas e
+
+3
+00:00:10,262 --> 00:00:14,032
+Parceiros — onde você centraliza fornecedores, clientes,
+
+4
+00:00:14,032 --> 00:00:16,792
+transportadoras e prestadores de serviço.
+
+5
+00:00:17,392 --> 00:00:21,309
+Na tela principal, você visualiza todos os contatos em uma
+
+6
+00:00:21,309 --> 00:00:25,158
+base única, com busca rápida, filtros por tipo de vínculo
+
+7
+00:00:25,158 --> 00:00:27,184
+e exportação para Excel e PDF.
+
+8
+00:00:27,784 --> 00:00:32,123
+Ao clicar em Nova Pessoa, você escolhe entre Pessoa Física
+
+9
+00:00:32,123 --> 00:00:36,313
+ou Jurídica, define a Base Legal da LGPD e informa nome,
+
+10
+00:00:36,313 --> 00:00:38,632
+CPF ou CNPJ, e-mail e WhatsApp.
+
+11
+00:00:39,232 --> 00:00:41,677
+Um grande diferencial está nos Vínculos:
+
+12
+00:00:41,677 --> 00:00:45,162
+uma mesma empresa ou pessoa pode atuar como fornecedor de
+
+13
+00:00:45,162 --> 00:00:48,402
+insumos, comprador da safra e transportadora ao mesmo
+
+14
+00:00:48,402 --> 00:00:50,848
+tempo, sem precisar duplicar o cadastro.
+
+15
+00:00:51,448 --> 00:00:55,036
+Esse cadastro alimenta diretamente as cotações e compras,
+
+16
+00:00:55,036 --> 00:00:58,687
+os contratos de venda e arrendamento, a balança Pondaxis e
+
+17
+00:00:58,687 --> 00:01:02,212
+o contas a pagar e receber no financeiro — mantendo tudo
+
+18
+00:01:02,212 --> 00:01:03,976
+rastreado e em conformidade.
+
+19
+00:01:04,576 --> 00:01:08,544
+Com seus parceiros organizados, as compras e vendas da
+
+20
+00:01:08,544 --> 00:01:10,381
+fazenda ganham agilidade.
+
+21
+00:01:10,381 --> 00:01:12,952
+Nos vemos no próximo vídeo. Até lá!

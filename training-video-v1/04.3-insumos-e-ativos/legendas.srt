@@ -1,0 +1,107 @@
+1
+00:00:04,000 --> 00:00:06,833
+Bem-vindo de volta à plataforma DeepFarms!
+
+2
+00:00:06,833 --> 00:00:10,476
+Neste vídeo, vamos conhecer o grupo Insumos e Ativos —
+
+3
+00:00:10,476 --> 00:00:14,254
+formado por Catálogo de Produtos, Equipamentos e Frota e
+
+4
+00:00:14,254 --> 00:00:15,400
+Tipos de Serviço.
+
+5
+00:00:16,000 --> 00:00:19,706
+Começando pelo Catálogo de Produtos, aqui você concentra
+
+6
+00:00:19,706 --> 00:00:23,544
+todos os defensivos, fertilizantes, sementes, combustíveis
+
+7
+00:00:23,544 --> 00:00:25,264
+e peças usados na fazenda.
+
+8
+00:00:25,864 --> 00:00:29,331
+No cadastro do produto, campos como Categoria e Princípio
+
+9
+00:00:29,331 --> 00:00:32,007
+Ativo garantem o uso correto no receituário.
+
+10
+00:00:32,007 --> 00:00:35,474
+E atenção à conversão de embalagem — informando a unidade
+
+11
+00:00:35,474 --> 00:00:38,698
+de estoque e o conteúdo por embalagem, você compra em
+
+12
+00:00:38,698 --> 00:00:42,165
+galões ou sacos e o sistema baixa automaticamente na dose
+
+13
+00:00:42,165 --> 00:00:43,624
+certa aplicada no campo.
+
+14
+00:00:44,224 --> 00:00:47,122
+Em Equipamentos e Frota ficam seus tratores,
+
+15
+00:00:47,122 --> 00:00:49,954
+colheitadeiras, pulverizadores e caminhões.
+
+16
+00:00:49,954 --> 00:00:53,313
+Informar tipo, categoria patrimonial, combustível e
+
+17
+00:00:53,313 --> 00:00:56,870
+capacidade do tanque permite controlar abastecimentos,
+
+18
+00:00:56,870 --> 00:01:00,559
+manutenções preventivas e calcular o custo real por hora
+
+19
+00:01:00,559 --> 00:01:02,272
+trabalhada em cada talhão.
+
+20
+00:01:02,872 --> 00:01:06,253
+Por fim, em Tipos de Serviço, você padroniza serviços
+
+21
+00:01:06,253 --> 00:01:09,634
+terceirizados ou operacionais — como aplicação aérea,
+
+22
+00:01:09,634 --> 00:01:13,270
+frete ou colheita — definindo unidade de cobrança e custo
+
+23
+00:01:13,270 --> 00:01:16,843
+de referência para agilizar ordens de serviço e fechar o
+
+24
+00:01:16,843 --> 00:01:17,800
+custo da safra.
+
+25
+00:01:18,400 --> 00:01:21,775
+Com insumos, máquinas e serviços cadastrados, o
+
+26
+00:01:21,775 --> 00:01:25,366
+almoxarifado e a oficina já conversam com o campo.
+
+27
+00:01:25,366 --> 00:01:27,880
+Nos vemos no próximo vídeo. Até lá!

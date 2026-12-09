@@ -14,6 +14,6 @@ Diretório central para roteiros, prompts do Google Flow, scripts de captura de 
 3. **`03-aprendendo-a-navegar-na-deepfarms/`** — `03 - Aprendendo a navegar na DeepFarms` (UI/UX: Visão do Dia, Sidebar + busca rápida, Topbar, troca de assinante e fazenda, clima, tema claro/escuro, perfil e alternância para Mega Menu).
 4. **`04.1-unidades-produtivas/`** — `04.1 - Unidades Produtivas` (tipos de unidade, identificação fiscal, área informada vs. área geométrica, APP/RL ref., localização operacional, múltiplas unidades por safra, Estrutura de Áreas, Resumo Operacional, Mapa operacional e Visão Territorial).
 5. **`04.2-georreferenciamento/`** — `04.2 - Georreferenciamento` (estatísticas, lista de talhões, mapa Relevo/Satélite, edição de geometria e impacto em custo/ha, NDVI e EUDR).
-6. **`04.3-insumos-e-ativos/`** — `04.3 - Insumos & Ativos` (planejado).
-7. **`04.4-pessoas-e-parceiros/`** — `04.4 - Pessoas & Parceiros` (planejado).
-8. **`04.5-tabelas-auxiliares/`** — `04.5 - Tabelas Auxiliares` (*Commodities*, *Marcas*, *Modelos* e *Categorias de Produto* — planejado).
+6. **`04.3-insumos-e-ativos/`** — `04.3 - Cadastros: Insumos & Ativos` (*Catálogo de Produtos*, *Equipamentos & Frota* e *Tipos de Serviço*).
+7. **`04.4-pessoas-e-parceiros/`** — `04.4 - Cadastros: Pessoas & Parceiros` (base única de contatos, PF/PJ, Base Legal LGPD e múltiplos vínculos).
+8. **`04.5-tabelas-auxiliares/`** — `04.5 - Cadastros: Tabelas Auxiliares` (*Commodities*, *Marcas*, *Modelos* e *Categorias de Produto*).

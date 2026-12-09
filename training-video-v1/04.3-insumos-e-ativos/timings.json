@@ -1,0 +1,63 @@
+{
+  "title": "04.3 - Cadastros: Insumos & Ativos",
+  "voice": "pt-BR-ThalitaMultilingualNeural",
+  "intro_seconds": 4.0,
+  "outro_seconds": 4.0,
+  "total_duration": 92.28,
+  "scenes": [
+    {
+      "id": "cena-01-saudacao",
+      "audio": "audio/cena-01-saudacao.mp3",
+      "duration": 11.4,
+      "pause_after": 0.6,
+      "start": 4.0,
+      "end": 15.4,
+      "text": "Bem-vindo de volta à plataforma DeepFarms! Neste vídeo, vamos conhecer o grupo Insumos e Ativos — formado por Catálogo de Produtos, Equipamentos e Frota e Tipos de Serviço."
+    },
+    {
+      "id": "cena-02-produtos-lista",
+      "audio": "audio/cena-02-produtos-lista.mp3",
+      "duration": 9.264,
+      "pause_after": 0.6,
+      "start": 16.0,
+      "end": 25.264,
+      "text": "Começando pelo Catálogo de Produtos, aqui você concentra todos os defensivos, fertilizantes, sementes, combustíveis e peças usados na fazenda."
+    },
+    {
+      "id": "cena-03-produtos-form",
+      "audio": "audio/cena-03-produtos-form.mp3",
+      "duration": 17.76,
+      "pause_after": 0.6,
+      "start": 25.864,
+      "end": 43.624,
+      "text": "No cadastro do produto, campos como Categoria e Princípio Ativo garantem o uso correto no receituário. E atenção à conversão de embalagem — informando a unidade de estoque e o conteúdo por embalagem, você compra em galões ou sacos e o sistema baixa automaticamente na dose certa aplicada no campo."
+    },
+    {
+      "id": "cena-04-equipamentos",
+      "audio": "audio/cena-04-equipamentos.mp3",
+      "duration": 18.048,
+      "pause_after": 0.6,
+      "start": 44.224,
+      "end": 62.272,
+      "text": "Em Equipamentos e Frota ficam seus tratores, colheitadeiras, pulverizadores e caminhões. Informar tipo, categoria patrimonial, combustível e capacidade do tanque permite controlar abastecimentos, manutenções preventivas e calcular o custo real por hora trabalhada em cada talhão."
+    },
+    {
+      "id": "cena-05-tipos-servico",
+      "audio": "audio/cena-05-tipos-servico.mp3",
+      "duration": 14.928,
+      "pause_after": 0.6,
+      "start": 62.872,
+      "end": 77.8,
+      "text": "Por fim, em Tipos de Serviço, você padroniza serviços terceirizados ou operacionais — como aplicação aérea, frete ou colheita — definindo unidade de cobrança e custo de referência para agilizar ordens de serviço e fechar o custo da safra."
+    },
+    {
+      "id": "cena-06-encerramento",
+      "audio": "audio/cena-06-encerramento.mp3",
+      "duration": 9.48,
+      "pause_after": 0.4,
+      "start": 78.4,
+      "end": 87.88,
+      "text": "Com insumos, máquinas e serviços cadastrados, o almoxarifado e a oficina já conversam com o campo. Nos vemos no próximo vídeo. Até lá!"
+    }
+  ]
+}

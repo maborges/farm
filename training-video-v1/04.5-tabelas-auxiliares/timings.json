@@ -1,0 +1,63 @@
+{
+  "title": "04.5 - Cadastros: Tabelas Auxiliares",
+  "voice": "pt-BR-ThalitaMultilingualNeural",
+  "intro_seconds": 4.0,
+  "outro_seconds": 4.0,
+  "total_duration": 85.488,
+  "scenes": [
+    {
+      "id": "cena-01-saudacao",
+      "audio": "audio/cena-01-saudacao.mp3",
+      "duration": 13.248,
+      "pause_after": 0.6,
+      "start": 4.0,
+      "end": 17.248,
+      "text": "Bem-vindo de volta à plataforma DeepFarms! Neste vídeo, vamos encerrar o bloco de Cadastros com as Tabelas Auxiliares — tabelas de referência que mantêm produtos, máquinas e colheitas padronizados em toda a fazenda."
+    },
+    {
+      "id": "cena-02-commodities",
+      "audio": "audio/cena-02-commodities.mp3",
+      "duration": 19.128,
+      "pause_after": 0.6,
+      "start": 17.848,
+      "end": 36.976,
+      "text": "Em Commodities ficam os produtos agropecuários, como soja, milho, café e boi gordo, com unidade padrão, peso da saca e bolsa de referência. A maior parte já vem pronta do sistema, mas você pode cadastrar culturas específicas da sua região — padronizando a balança Pondaxis, os romaneios e os contratos."
+    },
+    {
+      "id": "cena-03-marcas",
+      "audio": "audio/cena-03-marcas.mp3",
+      "duration": 10.44,
+      "pause_after": 0.6,
+      "start": 37.576,
+      "end": 48.016,
+      "text": "Em Marcas, você organiza os fabricantes de insumos, sementes e maquinários. Isso evita nomes duplicados e facilita comparar desempenho e custos por marca."
+    },
+    {
+      "id": "cena-04-modelos",
+      "audio": "audio/cena-04-modelos.mp3",
+      "duration": 10.32,
+      "pause_after": 0.6,
+      "start": 48.616,
+      "end": 58.936,
+      "text": "Logo abaixo, em Modelos, você vincula cada modelo à sua marca — como modelos de tratores, colheitadeiras ou peças — agilizando os cadastros de frota e oficina."
+    },
+    {
+      "id": "cena-05-categorias",
+      "audio": "audio/cena-05-categorias.mp3",
+      "duration": 12.288,
+      "pause_after": 0.6,
+      "start": 59.536,
+      "end": 71.824,
+      "text": "Por fim, em Categorias de Produto, você agrupa o almoxarifado em defensivos, fertilizantes, sementes, combustíveis e peças — organizando compras, relatórios de estoque e centros de custo."
+    },
+    {
+      "id": "cena-06-encerramento",
+      "audio": "audio/cena-06-encerramento.mp3",
+      "duration": 8.664,
+      "pause_after": 0.4,
+      "start": 72.424,
+      "end": 81.088,
+      "text": "Com as tabelas auxiliares ajustadas, concluímos toda a base de Cadastros da plataforma. Nos vemos no próximo vídeo. Até lá!"
+    }
+  ]
+}
