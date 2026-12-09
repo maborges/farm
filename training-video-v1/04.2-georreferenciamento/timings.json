@@ -1,0 +1,72 @@
+{
+  "title": "04.2 - Georreferenciamento",
+  "voice": "pt-BR-ThalitaMultilingualNeural",
+  "intro_seconds": 4.0,
+  "outro_seconds": 4.0,
+  "total_duration": 108.816,
+  "scenes": [
+    {
+      "id": "cena-01-saudacao",
+      "audio": "audio/cena-01-saudacao.mp3",
+      "duration": 12.72,
+      "pause_after": 0.6,
+      "start": 4.0,
+      "end": 16.72,
+      "text": "Bem-vindo de volta à plataforma DeepFarms! Neste vídeo, vamos conhecer a tela de Georreferenciamento — onde você visualiza e desenha no mapa os talhões, piquetes e áreas produtivas da sua fazenda."
+    },
+    {
+      "id": "cena-02-estatisticas-lista",
+      "audio": "audio/cena-02-estatisticas-lista.mp3",
+      "duration": 10.728,
+      "pause_after": 0.6,
+      "start": 17.32,
+      "end": 28.048,
+      "text": "Na barra à esquerda ficam as estatísticas gerais — total de áreas, hectares somados e quantas já estão mapeadas — e logo abaixo a lista completa de talhões com o tamanho de cada um."
+    },
+    {
+      "id": "cena-03-mapa-relevo-satelite",
+      "audio": "audio/cena-03-mapa-relevo-satelite.mp3",
+      "duration": 12.552,
+      "pause_after": 0.6,
+      "start": 28.648,
+      "end": 41.2,
+      "text": "Do lado direito temos o mapa interativo. No canto superior direito, você alterna entre a visualização de Relevo e Satélite, facilitando a identificação exata das divisas, estradas e curvas de nível."
+    },
+    {
+      "id": "cena-04-editar-dados",
+      "audio": "audio/cena-04-editar-dados.mp3",
+      "duration": 19.896,
+      "pause_after": 0.6,
+      "start": 41.8,
+      "end": 61.696,
+      "text": "Ao clicar em um talhão e abrir Editar Dados do Talhão, você informa características essenciais: tipo de solo, textura, declividade e se a área é irrigada. Esses dados são fundamentais no processo de análise de solo, pois orientam a recomendação correta de calagem, adubação e manejo de nutrientes para cada área."
+    },
+    {
+      "id": "cena-05-geometria-e-regra-area",
+      "audio": "audio/cena-05-geometria-e-regra-area.mp3",
+      "duration": 20.472,
+      "pause_after": 0.6,
+      "start": 62.296,
+      "end": 82.768,
+      "text": "Já em Editar ou Desenhar Geometria no Mapa, você ajusta os vértices direto sobre a imagem de satélite e salva o polígono. Vale uma regra importante: a área considerada para cálculo na plataforma é sempre a mapeada pelo georreferenciamento; e caso o talhão ainda não tenha sido mapeado, será usado o valor informado quando do cadastramento da área."
+    },
+    {
+      "id": "cena-06-impacto-operacional",
+      "audio": "audio/cena-06-impacto-operacional.mp3",
+      "duration": 12.768,
+      "pause_after": 0.6,
+      "start": 83.368,
+      "end": 96.136,
+      "text": "Esse desenho tem impacto em toda a plataforma: alimenta o custo por hectare, a produtividade da colheita, o monitoramento por satélite, as prescrições de taxa variável e a comprovação ambiental para exportação."
+    },
+    {
+      "id": "cena-07-encerramento",
+      "audio": "audio/cena-07-encerramento.mp3",
+      "duration": 7.68,
+      "pause_after": 0.4,
+      "start": 96.736,
+      "end": 104.416,
+      "text": "Com os talhões mapeados, sua fazenda ganha precisão de ponta a ponta. Nos vemos no próximo vídeo. Até lá!"
+    }
+  ]
+}

@@ -1,0 +1,90 @@
+{
+  "title": "04.1 - Unidades Produtivas",
+  "voice": "pt-BR-ThalitaMultilingualNeural",
+  "intro_seconds": 4.0,
+  "outro_seconds": 4.0,
+  "total_duration": 169.32,
+  "scenes": [
+    {
+      "id": "cena-01-saudacao",
+      "audio": "audio/cena-01-saudacao.mp3",
+      "duration": 12.168,
+      "pause_after": 0.6,
+      "start": 4.0,
+      "end": 16.168,
+      "text": "Bem-vindo de volta à plataforma DeepFarms! Neste vídeo, vamos detalhar o cadastro de Unidades Produtivas — a base principal para todas as operações da fazenda terem informações corretas."
+    },
+    {
+      "id": "cena-02-importancia-safra",
+      "audio": "audio/cena-02-importancia-safra.mp3",
+      "duration": 15.288,
+      "pause_after": 0.6,
+      "start": 16.768,
+      "end": 32.056,
+      "text": "Tudo na plataforma parte da unidade produtiva. É ela que separa estoques, máquinas e custos. E vale lembrar: uma mesma safra pode envolver mais de uma unidade produtiva, permitindo acompanhar o resultado somado ou separado por fazenda."
+    },
+    {
+      "id": "cena-03-tipos-e-fiscal",
+      "audio": "audio/cena-03-tipos-e-fiscal.mp3",
+      "duration": 20.28,
+      "pause_after": 0.6,
+      "start": 32.656,
+      "end": 52.936,
+      "text": "Ao abrir Nova Unidade Produtiva, você escolhe o tipo de unidade: Fazenda, Sítio, Chácara, Arrendamento ou Parceria — essencial para distinguir áreas próprias de contratos de terceiros. Logo ao lado, CPF ou CNPJ e Inscrição Estadual garantem a identificação correta em notas fiscais e relatórios."
+    },
+    {
+      "id": "cena-04-areas-diferenca",
+      "audio": "audio/cena-04-areas-diferenca.mp3",
+      "duration": 22.488,
+      "pause_after": 0.6,
+      "start": 53.536,
+      "end": 76.024,
+      "text": "Na seção de Indicadores Operacionais está um detalhe muito importante: a Área Informada é o total declarado por você como referência, junto com a APP e a Reserva Legal de referência — que calculam a Área Útil Estimada e a isenção nos Hectares Equivalentes. Já a Área Geométrica é calculada automaticamente pelo desenho do mapa, ajudando a conferir se o tamanho real bate com o declarado."
+    },
+    {
+      "id": "cena-05-localizacao-operacional",
+      "audio": "audio/cena-05-localizacao-operacional.mp3",
+      "duration": 17.064,
+      "pause_after": 0.6,
+      "start": 76.624,
+      "end": 93.688,
+      "text": "Em Localização Operacional, a latitude e a longitude da sede têm impacto direto no dia a dia: são essas coordenadas que alimentam os dados do clima na barra superior e centralizam os mapas da propriedade. Você também pode enviar a logomarca da fazenda e definir se a unidade está ativa."
+    },
+    {
+      "id": "cena-06-estrutura-areas",
+      "audio": "audio/cena-06-estrutura-areas.mp3",
+      "duration": 17.136,
+      "pause_after": 0.6,
+      "start": 94.288,
+      "end": 111.424,
+      "text": "De volta à lista, pelo botão Estrutura de Áreas você organiza a fazenda por dentro. Na aba Estrutura de Áreas, você cadastra a hierarquia completa — por exemplo, dividindo a propriedade em glebas e, dentro delas, talhões, piquetes, curral, armazém ou áreas ambientais."
+    },
+    {
+      "id": "cena-07-resumo-e-mapa",
+      "audio": "audio/cena-07-resumo-e-mapa.mp3",
+      "duration": 18.096,
+      "pause_after": 0.6,
+      "start": 112.024,
+      "end": 130.12,
+      "text": "Na aba Resumo Operacional, o sistema consolida as áreas da unidade e mostra o vínculo com os imóveis rurais, como matrícula e CAR — que ainda veremos como gerenciar no módulo específico. Já no botão Mapa Operacional, você abre o mapa interativo para visualizar e desenhar a geometria da unidade."
+    },
+    {
+      "id": "cena-08-visao-territorial",
+      "audio": "audio/cena-08-visao-territorial.mp3",
+      "duration": 24.288,
+      "pause_after": 0.6,
+      "start": 130.72,
+      "end": 155.008,
+      "text": "Por fim, pelo botão Visão Territorial na lista, você acessa o painel que cruza operação e situação fundiária. Na aba Visão Geral está o resumo da propriedade; em Áreas Operacionais, todas as divisões; em Explorações, as atividades produtivas; e em Imóveis e Vínculos, os dados de matrícula e CAR, que são mantidos pelo módulo Imóveis Rurais — um tema importante que ainda vamos ver em detalhes."
+    },
+    {
+      "id": "cena-09-encerramento",
+      "audio": "audio/cena-09-encerramento.mp3",
+      "duration": 9.312,
+      "pause_after": 0.4,
+      "start": 155.608,
+      "end": 164.92,
+      "text": "Com as unidades produtivas bem configuradas, toda a operação seguinte já nasce com os números certos. Nos vemos no próximo vídeo. Até lá!"
+    }
+  ]
+}

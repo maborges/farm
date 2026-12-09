@@ -65,7 +65,6 @@ export const CORE_CADASTROS: SidebarSection[] = [
     items: [
       { href: '/cadastros/propriedades', icon: Trees, label: 'Unidades Produtivas', tip: 'Cadastro operacional, sede e estrutura das suas fazendas', permission: 'tenant:fazendas:view', exact: true, essential: true },
       { href: '/cadastros/propriedades/talhoes', icon: MapPin, label: 'Georreferenciamento', tip: 'Mapa e geometria dos talhões', permission: 'agricola:talhoes:view', essential: true },
-      { href: '/cadastros/commodities', icon: Sprout, label: 'Commodities', tip: 'Produtos agropecuários', permission: 'cadastros:commodities:view' },
     ],
   },
   {
@@ -91,6 +90,7 @@ export const CORE_CADASTROS: SidebarSection[] = [
     label: 'Tabelas Auxiliares',
     icon: Table2,
     items: [
+      { href: '/cadastros/commodities', icon: Sprout, label: 'Commodities', tip: 'Produtos agropecuários', permission: 'cadastros:commodities:view' },
       { href: '/cadastros/tabelas/marcas', icon: BookmarkCheck, label: 'Marcas', tip: 'Marcas', permission: 'cadastros:marcas:view' },
       { href: '/cadastros/tabelas/modelos', icon: Layers, label: 'Modelos', tip: 'Modelos', permission: 'cadastros:modelos:view' },
       { href: '/cadastros/tabelas/categorias-produto', icon: FolderTree, label: 'Categorias de Produto', tip: 'Categorias', permission: 'cadastros:categorias_produto:view' },

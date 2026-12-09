@@ -1,0 +1,119 @@
+1
+00:00:04,000 --> 00:00:06,768
+Bem-vindo de volta à plataforma DeepFarms!
+
+2
+00:00:06,768 --> 00:00:10,525
+Neste vídeo, vamos conhecer a tela de Georreferenciamento
+
+3
+00:00:10,525 --> 00:00:13,886
+— onde você visualiza e desenha no mapa os talhões,
+
+4
+00:00:13,886 --> 00:00:16,720
+piquetes e áreas produtivas da sua fazenda.
+
+5
+00:00:17,320 --> 00:00:20,676
+Na barra à esquerda ficam as estatísticas gerais — total
+
+6
+00:00:20,676 --> 00:00:24,152
+de áreas, hectares somados e quantas já estão mapeadas — e
+
+7
+00:00:24,152 --> 00:00:28,048
+logo abaixo a lista completa de talhões com o tamanho de cada um.
+
+8
+00:00:28,648 --> 00:00:31,223
+Do lado direito temos o mapa interativo.
+
+9
+00:00:31,223 --> 00:00:34,248
+No canto superior direito, você alterna entre a
+
+10
+00:00:34,248 --> 00:00:37,338
+visualização de Relevo e Satélite, facilitando a
+
+11
+00:00:37,338 --> 00:00:41,200
+identificação exata das divisas, estradas e curvas de nível.
+
+12
+00:00:41,800 --> 00:00:45,300
+Ao clicar em um talhão e abrir Editar Dados do Talhão,
+
+13
+00:00:45,300 --> 00:00:47,892
+você informa características essenciais:
+
+14
+00:00:47,892 --> 00:00:51,651
+tipo de solo, textura, declividade e se a área é irrigada.
+
+15
+00:00:51,651 --> 00:00:55,151
+Esses dados são fundamentais no processo de análise de
+
+16
+00:00:55,151 --> 00:00:58,651
+solo, pois orientam a recomendação correta de calagem,
+
+17
+00:00:58,651 --> 00:01:01,696
+adubação e manejo de nutrientes para cada área.
+
+18
+00:01:02,296 --> 00:01:05,778
+Já em Editar ou Desenhar Geometria no Mapa, você ajusta os
+
+19
+00:01:05,778 --> 00:01:08,900
+vértices direto sobre a imagem de satélite e salva o
+
+20
+00:01:08,900 --> 00:01:11,061
+polígono. Vale uma regra importante:
+
+21
+00:01:11,061 --> 00:01:14,423
+a área considerada para cálculo na plataforma é sempre a
+
+22
+00:01:14,423 --> 00:01:16,404
+mapeada pelo georreferenciamento;
+
+23
+00:01:16,404 --> 00:01:19,886
+e caso o talhão ainda não tenha sido mapeado, será usado o
+
+24
+00:01:19,886 --> 00:01:22,768
+valor informado quando do cadastramento da área.
+
+25
+00:01:23,368 --> 00:01:26,205
+Esse desenho tem impacto em toda a plataforma:
+
+26
+00:01:26,205 --> 00:01:29,783
+alimenta o custo por hectare, a produtividade da colheita,
+
+27
+00:01:29,783 --> 00:01:32,990
+o monitoramento por satélite, as prescrições de taxa
+
+28
+00:01:32,990 --> 00:01:36,136
+variável e a comprovação ambiental para exportação.
+
+29
+00:01:36,736 --> 00:01:40,724
+Com os talhões mapeados, sua fazenda ganha precisão de
+
+30
+00:01:40,724 --> 00:01:44,416
+ponta a ponta. Nos vemos no próximo vídeo. Até lá!
