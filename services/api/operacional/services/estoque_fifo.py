@@ -124,16 +124,21 @@ async def consumir_lotes_fifo(
 
     # 3. Check if we consumed enough
     if quantidade_pendente > 0:
-        total_disponivel = sum(float(l.quantidade_atual) for l in lotes)
+        from core.cadastros.produtos.models import Produto
+
+        produto_nome = (
+            await session.execute(select(Produto.nome).where(Produto.id == produto_id))
+        ).scalar_one_or_none() or str(produto_id)
         logger.warning(
             f"Insufficient inventory for product {produto_id}",
             produto_id=str(produto_id),
+            produto_nome=produto_nome,
             necessario=quantidade_necessaria,
             disponivel=resultado.quantidade_consumida,
             faltando=quantidade_pendente,
         )
         raise BusinessRuleError(
-            f"Saldo insuficiente para produto {produto_id} (FIFO). "
+            f'Saldo insuficiente para o produto "{produto_nome}". '
             f"Necessário: {quantidade_necessaria}, "
             f"disponível: {resultado.quantidade_consumida}, "
             f"faltando: {quantidade_pendente}"

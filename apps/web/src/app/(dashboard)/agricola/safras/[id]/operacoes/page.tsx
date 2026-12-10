@@ -19,7 +19,8 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import { useForm, Controller, useFieldArray } from "react-hook-form";
 import { toast } from "sonner";
-import { Plus, DollarSign, Layers, BarChart2, Activity, CheckCircle2, XCircle, Pencil, ClipboardList, Sprout, Trash2 } from "lucide-react";
+import { Plus, DollarSign, Layers, BarChart2, Activity, CheckCircle2, XCircle, Pencil, ClipboardList, Sprout, Trash2, HelpCircle } from "lucide-react";
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { format } from "date-fns";
 import { ptBR } from "date-fns/locale";
 import { getSafraLabel } from "@/lib/safra-label";
@@ -38,6 +39,7 @@ interface Cultivo {
     id: string;
     cultura: string | null;
     cultivar_nome: string | null;
+    areas?: Array<{ area_id: string }>;
 }
 
 interface TipoOperacao {
@@ -161,7 +163,29 @@ interface OperacaoCreateForm {
     implemento: string;
     operador_id: string;
     observacoes: string;
+    status: "REALIZADA" | "PLANEJADA";
     insumos: InsumoCreateForm[];
+}
+
+function FieldHelp({ text }: { text: string }) {
+    return (
+        <TooltipProvider>
+            <Tooltip>
+                <TooltipTrigger asChild>
+                    <button
+                        type="button"
+                        className="inline-flex items-center text-muted-foreground hover:text-foreground focus:outline-none"
+                        aria-label="Ajuda"
+                    >
+                        <HelpCircle className="size-3.5" />
+                    </button>
+                </TooltipTrigger>
+                <TooltipContent className="max-w-xs text-xs">
+                    <p>{text}</p>
+                </TooltipContent>
+            </Tooltip>
+        </TooltipProvider>
+    );
 }
 
 function fmt(d: string) {
@@ -268,6 +292,26 @@ const buildColunas = (
         ),
     },
     {
+        id: "status",
+        header: "Situação",
+        accessorKey: "status",
+        sortable: true,
+        cell: (v: string) => {
+            const label = v === "REALIZADA" ? "Realizada" : v === "PLANEJADA" ? "Planejada" : v;
+            const cls =
+                v === "REALIZADA"
+                    ? "border-emerald-200 bg-emerald-50 text-emerald-700"
+                    : v === "PLANEJADA"
+                      ? "border-amber-200 bg-amber-50 text-amber-700"
+                      : "border-slate-200 bg-slate-50 text-slate-700";
+            return (
+                <Badge variant="outline" className={`text-[10px] font-bold uppercase ${cls}`}>
+                    {label}
+                </Badge>
+            );
+        },
+    },
+    {
         id: "acoes",
         header: "",
         sortable: false,
@@ -291,7 +335,7 @@ const buildColunas = (
 export default function OperacoesPorFasePage({ params }: { params: Promise<{ id: string }> }) {
     const { id } = use(params);
     const queryClient = useQueryClient();
-    const [faseSelecionada, setFaseSelecionada] = useState("PLANEJADA");
+    const [faseSelecionada, setFaseSelecionada] = useState<string | null>(null);
     const [isAddOpen, setIsAddOpen] = useState(false);
     const [editOperacao, setEditOperacao] = useState<Operacao | null>(null);
 
@@ -300,6 +344,10 @@ export default function OperacoesPorFasePage({ params }: { params: Promise<{ id:
         queryFn: () => apiFetch(`/safras/${id}`),
     });
     const safraLabel = safra ? getSafraLabel(safra) : "";
+    const indiceFaseSafra = FASES.findIndex((f) => f.key === safra?.status);
+    const faseAtiva =
+        faseSelecionada ??
+        (indiceFaseSafra >= 0 ? FASES[indiceFaseSafra].key : "PLANEJADA");
 
     const { data: resumo, isLoading: loadingResumo } = useQuery<ResumoFase>({
         queryKey: ["operacoes-por-fase", id],
@@ -307,8 +355,8 @@ export default function OperacoesPorFasePage({ params }: { params: Promise<{ id:
     });
 
     const { data: operacoesFase, isLoading: loadingOps } = useQuery<Operacao[]>({
-        queryKey: ["operacoes-fase", id, faseSelecionada],
-        queryFn: () => apiFetch(`/operacoes/safra/${id}/fase/${faseSelecionada}`),
+        queryKey: ["operacoes-fase", id, faseAtiva],
+        queryFn: () => apiFetch(`/operacoes/safra/${id}/fase/${faseAtiva}`),
     });
 
     const { data: cultivos = [] } = useQuery<Cultivo[]>({
@@ -341,6 +389,14 @@ export default function OperacoesPorFasePage({ params }: { params: Promise<{ id:
         staleTime: 5 * 60 * 1000,
     });
 
+    const talhaoIdsDaSafra = new Set(
+        cultivos.flatMap((c) => (c.areas ?? []).map((a) => a.area_id)),
+    );
+    const talhoesDisponiveis =
+        talhaoIdsDaSafra.size > 0
+            ? todasAreas.filter((a) => talhaoIdsDaSafra.has(a.id))
+            : todasAreas;
+
     const getTipoLabel = (tipo: string) =>
         tiposOperacao.find((item) => item.tipo_operacao === tipo)?.descricao || tipo;
 
@@ -349,6 +405,7 @@ export default function OperacoesPorFasePage({ params }: { params: Promise<{ id:
         handleSubmit,
         control,
         reset,
+        setValue,
         watch,
         formState: { errors },
     } = useForm<OperacaoCreateForm>({
@@ -367,6 +424,7 @@ export default function OperacoesPorFasePage({ params }: { params: Promise<{ id:
             implemento: "",
             operador_id: "",
             observacoes: "",
+            status: "REALIZADA",
             insumos: [],
         },
     });
@@ -464,6 +522,8 @@ export default function OperacoesPorFasePage({ params }: { params: Promise<{ id:
         onSuccess: () => {
             queryClient.invalidateQueries({ queryKey: ["operacoes-por-fase", id] });
             queryClient.invalidateQueries({ queryKey: ["operacoes-fase", id] });
+            queryClient.invalidateQueries({ queryKey: ["safra-resumo-financeiro", id] });
+            queryClient.invalidateQueries({ queryKey: ["estoque"] });
             toast.success("Operação desta safra registrada!");
             setIsAddOpen(false);
             reset();
@@ -492,6 +552,8 @@ export default function OperacoesPorFasePage({ params }: { params: Promise<{ id:
         onSuccess: () => {
             queryClient.invalidateQueries({ queryKey: ["operacoes-por-fase", id] });
             queryClient.invalidateQueries({ queryKey: ["operacoes-fase", id] });
+            queryClient.invalidateQueries({ queryKey: ["safra-resumo-financeiro", id] });
+            queryClient.invalidateQueries({ queryKey: ["estoque"] });
             toast.success("Operação atualizada!");
             setEditOperacao(null);
         },
@@ -499,6 +561,35 @@ export default function OperacoesPorFasePage({ params }: { params: Promise<{ id:
     });
 
     const fasesComDados = new Set(resumo?.fases.map(f => f.fase) ?? []);
+    const isFaseHabilitada = (faseKey: string, idx: number) => {
+        if (fasesComDados.has(faseKey)) return true;
+        if (indiceFaseSafra < 0) return idx === 0;
+        return idx <= indiceFaseSafra;
+    };
+
+    const abrirNovaOperacao = () => {
+        const talhaoUnico = talhoesDisponiveis.length === 1 ? talhoesDisponiveis[0] : null;
+        const areaInicial = talhaoUnico ? getTalhaoAreaLimite(talhaoUnico) : null;
+        reset({
+            talhao_id: talhaoUnico?.id ?? "",
+            tipo: "",
+            descricao: "",
+            data_realizada: new Date().toISOString().split("T")[0],
+            fase_safra: faseAtiva,
+            area_aplicada_ha: areaInicial != null ? String(areaInicial) : "",
+            custo_total: "0",
+            cultivo_id: cultivos.length === 1 ? cultivos[0].id : "",
+            hora_inicio: "",
+            hora_fim: "",
+            maquina_id: "",
+            implemento: "",
+            operador_id: "",
+            observacoes: "",
+            status: "REALIZADA",
+            insumos: [],
+        });
+        setIsAddOpen(true);
+    };
 
     if (loadingResumo) {
         return (
@@ -517,7 +608,7 @@ export default function OperacoesPorFasePage({ params }: { params: Promise<{ id:
                 icon={<ClipboardList className="text-blue-600" size={22} />}
                 description={safraLabel}
                 actions={
-                    <Button size="sm" variant="outline" onClick={() => setIsAddOpen(true)} className="rounded-sm h-8 group">
+                    <Button size="sm" variant="outline" onClick={abrirNovaOperacao} className="rounded-sm h-8 group">
                         <Plus className="size-3.5 mr-1.5 transition-transform group-hover:scale-110" /> Nova Operação desta Safra
                     </Button>
                 }
@@ -598,12 +689,18 @@ export default function OperacoesPorFasePage({ params }: { params: Promise<{ id:
             {/* Tabs por fase */}
             <Card className="shadow-sm">
                 <CardContent className="p-6">
-                    <Tabs value={faseSelecionada} onValueChange={setFaseSelecionada}>
+                    <Tabs value={faseAtiva} onValueChange={setFaseSelecionada}>
                         <TabsList className="flex-wrap h-auto gap-1 mb-4">
-                            {FASES.map(f => {
+                            {FASES.map((f, idx) => {
                                 const kpi = resumo?.fases.find(r => r.fase === f.key);
+                                const habilitada = isFaseHabilitada(f.key, idx);
                                 return (
-                                    <TabsTrigger key={f.key} value={f.key} className="gap-1.5">
+                                    <TabsTrigger
+                                        key={f.key}
+                                        value={f.key}
+                                        disabled={!habilitada}
+                                        className="gap-1.5"
+                                    >
                                         {f.label}
                                         {kpi && (
                                             <Badge variant="secondary" className="text-xs h-4 px-1">
@@ -685,9 +782,20 @@ export default function OperacoesPorFasePage({ params }: { params: Promise<{ id:
                                                 name="talhao_id"
                                                 rules={{ required: true }}
                                                 render={({ field }) => {
-                                                    const talhaoSelecionado = todasAreas.find((area) => area.id === field.value);
+                                                    const talhaoSelecionado = talhoesDisponiveis.find((area) => area.id === field.value)
+                                                        ?? todasAreas.find((area) => area.id === field.value);
                                                     return (
-                                                        <Select value={field.value} onValueChange={field.onChange}>
+                                                        <Select
+                                                            value={field.value}
+                                                            onValueChange={(val) => {
+                                                                field.onChange(val);
+                                                                const area = talhoesDisponiveis.find((a) => a.id === val);
+                                                                const limite = getTalhaoAreaLimite(area);
+                                                                if (limite != null) {
+                                                                    setValue("area_aplicada_ha", String(limite), { shouldValidate: true });
+                                                                }
+                                                            }}
+                                                        >
                                                             <SelectTrigger className="h-9 rounded-sm">
                                                                 <SelectValue
                                                                     placeholder={
@@ -698,7 +806,7 @@ export default function OperacoesPorFasePage({ params }: { params: Promise<{ id:
                                                                 />
                                                             </SelectTrigger>
                                                             <SelectContent className="rounded-sm">
-                                                                {todasAreas.map((a) => (
+                                                                {talhoesDisponiveis.map((a) => (
                                                                     <SelectItem key={a.id} value={a.id} className="rounded-sm">
                                                                         {getTalhaoAreaLabel(a)}
                                                                     </SelectItem>
@@ -712,6 +820,25 @@ export default function OperacoesPorFasePage({ params }: { params: Promise<{ id:
                                         <div className="space-y-1.5">
                                             <Label className="text-xs font-medium">Data Realizada</Label>
                                             <Input className="rounded-sm" type="date" {...register("data_realizada", { required: true })} />
+                                        </div>
+                                        <div className="space-y-1.5">
+                                            <Label className="flex items-center gap-1.5 text-xs font-medium">
+                                                Situação da Operação
+                                                <FieldHelp text="Realizada baixa os insumos do estoque (FIFO) e apropria o custo na safra. Planejada apenas agenda sem movimentar estoque." />
+                                            </Label>
+                                            <Controller
+                                                name="status"
+                                                control={control}
+                                                render={({ field }) => (
+                                                    <Select onValueChange={field.onChange} value={field.value ?? "REALIZADA"}>
+                                                        <SelectTrigger className="rounded-sm"><SelectValue /></SelectTrigger>
+                                                        <SelectContent className="rounded-sm">
+                                                            <SelectItem value="REALIZADA" className="rounded-sm">Realizada (baixa estoque)</SelectItem>
+                                                            <SelectItem value="PLANEJADA" className="rounded-sm">Planejada (não baixa estoque)</SelectItem>
+                                                        </SelectContent>
+                                                    </Select>
+                                                )}
+                                            />
                                         </div>
                                         <div className="space-y-1.5">
                                             <Label className="text-xs font-medium">Tipo</Label>
@@ -730,7 +857,10 @@ export default function OperacoesPorFasePage({ params }: { params: Promise<{ id:
                                             />
                                         </div>
                                         <div className="space-y-1.5">
-                                            <Label className="text-xs font-medium">Fase <span className="text-[10px] text-muted-foreground">(auto)</span></Label>
+                                            <Label className="flex items-center gap-1.5 text-xs font-medium">
+                                                Fase <span className="text-[10px] text-muted-foreground">(auto)</span>
+                                                <FieldHelp text="Carregada da fase atual da safra; define em qual etapa o custo será agrupado." />
+                                            </Label>
                                             <Controller
                                                 name="fase_safra"
                                                 control={control}
@@ -738,7 +868,9 @@ export default function OperacoesPorFasePage({ params }: { params: Promise<{ id:
                                                     <Select onValueChange={field.onChange} value={field.value ?? safra?.status ?? ""}>
                                                         <SelectTrigger className="rounded-sm"><SelectValue placeholder="Fase atual" /></SelectTrigger>
                                                         <SelectContent className="rounded-sm">
-                                                            {FASES.map(f => <SelectItem key={f.key} value={f.key} className="rounded-sm">{f.label}</SelectItem>)}
+                                                            {FASES.filter((f, idx) => isFaseHabilitada(f.key, idx)).map(f => (
+                                                                <SelectItem key={f.key} value={f.key} className="rounded-sm">{f.label}</SelectItem>
+                                                            ))}
                                                         </SelectContent>
                                                     </Select>
                                                 )}
@@ -803,7 +935,10 @@ export default function OperacoesPorFasePage({ params }: { params: Promise<{ id:
                                                 <Input className="rounded-sm" type="time" {...register("hora_fim")} />
                                             </div>
                                             <div className="space-y-1.5">
-                                                <Label className="text-xs font-medium">Área aplicada (ha)</Label>
+                                                <Label className="flex items-center gap-1.5 text-xs font-medium">
+                                                    Área aplicada (ha)
+                                                    <FieldHelp text="Preenchida com a área do talhão; ajuste se aplicou em parte dele. Usada em dose/ha × área." />
+                                                </Label>
                                                 <Input
                                                     className="rounded-sm"
                                                     type="number"
@@ -828,7 +963,10 @@ export default function OperacoesPorFasePage({ params }: { params: Promise<{ id:
                                                 )}
                                             </div>
                                             <div className="space-y-1.5">
-                                                <Label className="text-xs font-medium">Custo Total (R$)</Label>
+                                                <Label className="flex items-center gap-1.5 text-xs font-medium">
+                                                    Custo Adicional (R$)
+                                                    <FieldHelp text="Informe apenas custos manuais (hora-máquina ou serviço terceirizado). O custo dos insumos do estoque é somado automaticamente." />
+                                                </Label>
                                                 <Input className="rounded-sm" type="number" step="0.01" defaultValue="0" {...register("custo_total")} />
                                             </div>
                                             <div className="space-y-1.5 sm:col-span-2">
@@ -1091,7 +1229,10 @@ export default function OperacoesPorFasePage({ params }: { params: Promise<{ id:
                                     )}
                                 </div>
                                 <div className="space-y-1.5">
-                                    <Label className="text-xs font-medium">Custo Total (R$)</Label>
+                                    <Label className="flex items-center gap-1.5 text-xs font-medium">
+                                        Custo Adicional (R$)
+                                        <FieldHelp text="Informe apenas custos manuais (hora-máquina ou serviço terceirizado). O custo dos insumos do estoque é somado automaticamente." />
+                                    </Label>
                                     <Input className="rounded-sm" type="number" step="0.01" {...registerEdit("custo_total")} />
                                 </div>
                             </div>

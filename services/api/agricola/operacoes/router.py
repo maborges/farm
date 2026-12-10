@@ -11,6 +11,7 @@ from pathlib import Path
 
 from core.dependencies import get_current_admin, get_current_user_claims, get_tenant_id, require_module, require_role
 from core.dependencies import get_session
+from core.exceptions import AgroSaaSError
 from core.cadastros.propriedades.models import AreaRural
 from core.utils.pdf_generator import generate_caderno_campo_pdf
 from agricola.operacoes.schemas import (
@@ -104,6 +105,8 @@ async def criar_operacao(
     try:
         operacao = await svc.criar(dados)
         await session.commit()
+    except (HTTPException, AgroSaaSError):
+        raise
     except Exception as exc:
         logger.exception("Erro ao criar operação agrícola")
         with ERROR_DEBUG_LOG.open("a") as f:
