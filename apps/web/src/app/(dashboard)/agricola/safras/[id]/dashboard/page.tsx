@@ -1577,7 +1577,7 @@ function SafraExecutiveDashboardContent({ safraId, safraLabel }: { safraId: stri
                           <TableCell>
                             <div className="flex flex-col">
                               <span className="font-medium">{unit.cultivo_nome ?? "Cultivo"}</span>
-                              <span className="text-xs text-muted-foreground">{unit.area_nome ?? unit.id.slice(0, 8)}</span>
+                              <span className="text-xs text-muted-foreground">{unit.area_nome || "Área sem nome"}</span>
                             </div>
                           </TableCell>
                           <TableCell className="text-right tabular-nums">{fmtNum(unit.area_ha, 2)} ha</TableCell>

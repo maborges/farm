@@ -633,7 +633,7 @@ export default function InteligenciaOperacionalAgricolaPage() {
                 <SelectItem value="__DEFAULT__">Fazenda principal</SelectItem>
                 {unidadesProdutivas.map((up) => (
                   <SelectItem key={up.id} value={up.id}>
-                    {up.nome || up.area_nome || up.cultivo_nome || up.id}
+                    {up.nome || up.area_nome || up.cultivo_nome || "Unidade produtiva sem descrição"}
                   </SelectItem>
                 ))}
               </SelectContent>
@@ -649,7 +649,7 @@ export default function InteligenciaOperacionalAgricolaPage() {
                 <SelectItem value="TODAS">Todas</SelectItem>
                 {productionUnits.map((pu) => (
                   <SelectItem key={pu.id} value={pu.id}>
-                    {pu.area_nome || pu.cultivo_nome || pu.id}
+                    {pu.area_nome || pu.cultivo_nome || "Unidade de produção sem descrição"}
                   </SelectItem>
                 ))}
               </SelectContent>

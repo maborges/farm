@@ -234,7 +234,7 @@ export function BeneficiamentoCafe({ safraId, talhoes }: Props) {
         mutationFn: (id: string) =>
             apiFetch(`/beneficiamento/${id}/gerar-venda`, { method: "POST" }),
         onSuccess: (data: BeneficiamentoMutacaoResult) => {
-            toast.success(`Venda criada! Contrato: ${data.numero_contrato || data.id}`);
+            toast.success(data.numero_contrato ? `Venda criada! Contrato: ${data.numero_contrato}` : "Venda criada com sucesso.");
             qc.invalidateQueries({ queryKey: ["beneficiamento", safraId] });
             qc.invalidateQueries({ queryKey: ["beneficiamento-kpis", safraId] });
         },
@@ -245,7 +245,7 @@ export function BeneficiamentoCafe({ safraId, talhoes }: Props) {
         mutationFn: (id: string) =>
             apiFetch(`/beneficiamento/${id}/armazenar`, { method: "POST" }),
         onSuccess: (data: BeneficiamentoMutacaoResult) => {
-            toast.success(`Lote enviado ao estoque! SKU: ${data.lote_estoque_id?.slice(0, 8) ?? "—"}`);
+            toast.success("Lote enviado ao estoque com sucesso.");
             qc.invalidateQueries({ queryKey: ["beneficiamento", safraId] });
             qc.invalidateQueries({ queryKey: ["beneficiamento-kpis", safraId] });
         },

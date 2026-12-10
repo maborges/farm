@@ -76,13 +76,13 @@ export function ReceituarioDetalheClient({ id, initialReceituario }: { id: strin
     return (
         <div className="flex flex-col gap-5 p-4 sm:p-6">
             <PageHeader
-                title={receituario.numero ?? `Receituário ${receituario.id.slice(0, 8)}`}
+                title={receituario.numero || "Receituário sem número"}
                 description={`CREA ${receituario.crea_numero}/${receituario.crea_uf} — emitido em ${formatDate(receituario.data_emissao)}, válido até ${formatDate(receituario.data_validade)}`}
                 icon={<FileSignature className="text-primary" size={22} />}
                 breadcrumbs={[
                     { label: "Agricultura", href: "/dashboard/agricola" },
                     { label: "Receituário Agronômico", href: "/dashboard/agricola/receituarios" },
-                    { label: receituario.numero ?? receituario.id.slice(0, 8) },
+                    { label: receituario.numero || "Receituário sem número" },
                 ]}
                 actions={
                     <div className="flex items-center gap-2">

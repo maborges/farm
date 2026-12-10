@@ -702,7 +702,7 @@ export function RecommendationsDashboardClient() {
             testId="recommendations-unit-filter"
             options={[
               { value: "all", label: "Todas as unidades" },
-              ...unidadesProdutivas.map((item) => ({ value: item.id, label: item.nome ?? item.id })),
+              ...unidadesProdutivas.map((item) => ({ value: item.id, label: item.nome || "Unidade produtiva sem nome" })),
             ]}
           />
           <div className="space-y-2">

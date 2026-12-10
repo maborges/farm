@@ -55,7 +55,9 @@ class BaseService(Generic[T]):
     async def get_or_fail(self, id: Any) -> T:
         obj = await self.get(id)
         if not obj:
-            raise EntityNotFoundError(f"{self.model.__name__} com ID {id} não encontrado neste tenant.")
+            # O UUID é um detalhe interno; não ajuda o usuário a identificar o
+            # cadastro ausente e acaba aparecendo cru nos toasts da interface.
+            raise EntityNotFoundError(f"{self.model.__name__} não encontrado neste tenant.")
         return obj
 
     async def list_all(self, skip: int = 0, limit: int = 100, **filters) -> List[T]:

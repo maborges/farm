@@ -644,11 +644,9 @@ export default function PlanejamentoManejosPage() {
                                   />
                                   <div className="min-w-0 flex-1">
                                     <div className="text-sm font-medium">
-                                      {animal.numero_brinco || animal.nome || animal.id.slice(0, 8)}
+                                      {animal.numero_brinco || animal.nome || "Animal sem identificação"}
                                     </div>
-                                    <div className="text-xs text-muted-foreground">
-                                      ID {animal.id.slice(0, 8)} • {animal.status}
-                                    </div>
+                                    <div className="text-xs text-muted-foreground">{animal.status}</div>
                                   </div>
                                 </label>
                               );

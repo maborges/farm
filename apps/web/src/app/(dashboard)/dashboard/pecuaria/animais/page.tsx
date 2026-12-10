@@ -608,7 +608,7 @@ export default function AnimaisPage() {
             <ConfirmDialog
                 open={!!animalToDelete}
                 title="Remover animal?"
-                description={animalToDelete ? `O animal "${animalToDelete.numero_brinco || animalToDelete.numero_sisbov || animalToDelete.nome || animalToDelete.id}" será removido. Esta ação é irreversível.` : undefined}
+                description={animalToDelete ? `O animal "${animalToDelete.numero_brinco || animalToDelete.numero_sisbov || animalToDelete.nome || "sem identificação"}" será removido. Esta ação é irreversível.` : undefined}
                 confirmText="Remover"
                 destructive
                 onCancel={() => setAnimalToDelete(null)}

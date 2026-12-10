@@ -138,7 +138,7 @@ export function ReceituariosClient({
             accessorKey: "numero",
             cell: (_value, row) => (
                 <div className="min-w-[140px]">
-                    <div className="font-medium leading-tight">{row.numero ?? row.id.slice(0, 8)}</div>
+                    <div className="font-medium leading-tight">{row.numero || "Receituário sem número"}</div>
                     <div className="text-[11px] text-muted-foreground">CREA {row.crea_numero}/{row.crea_uf}</div>
                 </div>
             ),
@@ -261,7 +261,7 @@ export function ReceituariosClient({
                                     </SelectTrigger>
                                     <SelectContent>
                                         {safras.map((s) => (
-                                            <SelectItem key={s.id} value={s.id}>{s.ano_safra ?? s.nome ?? s.id}</SelectItem>
+                                            <SelectItem key={s.id} value={s.id}>{s.ano_safra || s.nome || "Safra sem identificação"}</SelectItem>
                                         ))}
                                     </SelectContent>
                                 </Select>

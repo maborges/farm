@@ -317,7 +317,7 @@ export default function EficienciaOperacionalAgricolaPage() {
                   <SelectItem value="TODAS">Todas as unidades</SelectItem>
                   {productionUnits.map((unit) => (
                     <SelectItem key={unit.id} value={unit.id}>
-                      {unit.cultivo_nome ?? "Cultivo"} • {unit.area_nome ?? unit.id.slice(0, 8)}
+                      {unit.cultivo_nome || "Cultivo"} • {unit.area_nome || "Área sem nome"}
                     </SelectItem>
                   ))}
                 </SelectContent>

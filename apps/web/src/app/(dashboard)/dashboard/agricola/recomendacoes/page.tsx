@@ -304,7 +304,7 @@ export default function RecomendacoesOperacionaisEconomicasAgricolaPage() {
                   <SelectItem value="TODAS">Todas as unidades</SelectItem>
                   {unidadesProdutivas.map((unidade) => (
                     <SelectItem key={unidade.id} value={unidade.id}>
-                      {unidade.nome ?? unidade.id}
+                      {unidade.nome || "Unidade produtiva sem nome"}
                     </SelectItem>
                   ))}
                 </SelectContent>
@@ -327,7 +327,7 @@ export default function RecomendacoesOperacionaisEconomicasAgricolaPage() {
                   <SelectItem value="TODAS">Todas as unidades</SelectItem>
                   {productionUnits.map((unit) => (
                     <SelectItem key={unit.id} value={unit.id}>
-                      {unit.area_nome ?? unit.cultivo_nome ?? unit.id}
+                      {unit.area_nome || unit.cultivo_nome || "Unidade de produção sem descrição"}
                     </SelectItem>
                   ))}
                 </SelectContent>

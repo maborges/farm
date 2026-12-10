@@ -305,7 +305,7 @@ function NovaComercializacaoDialog({
                     ) : (
                       produtosColhidos.map((item) => (
                         <SelectItem key={item.id} value={item.id}>
-                          {item.id.slice(0, 8)} · {fmtNumber(item.peso_liquido_comercial_kg ?? item.quantidade, 3)} {item.unidade}
+                          {commodities.find((commodity) => commodity.id === item.commodity_id)?.nome || "Produto colhido"} · {new Date(`${item.data_entrada}T00:00:00`).toLocaleDateString("pt-BR")} · {fmtNumber(item.peso_liquido_comercial_kg ?? item.quantidade, 3)} {item.unidade}
                         </SelectItem>
                       ))
                     )}
@@ -530,7 +530,7 @@ export default function ComercializacoesPage() {
   const produtoById = Object.fromEntries(
     produtosColhidos.map((produto) => [
       produto.id,
-      `${fmtNumber(produto.peso_liquido_comercial_kg ?? produto.quantidade, 3)} ${produto.unidade}`,
+      `${commodityById[produto.commodity_id] ?? "Produto colhido"} · ${new Date(`${produto.data_entrada}T00:00:00`).toLocaleDateString("pt-BR")} · ${fmtNumber(produto.peso_liquido_comercial_kg ?? produto.quantidade, 3)} ${produto.unidade}`,
     ])
   );
 
@@ -546,25 +546,25 @@ export default function ComercializacoesPage() {
       accessorKey: "numero_contrato",
       cell: (value: string | null, row) => (
         <div className="flex flex-col">
-          <span className="font-medium text-foreground">{value || row.id.slice(0, 8)}</span>
-          <span className="text-xs text-muted-foreground">{row.id.slice(0, 8)}</span>
+          <span className="font-medium text-foreground">{value || "Sem número de contrato"}</span>
+          <span className="text-xs text-muted-foreground">{new Date(row.created_at).toLocaleDateString("pt-BR")}</span>
         </div>
       ),
     },
     {
       id: "commodity_id",
       header: "Commodity",
-      accessorFn: (row) => commodityById[row.commodity_id] ?? row.commodity_id,
+      accessorFn: (row) => commodityById[row.commodity_id] ?? "Commodity indisponível",
     },
     {
       id: "comprador_id",
       header: "Comprador",
-      accessorFn: (row) => compradorById[row.comprador_id] ?? row.comprador_id,
+      accessorFn: (row) => compradorById[row.comprador_id] ?? "Comprador indisponível",
     },
     {
       id: "produto_colhido_id",
       header: "Produto",
-      accessorFn: (row) => produtoById[row.produto_colhido_id ?? ""] ?? row.produto_colhido_id ?? "—",
+      accessorFn: (row) => produtoById[row.produto_colhido_id ?? ""] ?? "Produto colhido indisponível",
     },
     {
       id: "quantidade",
@@ -626,25 +626,25 @@ export default function ComercializacoesPage() {
       />
 
       <div className="grid gap-4 md:grid-cols-4">
-        <Card className="border-l-4 border-l-blue-500/80">
+        <Card>
           <CardContent className="p-5">
             <p className="text-[10px] font-black uppercase tracking-[0.24em] text-blue-700/70">Em aberto</p>
             <p className="mt-2 text-2xl font-black">{totalAtivas}</p>
           </CardContent>
         </Card>
-        <Card className="border-l-4 border-l-emerald-500/80">
+        <Card>
           <CardContent className="p-5">
             <p className="text-[10px] font-black uppercase tracking-[0.24em] text-emerald-700/70">Receitas vinculadas</p>
             <p className="mt-2 text-2xl font-black">{totalReceitas}</p>
           </CardContent>
         </Card>
-        <Card className="border-l-4 border-l-amber-500/80">
+        <Card>
           <CardContent className="p-5">
             <p className="text-[10px] font-black uppercase tracking-[0.24em] text-amber-700/70">Confirmadas</p>
             <p className="mt-2 text-2xl font-black">{totalConfirmadas}</p>
           </CardContent>
         </Card>
-        <Card className="border-l-4 border-l-slate-500/80">
+        <Card>
           <CardContent className="p-5">
             <p className="text-[10px] font-black uppercase tracking-[0.24em] text-slate-700/70">Valor total</p>
             <p className="mt-2 text-xl font-black">{fmtMoney(totalVenda)}</p>
