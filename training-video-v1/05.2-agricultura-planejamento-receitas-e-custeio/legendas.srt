@@ -1,0 +1,111 @@
+1
+00:00:04,000 --> 00:00:06,697
+Bem-vindo de volta à plataforma DeepFarms!
+
+2
+00:00:06,697 --> 00:00:10,164
+Neste vídeo, vamos conhecer a etapa de Planejamento da
+
+3
+00:00:10,164 --> 00:00:13,759
+Agricultura — entendendo o conceito de cada ferramenta e
+
+4
+00:00:13,759 --> 00:00:16,648
+como elas evitam surpresas no custo da safra.
+
+5
+00:00:17,248 --> 00:00:19,703
+Começamos em Culturas e Variedades.
+
+6
+00:00:19,703 --> 00:00:23,632
+Aqui você cadastra os cultivares que planta — como ciclo
+
+7
+00:00:23,632 --> 00:00:26,298
+em dias, espaçamento e população alvo.
+
+8
+00:00:26,298 --> 00:00:30,227
+Definir isso uma vez evita redigitação e padroniza todas
+
+9
+00:00:30,227 --> 00:00:31,840
+as suas safras futuras.
+
+10
+00:00:32,440 --> 00:00:36,024
+Em Templates de Operação ficam seus modelos reutilizáveis
+
+11
+00:00:36,024 --> 00:00:39,294
+de fases e tarefas — como preparo de solo, plantio e
+
+12
+00:00:39,294 --> 00:00:42,627
+colheita. Em vez de montar o cronograma do zero, você
+
+13
+00:00:42,627 --> 00:00:45,016
+aplica um template pronto em segundos.
+
+14
+00:00:45,616 --> 00:00:48,843
+Já em Receitas de Aplicação, o agrônomo cria fórmulas
+
+15
+00:00:48,843 --> 00:00:52,253
+padrão de pulverização com produtos, doses por hectare e
+
+16
+00:00:52,253 --> 00:00:55,784
+volume de calda — garantindo que o campo aplique a receita
+
+17
+00:00:55,784 --> 00:00:57,976
+exata e dê baixa correta no estoque.
+
+18
+00:00:58,576 --> 00:01:01,633
+Com isso pronto, o Planejamento Operacional organiza o
+
+19
+00:01:01,633 --> 00:01:04,860
+cronograma de atividades por talhão, enquanto o Orçamento
+
+20
+00:01:04,860 --> 00:01:08,087
+de Safra projeta quanto você pretende investir em insumos
+
+21
+00:01:08,087 --> 00:01:11,032
+e operações antes mesmo de entrar com a plantadeira.
+
+22
+00:01:11,632 --> 00:01:15,071
+Por fim, o Custeio Agrícola mostra o custo real da safra
+
+23
+00:01:15,071 --> 00:01:18,632
+em tempo real: ele soma automaticamente saídas de estoque,
+
+24
+00:01:18,632 --> 00:01:22,009
+horas de máquina e serviços, permitindo comparar Orçado
+
+25
+00:01:22,009 --> 00:01:25,816
+versus Realizado e saber o custo exato por hectare e por saca.
+
+26
+00:01:26,416 --> 00:01:29,976
+Lembrando que você pode começar simples e ir usando o
+
+27
+00:01:29,976 --> 00:01:33,066
+planejamento completo conforme a safra evolui.
+
+28
+00:01:33,066 --> 00:01:35,416
+Nos vemos no próximo vídeo. Até lá!

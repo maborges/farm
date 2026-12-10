@@ -357,6 +357,13 @@ export default function SafraDetailPage({ params }: { params: Promise<{ id: stri
                 orcamentoTotal={orcamentoTotal}
             />
 
+            {/* Controle de Avanço de Fase (Timeline Técnica) */}
+            <SafraTimeline
+                safraId={id}
+                statusAtual={safra.status}
+                queryKey={queryKey}
+            />
+
             {/* Sequência Operacional Guiada (5 Macro-Etapas → Micro-Passos) */}
             <SafraMacroJourney
                 safraId={id}
@@ -381,13 +388,6 @@ export default function SafraDetailPage({ params }: { params: Promise<{ id: stri
                     receitaTotal: fin?.receita_total ?? 0,
                     temCenarioBase: Boolean(cenarioBase),
                 }}
-            />
-
-            {/* Controle de Avanço de Fase (Timeline Técnica) */}
-            <SafraTimeline
-                safraId={id}
-                statusAtual={safra.status}
-                queryKey={queryKey}
             />
 
             <div className="flex flex-col gap-6 mt-2">

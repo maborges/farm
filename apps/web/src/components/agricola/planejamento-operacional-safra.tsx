@@ -1413,11 +1413,13 @@ function ConsolidarComprasDialog({
     open,
     onClose,
     planoId,
+    safraId,
     consolidados,
 }: {
     open: boolean;
     onClose: () => void;
     planoId: string;
+    safraId: string;
     consolidados: ConsolidadoInsumo[];
 }) {
     const qc = useQueryClient();
@@ -1447,7 +1449,7 @@ function ConsolidarComprasDialog({
                         quantidade_solicitada: c.quantidade,
                         unidade: c.unidade,
                     })),
-                    origem: "PLANO_OPERACIONAL",
+                    origem_tipo: "PLANO_OPERACIONAL",
                     origem_id: planoId,
                 }),
             }),
@@ -2188,6 +2190,7 @@ function PlanoDetailSheet({ open, onClose, safraId, plano }: { open: boolean; on
                     open={showConsolidar}
                     onClose={() => setShowConsolidar(false)}
                     planoId={plano.id}
+                    safraId={safraId}
                     consolidados={consolidados}
                 />
             )}

@@ -32,6 +32,36 @@ class ProductionUnitService(BaseService[ProductionUnit]):
             .order_by(Cultivo.cultura, AreaRural.nome)
         )
         rows = (await self.session.execute(stmt)).all()
+        if not rows:
+            ca_stmt = (
+                select(CultivoArea, Cultivo)
+                .join(Cultivo, Cultivo.id == CultivoArea.cultivo_id)
+                .where(
+                    and_(
+                        Cultivo.tenant_id == self.tenant_id,
+                        Cultivo.safra_id == safra_id,
+                    )
+                )
+            )
+            ca_rows = (await self.session.execute(ca_stmt)).all()
+            if ca_rows:
+                for ca, cult in ca_rows:
+                    self.session.add(
+                        ProductionUnit(
+                            tenant_id=self.tenant_id,
+                            safra_id=safra_id,
+                            cultivo_id=cult.id,
+                            area_id=ca.area_id,
+                            cultivo_area_id=ca.id,
+                            percentual_participacao=100,
+                            area_ha=ca.area_ha,
+                            data_inicio=cult.data_inicio,
+                            data_fim=cult.data_fim,
+                            status="ATIVA",
+                        )
+                    )
+                await self.session.flush()
+                rows = (await self.session.execute(stmt)).all()
         result = []
         for pu, cultura, area_nome in rows:
             d = {c.key: getattr(pu, c.key) for c in ProductionUnit.__table__.columns}

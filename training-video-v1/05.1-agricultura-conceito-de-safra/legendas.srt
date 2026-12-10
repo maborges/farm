@@ -1,0 +1,123 @@
+1
+00:00:04,000 --> 00:00:06,710
+Bem-vindo de volta à plataforma DeepFarms!
+
+2
+00:00:06,710 --> 00:00:09,936
+Neste vídeo, vamos iniciar o módulo de Agricultura
+
+3
+00:00:09,936 --> 00:00:13,227
+explicando o conceito de Safra e mostrando por onde
+
+4
+00:00:13,227 --> 00:00:14,776
+começar sem complicação.
+
+5
+00:00:15,376 --> 00:00:18,763
+Antes de abrir uma safra, vale lembrar que os cadastros
+
+6
+00:00:18,763 --> 00:00:21,904
+vistos nos vídeos anteriores — Unidades Produtivas,
+
+7
+00:00:21,904 --> 00:00:25,476
+talhões georreferenciados, insumos, máquinas e parceiros —
+
+8
+00:00:25,476 --> 00:00:29,416
+são a base que garante que a safra comece com os dados corretos.
+
+9
+00:00:30,016 --> 00:00:33,455
+Na DeepFarms, a Safra é o ciclo produtivo que reúne
+
+10
+00:00:33,455 --> 00:00:37,366
+cultura, talhões de uma ou mais propriedades, operações de
+
+11
+00:00:37,366 --> 00:00:40,265
+campo, custos e colheita em um único lugar.
+
+12
+00:00:40,265 --> 00:00:43,839
+No Painel Agrícola, você acompanha o resumo geral das
+
+13
+00:00:43,839 --> 00:00:45,592
+áreas e das safras ativas.
+
+14
+00:00:46,192 --> 00:00:49,783
+Em Safras e Painel da Safra, você vê todas as safras da
+
+15
+00:00:49,783 --> 00:00:53,440
+fazenda e pode clicar em Nova Safra para iniciar um novo
+
+16
+00:00:53,440 --> 00:00:56,966
+ciclo — escolhendo nome, cultura, período e os talhões
+
+17
+00:00:56,966 --> 00:00:57,880
+participantes.
+
+18
+00:00:58,480 --> 00:01:02,240
+Ao abrir uma safra, o sistema guia você em cinco etapas
+
+19
+00:01:02,240 --> 00:01:05,795
+claras: Planejar, Plantar, Manejar, Colher e Fechar.
+
+20
+00:01:05,795 --> 00:01:09,076
+Basta seguir o próximo passo sugerido para saber
+
+21
+00:01:09,076 --> 00:01:11,536
+exatamente o que fazer em cada fase.
+
+22
+00:01:12,136 --> 00:01:15,942
+E um ponto essencial: você não é obrigado a usar todos os
+
+23
+00:01:15,942 --> 00:01:18,212
+recursos avançados logo de início.
+
+24
+00:01:18,212 --> 00:01:21,618
+Para gerenciar sua safra, o mínimo é criar a safra,
+
+25
+00:01:21,618 --> 00:01:24,823
+vincular os talhões, apontar operações e colher.
+
+26
+00:01:24,823 --> 00:01:28,429
+Ferramentas como Orçamento detalhado, Análise de Solo,
+
+27
+00:01:28,429 --> 00:01:32,302
+NDVI, Fenologia e Receituário são opcionais — você utiliza
+
+28
+00:01:32,302 --> 00:01:34,840
+conforme a necessidade do seu negócio.
+
+29
+00:01:35,440 --> 00:01:39,261
+Agora você já entende o conceito de safra e como usar a
+
+30
+00:01:39,261 --> 00:01:40,928
+plataforma no seu ritmo.
+
+31
+00:01:40,928 --> 00:01:43,360
+Nos vemos no próximo vídeo. Até lá!

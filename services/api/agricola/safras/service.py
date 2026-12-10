@@ -11,6 +11,7 @@ from core.base_service import BaseService
 from agricola.safras.models import Safra, SafraFaseHistorico, SafraTalhao, SAFRA_TRANSICOES
 from agricola.safras.schemas import SafraCreate, SafraUpdate
 from agricola.cultivos.models import Cultivo, CultivoArea
+from agricola.production_units.models import ProductionUnit
 
 class SafraService(BaseService[Safra]):
     def __init__(self, session: AsyncSession, tenant_id: UUID):
@@ -95,7 +96,7 @@ class SafraService(BaseService[Safra]):
                 self.session.add(cultivo)
                 await self.session.flush()
 
-                # Adiciona CultivoAreas
+                # Adiciona CultivoAreas e sincroniza ProductionUnit operacional
                 for area_data in cult_data.areas:
                     area = CultivoArea(
                         tenant_id=self.tenant_id,
@@ -104,6 +105,21 @@ class SafraService(BaseService[Safra]):
                         area_ha=area_data.area_ha,
                     )
                     self.session.add(area)
+                    await self.session.flush()
+                    self.session.add(
+                        ProductionUnit(
+                            tenant_id=self.tenant_id,
+                            safra_id=safra.id,
+                            cultivo_id=cultivo.id,
+                            area_id=area_data.area_id,
+                            cultivo_area_id=area.id,
+                            percentual_participacao=100,
+                            area_ha=area_data.area_ha,
+                            data_inicio=cultivo.data_inicio,
+                            data_fim=cultivo.data_fim,
+                            status="ATIVA",
+                        )
+                    )
 
         # Fluxo legado: cria SafraTalhoes + Cultivo para compatibilidade
         elif dados.talhao_ids:

@@ -84,11 +84,11 @@ export const MACRO_STAGES: readonly MacroStageDefinition[] = [
     microSteps: [
       {
         id: "comprar-insumos",
-        title: "Registrar compras da safra",
-        whyNow: "Toda compra já entra vinculada à safra e atualiza o quanto você já gastou.",
-        whatYouNeed: "Fornecedor, produto e valor da nota ou pedido.",
-        actionLabel: "Nova compra para a safra",
-        href: (id) => `/suprimentos/compras?safra_id=${id}`,
+        title: "Solicitar compras para a safra",
+        whyNow: "Solicita ao estoque os insumos necessários para a safra; o custo entra na lavoura quando aplicados no campo.",
+        whatYouNeed: "Produto, depósito de destino e quantidade estimada.",
+        actionLabel: "Solicitar compra para a safra",
+        href: (id) => `/suprimentos/compras/solicitacoes?origem_tipo=SAFRA&origem_id=${id}&novo=1`,
       },
       {
         id: "registrar-plantio",

@@ -1,0 +1,72 @@
+{
+  "title": "05.2 - Agricultura: Planejamento e Custeio",
+  "voice": "pt-BR-ThalitaMultilingualNeural",
+  "intro_seconds": 4.0,
+  "outro_seconds": 4.0,
+  "total_duration": 99.816,
+  "scenes": [
+    {
+      "id": "cena-01-saudacao",
+      "audio": "audio/cena-01-saudacao.mp3",
+      "duration": 12.648,
+      "pause_after": 0.6,
+      "start": 4.0,
+      "end": 16.648,
+      "text": "Bem-vindo de volta à plataforma DeepFarms! Neste vídeo, vamos conhecer a etapa de Planejamento da Agricultura — entendendo o conceito de cada ferramenta e como elas evitam surpresas no custo da safra."
+    },
+    {
+      "id": "cena-02-culturas-variedades",
+      "audio": "audio/cena-02-culturas-variedades.mp3",
+      "duration": 14.592,
+      "pause_after": 0.6,
+      "start": 17.248,
+      "end": 31.84,
+      "text": "Começamos em Culturas e Variedades. Aqui você cadastra os cultivares que planta — como ciclo em dias, espaçamento e população alvo. Definir isso uma vez evita redigitação e padroniza todas as suas safras futuras."
+    },
+    {
+      "id": "cena-03-templates-operacao",
+      "audio": "audio/cena-03-templates-operacao.mp3",
+      "duration": 12.576,
+      "pause_after": 0.6,
+      "start": 32.44,
+      "end": 45.016,
+      "text": "Em Templates de Operação ficam seus modelos reutilizáveis de fases e tarefas — como preparo de solo, plantio e colheita. Em vez de montar o cronograma do zero, você aplica um template pronto em segundos."
+    },
+    {
+      "id": "cena-04-receitas-aplicacao",
+      "audio": "audio/cena-04-receitas-aplicacao.mp3",
+      "duration": 12.36,
+      "pause_after": 0.6,
+      "start": 45.616,
+      "end": 57.976,
+      "text": "Já em Receitas de Aplicação, o agrônomo cria fórmulas padrão de pulverização com produtos, doses por hectare e volume de calda — garantindo que o campo aplique a receita exata e dê baixa correta no estoque."
+    },
+    {
+      "id": "cena-05-planejamento-orcamento",
+      "audio": "audio/cena-05-planejamento-orcamento.mp3",
+      "duration": 12.456,
+      "pause_after": 0.6,
+      "start": 58.576,
+      "end": 71.032,
+      "text": "Com isso pronto, o Planejamento Operacional organiza o cronograma de atividades por talhão, enquanto o Orçamento de Safra projeta quanto você pretende investir em insumos e operações antes mesmo de entrar com a plantadeira."
+    },
+    {
+      "id": "cena-06-custeio-agricola",
+      "audio": "audio/cena-06-custeio-agricola.mp3",
+      "duration": 14.184,
+      "pause_after": 0.6,
+      "start": 71.632,
+      "end": 85.816,
+      "text": "Por fim, o Custeio Agrícola mostra o custo real da safra em tempo real: ele soma automaticamente saídas de estoque, horas de máquina e serviços, permitindo comparar Orçado versus Realizado e saber o custo exato por hectare e por saca."
+    },
+    {
+      "id": "cena-07-encerramento",
+      "audio": "audio/cena-07-encerramento.mp3",
+      "duration": 9.0,
+      "pause_after": 0.4,
+      "start": 86.416,
+      "end": 95.416,
+      "text": "Lembrando que você pode começar simples e ir usando o planejamento completo conforme a safra evolui. Nos vemos no próximo vídeo. Até lá!"
+    }
+  ]
+}

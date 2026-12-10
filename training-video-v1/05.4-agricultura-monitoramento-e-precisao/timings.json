@@ -1,0 +1,54 @@
+{
+  "title": "05.4 - Agricultura: Monitoramento e Precisão",
+  "voice": "pt-BR-ThalitaMultilingualNeural",
+  "intro_seconds": 4.0,
+  "outro_seconds": 4.0,
+  "total_duration": 70.536,
+  "scenes": [
+    {
+      "id": "cena-01-saudacao",
+      "audio": "audio/cena-01-saudacao.mp3",
+      "duration": 12.48,
+      "pause_after": 0.6,
+      "start": 4.0,
+      "end": 16.48,
+      "text": "Bem-vindo de volta à plataforma DeepFarms! Neste vídeo, vamos conhecer os recursos de Monitoramento e Agricultura de Precisão — para acompanhar a evolução da lavoura e aplicar insumos no lugar certo."
+    },
+    {
+      "id": "cena-02-fenologia",
+      "audio": "audio/cena-02-fenologia.mp3",
+      "duration": 12.984,
+      "pause_after": 0.6,
+      "start": 17.08,
+      "end": 30.064,
+      "text": "Começamos em Fenologia. Aqui você acompanha os estádios de desenvolvimento da cultura — da germinação e fase vegetativa até o florescimento e a maturação — identificando a janela ideal para cada manejo."
+    },
+    {
+      "id": "cena-03-ndvi",
+      "audio": "audio/cena-03-ndvi.mp3",
+      "duration": 13.68,
+      "pause_after": 0.6,
+      "start": 30.664,
+      "end": 44.344,
+      "text": "Em Índices de Vegetação, ou NDVI, imagens de satélite revelam o vigor das plantas em cada talhão. Zonas com menor vigor acendem um alerta rápido para investigar falhas de estande, pragas ou estresse hídrico."
+    },
+    {
+      "id": "cena-04-mapa-prescricoes",
+      "audio": "audio/cena-04-mapa-prescricoes.mp3",
+      "duration": 11.304,
+      "pause_after": 0.6,
+      "start": 44.944,
+      "end": 56.248,
+      "text": "Já no Mapa de Prescrições, você transforma diagnóstico e histórico em zonas de manejo e taxas variáveis — aplicando mais onde a lavoura precisa e economizando onde o solo já responde bem."
+    },
+    {
+      "id": "cena-05-encerramento",
+      "audio": "audio/cena-05-encerramento.mp3",
+      "duration": 9.288,
+      "pause_after": 0.4,
+      "start": 56.848,
+      "end": 66.136,
+      "text": "Assim como o diagnóstico, essas ferramentas são opcionais e potencializam o resultado da sua safra. Nos vemos no próximo vídeo. Até lá!"
+    }
+  ]
+}

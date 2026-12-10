@@ -1,0 +1,63 @@
+{
+  "title": "05.9 - Na Prática (Fase 2): Plantar e Comprar",
+  "voice": "pt-BR-ThalitaMultilingualNeural",
+  "intro_seconds": 4.0,
+  "outro_seconds": 4.0,
+  "total_duration": 81.576,
+  "scenes": [
+    {
+      "id": "cena-01-saudacao",
+      "audio": "audio/cena-01-saudacao.mp3",
+      "duration": 12.12,
+      "pause_after": 0.6,
+      "start": 4.0,
+      "end": 16.12,
+      "text": "Bem-vindo de volta à plataforma DeepFarms! Nesta aula da Fase 2, Plantar e Comprar, vamos ver os passos essenciais para registrar as compras de insumos, o preparo de solo e o plantio."
+    },
+    {
+      "id": "cena-02-visao-etapa2",
+      "audio": "audio/cena-02-visao-etapa2.mp3",
+      "duration": 12.936,
+      "pause_after": 0.6,
+      "start": 16.72,
+      "end": 29.656,
+      "text": "Na Sequência Operacional, clicamos na etapa dois, Plantar. Aqui temos três apontamentos importantes: registrar compras da safra, lançar o preparo de solo e plantio, e conferir a saída de estoque."
+    },
+    {
+      "id": "cena-03-compras-safra",
+      "audio": "audio/cena-03-compras-safra.mp3",
+      "duration": 12.768,
+      "pause_after": 0.6,
+      "start": 30.256,
+      "end": 43.024,
+      "text": "Em Nova compra para a safra, abrimos o módulo de compras já vinculado à safra de Café. Basta informar fornecedor, produto, quantidade e valor — atualizando o gasto realizado automaticamente."
+    },
+    {
+      "id": "cena-04-operacao-plantio",
+      "audio": "audio/cena-04-operacao-plantio.mp3",
+      "duration": 11.664,
+      "pause_after": 0.6,
+      "start": 43.624,
+      "end": 55.288,
+      "text": "Depois clicamos em Lançar operação. Aqui registramos cada atividade no talhão — informando data, tipo de operação como calagem ou plantio, insumos aplicados e máquinas utilizadas."
+    },
+    {
+      "id": "cena-05-estoque-safra",
+      "audio": "audio/cena-05-estoque-safra.mp3",
+      "duration": 9.456,
+      "pause_after": 0.6,
+      "start": 55.888,
+      "end": 65.344,
+      "text": "Por fim, em Ver estoque da safra, conferimos os saldos disponíveis e as baixas aplicadas pelas operações de campo, garantindo que tudo entrou no custo real."
+    },
+    {
+      "id": "cena-06-encerramento",
+      "audio": "audio/cena-06-encerramento.mp3",
+      "duration": 11.232,
+      "pause_after": 0.4,
+      "start": 65.944,
+      "end": 77.176,
+      "text": "Com as compras e o plantio lançados, sua lavoura já está no campo com rastreabilidade. Nos vemos no próximo vídeo, sobre a Fase 3: Manejar e Controlar. Até lá!"
+    }
+  ]
+}

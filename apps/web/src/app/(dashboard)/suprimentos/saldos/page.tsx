@@ -123,7 +123,7 @@ function SolicitarCompraButton({ alerta }: { alerta: AlertaEstoqueItem }) {
           deposito_id: alerta.deposito_id,
           quantidade_solicitada: alerta.quantidade_sugerida,
           unidade: alerta.unidade_medida,
-          origem: "REPOSICAO_ESTOQUE",
+          origem_tipo: "REPOSICAO_ESTOQUE",
           origem_id: alerta.id
         }),
       }),

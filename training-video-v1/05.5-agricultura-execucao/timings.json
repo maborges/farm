@@ -1,0 +1,54 @@
+{
+  "title": "05.5 - Agricultura: Execução",
+  "voice": "pt-BR-ThalitaMultilingualNeural",
+  "intro_seconds": 4.0,
+  "outro_seconds": 4.0,
+  "total_duration": 65.376,
+  "scenes": [
+    {
+      "id": "cena-01-saudacao",
+      "audio": "audio/cena-01-saudacao.mp3",
+      "duration": 11.352,
+      "pause_after": 0.6,
+      "start": 4.0,
+      "end": 15.352,
+      "text": "Bem-vindo de volta à plataforma DeepFarms! Neste vídeo, vamos conhecer a etapa de Execução da Agricultura — onde o trabalho de campo vira histórico técnico e custo real da safra."
+    },
+    {
+      "id": "cena-02-operacoes-consolidadas",
+      "audio": "audio/cena-02-operacoes-consolidadas.mp3",
+      "duration": 12.912,
+      "pause_after": 0.6,
+      "start": 15.952,
+      "end": 28.864,
+      "text": "Em Operações Consolidadas, você acompanha todas as atividades realizadas na lavoura — como preparo, plantio, pulverização e adubação — com insumos consumidos, máquinas, operadores e área trabalhada."
+    },
+    {
+      "id": "cena-03-caderno-de-campo",
+      "audio": "audio/cena-03-caderno-de-campo.mp3",
+      "duration": 12.432,
+      "pause_after": 0.6,
+      "start": 29.464,
+      "end": 41.896,
+      "text": "Já o Caderno de Campo é o registro cronológico e auditável da safra. Ele reúne aplicações e manejos para rastreabilidade e certificações, e ainda alerta quando houver apontamentos pendentes."
+    },
+    {
+      "id": "cena-04-timeline-operacional",
+      "audio": "audio/cena-04-timeline-operacional.mp3",
+      "duration": 8.712,
+      "pause_after": 0.6,
+      "start": 42.496,
+      "end": 51.208,
+      "text": "E na Timeline Operacional, você visualiza a linha do tempo completa da safra, enxergando a sequência exata entre cada intervenção no talhão."
+    },
+    {
+      "id": "cena-05-encerramento",
+      "audio": "audio/cena-05-encerramento.mp3",
+      "duration": 9.168,
+      "pause_after": 0.4,
+      "start": 51.808,
+      "end": 60.976,
+      "text": "Manter a execução em dia garante estoque atualizado, custeio preciso e rastreabilidade total. Nos vemos no próximo vídeo. Até lá!"
+    }
+  ]
+}

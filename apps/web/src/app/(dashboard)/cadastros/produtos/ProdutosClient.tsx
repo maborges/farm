@@ -571,8 +571,8 @@ export function ProdutosClient({
                 )}
 
                 {/* Identificação */}
-                <div className="grid grid-cols-4 gap-3">
-                  <div className="col-span-2">
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <div className="sm:col-span-2">
                     <FormField
                       control={formMethods.control}
                       name="nome"

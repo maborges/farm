@@ -38,7 +38,7 @@ async def test_criar_cotacao_usa_historico_compativel_e_nao_snapshot_de_produto(
         deposito_id=uuid.uuid4(),
         quantidade_solicitada=100.0,
         unidade="KG",
-        origem="MANUAL",
+        origem_tipo="MANUAL",
         status="APROVADA",
     )
     solicitacao_item = SolicitacaoItem(
@@ -59,6 +59,7 @@ async def test_criar_cotacao_usa_historico_compativel_e_nao_snapshot_de_produto(
     mock_session.get.side_effect = _mock_get
     compras_service._enriquecer_itens_solicitacao = AsyncMock(return_value=[solicitacao_item])
     compras_service._enriquecer_itens_cotacao = AsyncMock(return_value=[])
+    compras_service._emitir_evento_status_solicitacao = AsyncMock()
     compras_service.obter_fornecedor_orm = AsyncMock(
         return_value=SimpleNamespace(id=uuid.uuid4(), pessoa_id=uuid.uuid4(), condicoes_pagamento=None, prazo_entrega_dias=None)
     )

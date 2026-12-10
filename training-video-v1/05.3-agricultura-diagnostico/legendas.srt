@@ -1,0 +1,83 @@
+1
+00:00:04,000 --> 00:00:06,769
+Bem-vindo de volta à plataforma DeepFarms!
+
+2
+00:00:06,769 --> 00:00:10,263
+Neste vídeo, vamos conhecer a etapa de Diagnóstico da
+
+3
+00:00:10,263 --> 00:00:14,021
+Agricultura — recursos técnicos opcionais que apoiam suas
+
+4
+00:00:14,021 --> 00:00:15,208
+decisões no campo.
+
+5
+00:00:15,808 --> 00:00:17,826
+Começamos em Análises de Solo.
+
+6
+00:00:17,826 --> 00:00:21,728
+Aqui você registra os laudos laboratoriais por talhão, com
+
+7
+00:00:21,728 --> 00:00:25,495
+pH, fósforo, potássio e saturação por bases — formando a
+
+8
+00:00:25,495 --> 00:00:29,800
+base técnica para recomendar calagem e adubação na medida certa.
+
+9
+00:00:30,400 --> 00:00:33,502
+Em Pragas e Doenças, você acompanha o monitoramento
+
+10
+00:00:33,502 --> 00:00:37,030
+integrado no campo: registra inspeções, identifica alvos e
+
+11
+00:00:37,030 --> 00:00:40,558
+mede o nível de infestação, agindo antes que a sanidade da
+
+12
+00:00:40,558 --> 00:00:42,688
+lavoura comprometa a produtividade.
+
+13
+00:00:43,288 --> 00:00:46,328
+Na tela de Fitossanitário, ficam os controles de
+
+14
+00:00:46,328 --> 00:00:49,684
+defensivos, doses e períodos de carência — garantindo
+
+15
+00:00:49,684 --> 00:00:53,104
+aplicações seguras, dentro da recomendação agronômica.
+
+16
+00:00:53,704 --> 00:00:56,827
+E para fechar a conformidade legal, você conta com o
+
+17
+00:00:56,827 --> 00:01:00,251
+Receituário Agronômico, vinculado ao responsável técnico,
+
+18
+00:01:00,251 --> 00:01:03,374
+e com a Logística Reversa para registrar a devolução
+
+19
+00:01:03,374 --> 00:01:05,416
+obrigatória das embalagens vazias.
+
+20
+00:01:06,016 --> 00:01:10,071
+Todos esses recursos são opcionais e podem ser adotados no
+
+21
+00:01:10,071 --> 00:01:14,056
+ritmo da sua fazenda. Nos vemos no próximo vídeo. Até lá!

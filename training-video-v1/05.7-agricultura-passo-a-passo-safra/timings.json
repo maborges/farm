@@ -1,0 +1,81 @@
+{
+  "title": "05.7 - Na Prática: Criando a Safra e Linha do Tempo",
+  "voice": "pt-BR-ThalitaMultilingualNeural",
+  "intro_seconds": 4.0,
+  "outro_seconds": 4.0,
+  "total_duration": 132.216,
+  "scenes": [
+    {
+      "id": "cena-01-saudacao",
+      "audio": "audio/cena-01-saudacao.mp3",
+      "duration": 11.568,
+      "pause_after": 0.6,
+      "start": 4.0,
+      "end": 15.568,
+      "text": "Bem-vindo de volta à plataforma DeepFarms! A partir deste vídeo, vamos fazer um passo a passo detalhado, campo a campo, criando uma safra real de Café e aprendendo a usar a Linha do Tempo."
+    },
+    {
+      "id": "cena-02-ano-e-cultura",
+      "audio": "audio/cena-02-ano-e-cultura.mp3",
+      "duration": 18.792,
+      "pause_after": 0.6,
+      "start": 16.168,
+      "end": 34.96,
+      "text": "Em Safras e Painel da Safra, clicamos em Nova Safra. No Passo 1, preenchemos o Ano Agrícola, que é obrigatório, no formato quatro dígitos ou ano barra ano. Em Cultura, obrigatória, escolhemos Café Arábica. O campo Cultivar é opcional — aqui informamos Bourbon Amarelo."
+    },
+    {
+      "id": "cena-03-talhoes-e-area",
+      "audio": "audio/cena-03-talhoes-e-area.mp3",
+      "duration": 19.416,
+      "pause_after": 0.6,
+      "start": 35.56,
+      "end": 54.976,
+      "text": "Agora vamos aos Talhões, campo obrigatório. Clicamos em Talhão e selecionamos o Talhão F1-A1. Veja que o campo Plantar em hectares já puxa automaticamente a área georreferenciada, mas você pode reduzir esse valor se for plantar apenas parte do talhão. Adicionamos também o Talhão F1-A2."
+    },
+    {
+      "id": "cena-04-meta-consorcio-datas",
+      "audio": "audio/cena-04-meta-consorcio-datas.mp3",
+      "duration": 17.016,
+      "pause_after": 0.6,
+      "start": 55.576,
+      "end": 72.592,
+      "text": "Abaixo, a Meta de Produtividade em sacas por hectare é opcional — vamos colocar quarenta e cinco sacas. Marque Consorciado só se houver duas culturas no mesmo talhão. Por fim, preencha o Início da ocupação, obrigatório, e o Fim da ocupação, que é opcional."
+    },
+    {
+      "id": "cena-05-passo2-estimativa",
+      "audio": "audio/cena-05-passo2-estimativa.mp3",
+      "duration": 16.68,
+      "pause_after": 0.6,
+      "start": 73.192,
+      "end": 89.872,
+      "text": "Clicamos em Avançar Estimativa para o Passo 2. Aqui você escolhe entre informar dois números rápidos, usar a referência média de Café ou pular e preencher depois. Ao clicar em Usar referência média, a plataforma sugere o custo por hectare e o preço esperado da saca."
+    },
+    {
+      "id": "cena-06-passo3-confirmar",
+      "audio": "audio/cena-06-passo3-confirmar.mp3",
+      "duration": 12.6,
+      "pause_after": 0.6,
+      "start": 90.472,
+      "end": 103.072,
+      "text": "Em Revisar e confirmar, no Passo 3, conferimos todo o resumo: Ano Agrícola, Cultivo, Talhões, Área Total e Estimativa inicial. Tudo certo, clicamos em Criar e abrir safra."
+    },
+    {
+      "id": "cena-07-linha-do-tempo",
+      "audio": "audio/cena-07-linha-do-tempo.mp3",
+      "duration": 14.424,
+      "pause_after": 0.6,
+      "start": 103.672,
+      "end": 118.096,
+      "text": "No Painel da Safra, logo abaixo dos indicadores, temos a Linha do Tempo da Safra. Ela mostra as sete fases técnicas — de Planejamento até Encerrada — e traz o botão para avançar de fase conforme você conclui as etapas obrigatórias."
+    },
+    {
+      "id": "cena-08-encerramento",
+      "audio": "audio/cena-08-encerramento.mp3",
+      "duration": 9.12,
+      "pause_after": 0.4,
+      "start": 118.696,
+      "end": 127.816,
+      "text": "Logo abaixo fica a Sequência Operacional da Safra, que vamos abrir página por página, uma fase por vídeo, a partir da próxima aula. Até lá!"
+    }
+  ]
+}

@@ -1,0 +1,71 @@
+1
+00:00:04,000 --> 00:00:06,724
+Bem-vindo de volta à plataforma DeepFarms!
+
+2
+00:00:06,724 --> 00:00:09,967
+Neste vídeo, vamos conhecer a etapa de Execução da
+
+3
+00:00:09,967 --> 00:00:13,405
+Agricultura — onde o trabalho de campo vira histórico
+
+4
+00:00:13,405 --> 00:00:15,352
+técnico e custo real da safra.
+
+5
+00:00:15,952 --> 00:00:19,263
+Em Operações Consolidadas, você acompanha todas as
+
+6
+00:00:19,263 --> 00:00:23,037
+atividades realizadas na lavoura — como preparo, plantio,
+
+7
+00:00:23,037 --> 00:00:26,282
+pulverização e adubação — com insumos consumidos,
+
+8
+00:00:26,282 --> 00:00:28,864
+máquinas, operadores e área trabalhada.
+
+9
+00:00:29,464 --> 00:00:33,320
+Já o Caderno de Campo é o registro cronológico e auditável
+
+10
+00:00:33,320 --> 00:00:36,312
+da safra. Ele reúne aplicações e manejos para
+
+11
+00:00:36,312 --> 00:00:39,902
+rastreabilidade e certificações, e ainda alerta quando
+
+12
+00:00:39,902 --> 00:00:41,896
+houver apontamentos pendentes.
+
+13
+00:00:42,496 --> 00:00:46,158
+E na Timeline Operacional, você visualiza a linha do tempo
+
+14
+00:00:46,158 --> 00:00:49,820
+completa da safra, enxergando a sequência exata entre cada
+
+15
+00:00:49,820 --> 00:00:51,208
+intervenção no talhão.
+
+16
+00:00:51,808 --> 00:00:55,562
+Manter a execução em dia garante estoque atualizado,
+
+17
+00:00:55,562 --> 00:00:58,450
+custeio preciso e rastreabilidade total.
+
+18
+00:00:58,450 --> 00:01:00,976
+Nos vemos no próximo vídeo. Até lá!

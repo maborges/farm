@@ -21,6 +21,29 @@ class SolicitacaoItemUpdate(BaseModel):
     quantidade_solicitada: float = Field(..., gt=0)
 
 
+ORIGENS_COM_ID_OBRIGATORIO = frozenset({
+    "SAFRA",
+    "ORDEM_SERVICO",
+    "PLANO_OPERACIONAL",
+    "PLANO_OPERACIONAL_INSUMO",
+    "EQUIPAMENTO",
+    "ESTRUTURA",
+    "BENFEITORIA",
+    "TALHAO",
+    "UNIDADE_PRODUTIVA",
+})
+
+ORIGENS_SEM_ID_OBRIGATORIO = frozenset({
+    "REPOSICAO_ESTOQUE",
+    "PECUARIA",
+    "ADMINISTRATIVO",
+    "TREINAMENTO",
+    "MANUAL",
+})
+
+ORIGENS_SOLICITACAO_COMPRA = ORIGENS_COM_ID_OBRIGATORIO | ORIGENS_SEM_ID_OBRIGATORIO
+
+
 class SolicitacaoCompraCreate(BaseModel):
     itens: Optional[List[SolicitacaoItemCreate]] = Field(None, min_length=1)
 
@@ -30,13 +53,14 @@ class SolicitacaoCompraCreate(BaseModel):
     quantidade_solicitada: Optional[float] = Field(None, gt=0)
     unidade: Optional[str] = Field(None, max_length=20)
 
-    origem: str = Field("MANUAL", description="REPOSICAO_ESTOQUE | MANUAL")
-    origem_id: Optional[str] = Field(None, max_length=50)
+    origem_tipo: Optional[str] = Field(None, max_length=40)
+    origem: Optional[str] = Field(None, max_length=40)
+    origem_id: Optional[uuid.UUID] = None
 
     model_config = ConfigDict(populate_by_name=True)
 
     @model_validator(mode="after")
-    def _normalizar_itens(self):
+    def _normalizar_itens_e_origem(self):
         if not self.itens:
             if not (self.item_id and self.deposito_id and self.quantidade_solicitada and self.unidade):
                 raise ValueError("Informe 'itens' (lista) ou os campos produto_id/deposito_id/quantidade_solicitada/unidade.")
@@ -46,6 +70,13 @@ class SolicitacaoCompraCreate(BaseModel):
                 quantidade_solicitada=self.quantidade_solicitada,
                 unidade=self.unidade,
             )]
+        tipo = (self.origem_tipo or self.origem or "MANUAL").strip().upper()
+        if tipo not in ORIGENS_SOLICITACAO_COMPRA:
+            raise ValueError(f"Tipo de origem não suportado: {tipo}.")
+        if tipo in ORIGENS_COM_ID_OBRIGATORIO and self.origem_id is None:
+            raise ValueError(f"origem_id é obrigatório para origem_tipo={tipo}.")
+        self.origem_tipo = tipo
+        self.origem = tipo
         return self
 
 
@@ -89,8 +120,9 @@ class SolicitacaoCompraResponse(BaseModel):
     quantidade_solicitada: Optional[float] = None
     unidade: Optional[str] = None
 
-    origem: str
-    origem_id: Optional[str]
+    origem_tipo: str
+    origem_id: Optional[uuid.UUID] = None
+    origem_descricao: Optional[str] = None
     status: str
     created_at: datetime
     updated_at: datetime
@@ -99,7 +131,7 @@ class SolicitacaoCompraResponse(BaseModel):
 
 
 class SolicitacaoCompraStatusUpdate(BaseModel):
-    status: Literal["ABERTA", "EM_ANALISE", "APROVADA", "CANCELADA"]
+    status: Literal["ABERTA", "EM_ANALISE", "APROVADA", "CANCELADA", "RECUSADA"]
 
 
 # ── Recebimento Parcial ────────────────────────────────────────────────────────
@@ -326,6 +358,9 @@ class PedidoCompraResponse(BaseModel):
     tenant_id: uuid.UUID
     numero: Optional[str] = None
     solicitacao_id: Optional[uuid.UUID] = None
+    origem_tipo: Optional[str] = None
+    origem_id: Optional[uuid.UUID] = None
+    origem_descricao: Optional[str] = None
     cotacao_id: Optional[uuid.UUID] = None
 
     fornecedor_id: Optional[uuid.UUID] = None

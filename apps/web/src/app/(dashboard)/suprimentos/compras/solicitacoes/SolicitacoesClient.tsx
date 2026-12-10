@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useRef, useEffect } from "react";
+import { useSearchParams, useRouter } from "next/navigation";
 import { useForm, useFieldArray } from "react-hook-form";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { format } from "date-fns";
@@ -72,8 +73,20 @@ interface Solicitacao {
   deposito_nome: string;
   quantidade_solicitada: number;
   unidade: string;
-  origem: string;
-  status: "ABERTA" | "EM_ANALISE" | "APROVADA" | "ENCERRADA" | "CANCELADA";
+  origem_tipo: string;
+  origem_id?: string | null;
+  origem_descricao?: string | null;
+  status:
+    | "ABERTA"
+    | "EM_ANALISE"
+    | "APROVADA"
+    | "EM_COTACAO"
+    | "PEDIDO_EMITIDO"
+    | "PARCIALMENTE_ATENDIDA"
+    | "ATENDIDA"
+    | "ENCERRADA"
+    | "CANCELADA"
+    | "RECUSADA";
   created_at: string;
 }
 
@@ -103,6 +116,8 @@ interface NovaSolicitacaoItemInput {
 
 interface NovaSolicitacaoInput {
   itens: NovaSolicitacaoItemInput[];
+  origem_tipo: string;
+  origem_id: string;
 }
 
 interface NovaSolicitacaoPayload {
@@ -112,15 +127,39 @@ interface NovaSolicitacaoPayload {
     quantidade_solicitada: number;
     unidade: string;
   }[];
-  origem: "MANUAL";
+  origem_tipo: string;
+  origem_id?: string | null;
 }
+
+interface SafraOpcao { id: string; ano_safra: string; cultura?: string | null; status: string }
+const TIPOS_ORIGEM_COM_UUID = new Set(["ORDEM_SERVICO", "EQUIPAMENTO", "ESTRUTURA", "BENFEITORIA"]);
+
+const ORIGEM_TIPO_LABELS: Record<string, string> = {
+  MANUAL: "Solicitação Manual",
+  ADMINISTRATIVO: "Administrativo / Escritório",
+  TREINAMENTO: "Treinamento",
+  PECUARIA: "Pecuária",
+  REPOSICAO_ESTOQUE: "Reposição de Estoque",
+  SAFRA: "Safra",
+  ORDEM_SERVICO: "Ordem de Serviço",
+  PLANO_OPERACIONAL: "Plano Operacional",
+  PLANO_OPERACIONAL_INSUMO: "Insumo de Planejamento",
+  EQUIPAMENTO: "Equipamento / Veículo",
+  ESTRUTURA: "Estrutura da Fazenda",
+  BENFEITORIA: "Benfeitoria",
+};
 
 const statusConfig = {
   ABERTA: { label: "Aberta", color: "bg-blue-100 text-blue-700 border-blue-200", icon: Clock },
   EM_ANALISE: { label: "Em Análise", color: "bg-amber-100 text-amber-700 border-amber-200", icon: Search },
   APROVADA: { label: "Aprovada", color: "bg-emerald-100 text-emerald-700 border-emerald-200", icon: CheckCircle2 },
+  EM_COTACAO: { label: "Em Cotação", color: "bg-indigo-100 text-indigo-700 border-indigo-200", icon: DollarSign },
+  PEDIDO_EMITIDO: { label: "Pedido Emitido", color: "bg-violet-100 text-violet-700 border-violet-200", icon: FileText },
+  PARCIALMENTE_ATENDIDA: { label: "Parcialmente Atendida", color: "bg-orange-100 text-orange-700 border-orange-200", icon: Package },
+  ATENDIDA: { label: "Atendida", color: "bg-emerald-200 text-emerald-800 border-emerald-300", icon: CheckCircle2 },
   ENCERRADA: { label: "Encerrada", color: "bg-slate-200 text-slate-700 border-slate-300", icon: Lock },
   CANCELADA: { label: "Cancelada", color: "bg-red-100 text-red-700 border-red-200", icon: XCircle },
+  RECUSADA: { label: "Recusada", color: "bg-red-100 text-red-700 border-red-200", icon: XCircle },
 };
 
 const formatQuantidadePtBR = (value: number) =>
@@ -194,6 +233,12 @@ function ProdutoCombobox({ value, onChange, produtos, disabled }: {
 }
 
 export function SolicitacoesClient({ initialData }: { initialData: Solicitacao[] }) {
+  const searchParams = useSearchParams();
+  const router = useRouter();
+  const origemTipoParam = searchParams.get("origem_tipo")?.toUpperCase() || null;
+  const origemIdParam = searchParams.get("origem_id") || null;
+  const abrirNovoParam = searchParams.get("novo") === "1";
+
   const [filterStatus, setFilterStatus] = useState<string | null>(null);
   const [cotacaoDialogOpen, setCotacaoDialogOpen] = useState(false);
   const [selectedSolicitacao, setSelectedSolicitacao] = useState<Solicitacao | null>(null);
@@ -203,7 +248,7 @@ export function SolicitacoesClient({ initialData }: { initialData: Solicitacao[]
   const [selectedSolicitacaoForSheet, setSelectedSolicitacaoForSheet] = useState<Solicitacao | null>(null);
 
   // Dialog State
-  const [createDialogOpen, setCreateDialogOpen] = useState(false);
+  const [createDialogOpen, setCreateDialogOpen] = useState(abrirNovoParam);
 
   // Encerrar solicitação (ação exclusiva do solicitante)
   const [encerrarAlvo, setEncerrarAlvo] = useState<Solicitacao | null>(null);
@@ -219,10 +264,12 @@ export function SolicitacoesClient({ initialData }: { initialData: Solicitacao[]
 
   // Queries
   const { data: solicitacoes = initialData, isLoading } = useQuery<Solicitacao[]>({
-    queryKey: ["compras-solicitacoes", filterStatus],
+    queryKey: ["compras-solicitacoes", filterStatus, origemTipoParam, origemIdParam],
     queryFn: () => {
       const params = new URLSearchParams();
       if (filterStatus) params.append("status", filterStatus);
+      if (origemTipoParam) params.append("origem_tipo", origemTipoParam);
+      if (origemIdParam) params.append("origem_id", origemIdParam);
       return apiFetch(`/compras/solicitacoes?${params.toString()}`);
     },
     initialData: filterStatus === null ? initialData : undefined,
@@ -230,7 +277,7 @@ export function SolicitacoesClient({ initialData }: { initialData: Solicitacao[]
 
   const { data: produtos = [] } = useQuery<ProdutoItem[]>({
     queryKey: ["cadastros-produtos", "compras"],
-    queryFn: () => apiFetch("/cadastros/produtos?ativo=true"),
+    queryFn: () => apiFetch("/cadastros/produtos?incluir_sistema=true&ativo=true"),
     enabled: createDialogOpen || addItemDialogOpen,
   });
 
@@ -238,6 +285,12 @@ export function SolicitacoesClient({ initialData }: { initialData: Solicitacao[]
     queryKey: ["estoque-depositos"],
     queryFn: () => apiFetch("/estoque/depositos"),
     enabled: createDialogOpen || addItemDialogOpen,
+  });
+
+  const { data: safras = [], isLoading: carregandoSafras } = useQuery<SafraOpcao[]>({
+    queryKey: ["safras-compras-solicitacao"],
+    queryFn: () => apiFetch("/safras/"),
+    enabled: createDialogOpen,
   });
 
   // Mutations
@@ -269,7 +322,7 @@ export function SolicitacoesClient({ initialData }: { initialData: Solicitacao[]
       queryClient.invalidateQueries({ queryKey: ["compras-solicitacoes"] });
       toast.success("Solicitação de compra criada com sucesso!");
       setCreateDialogOpen(false);
-      form.reset();
+      form.reset({ itens: [{ produto_id: "", deposito_id: "", quantidade_solicitada: "", unidade: "UN" }], origem_tipo: "MANUAL", origem_id: "" });
     },
     onError: () => toast.error("Falha ao criar solicitação."),
   });
@@ -358,6 +411,8 @@ export function SolicitacoesClient({ initialData }: { initialData: Solicitacao[]
   const form = useForm<NovaSolicitacaoInput>({
     defaultValues: {
       itens: [{ produto_id: "", deposito_id: "", quantidade_solicitada: "", unidade: "UN" }],
+      origem_tipo: origemTipoParam || "MANUAL",
+      origem_id: origemIdParam || "",
     }
   });
   const { fields: itemFields, append: appendItem, remove: removeItem } = useFieldArray({
@@ -382,7 +437,7 @@ export function SolicitacoesClient({ initialData }: { initialData: Solicitacao[]
       toast.warning("Não é possível adicionar cotação em uma solicitação encerrada.");
       return;
     }
-    if (solicitacao.status !== "APROVADA") {
+    if (solicitacao.status !== "APROVADA" && solicitacao.status !== "EM_COTACAO") {
       toast.warning("Aprove a solicitação antes de registrar uma cotação.");
       return;
     }
@@ -412,6 +467,16 @@ export function SolicitacoesClient({ initialData }: { initialData: Solicitacao[]
   };
 
   const onSubmit = (data: NovaSolicitacaoInput) => {
+    const origemTipo = data.origem_tipo || "MANUAL";
+    const origemId = data.origem_id.trim();
+    if (origemTipo === "SAFRA" && !origemId) {
+      form.setError("origem_id", { message: "Selecione a safra de origem." });
+      return;
+    }
+    if (TIPOS_ORIGEM_COM_UUID.has(origemTipo) && (!origemId || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(origemId))) {
+      form.setError("origem_id", { message: "Informe um UUID válido para o processo de origem." });
+      return;
+    }
     createSolicitacaoMutation.mutate({
       itens: data.itens.map((item) => ({
         produto_id: item.produto_id,
@@ -419,7 +484,8 @@ export function SolicitacoesClient({ initialData }: { initialData: Solicitacao[]
         quantidade_solicitada: parseFloat(item.quantidade_solicitada),
         unidade: item.unidade,
       })),
-      origem: "MANUAL",
+      origem_tipo: origemTipo,
+      origem_id: origemId || null,
     });
   };
 
@@ -463,6 +529,22 @@ export function SolicitacoesClient({ initialData }: { initialData: Solicitacao[]
       )
     },
     {
+      id: "origem_descricao",
+      header: "Origem",
+      accessorFn: (row) => row.origem_descricao || ORIGEM_TIPO_LABELS[row.origem_tipo] || row.origem_tipo,
+      sortable: true,
+      cell: (_value, row) => (
+        <div className="min-w-0 max-w-44 text-xs">
+          <span className="block truncate font-medium">{ORIGEM_TIPO_LABELS[row.origem_tipo] || row.origem_tipo}</span>
+          {row.origem_descricao && row.origem_descricao !== (ORIGEM_TIPO_LABELS[row.origem_tipo] || row.origem_tipo) && (
+            <span className="mt-0.5 block truncate text-[10px] text-muted-foreground">
+              {row.origem_descricao}
+            </span>
+          )}
+        </div>
+      ),
+    },
+    {
       id: "quantidade_solicitada",
       header: "Quantidade",
       accessorKey: "quantidade_solicitada",
@@ -488,18 +570,7 @@ export function SolicitacoesClient({ initialData }: { initialData: Solicitacao[]
       accessorKey: "solicitante_nome",
       sortable: true,
       cell: (value) => (
-        <span className="text-xs font-medium">{value || "—"}</span>
-      )
-    },
-    {
-      id: "origem",
-      header: "Origem",
-      accessorKey: "origem",
-      sortable: true,
-      cell: (value) => (
-        <Badge variant="secondary" className="rounded-sm text-[9px] font-bold uppercase py-0 px-1.5 h-5 flex items-center w-fit border border-muted-foreground/10">
-          {value}
-        </Badge>
+        <span className="block max-w-36 truncate text-xs font-medium">{value || "—"}</span>
       )
     },
     {
@@ -508,7 +579,7 @@ export function SolicitacoesClient({ initialData }: { initialData: Solicitacao[]
       accessorKey: "created_at",
       sortable: true,
       cell: (value) => (
-        <span className="text-[11px] text-muted-foreground font-mono">
+        <span className="whitespace-nowrap text-[11px] text-muted-foreground font-mono">
           {format(new Date(value), "dd/MM/yyyy HH:mm")}
         </span>
       )
@@ -582,7 +653,7 @@ export function SolicitacoesClient({ initialData }: { initialData: Solicitacao[]
             </Button>
           )}
 
-          {row.status === "APROVADA" && (
+          {(row.status === "APROVADA" || row.status === "EM_COTACAO") && (
             <Button
               size="icon"
               variant="ghost"
@@ -629,6 +700,17 @@ export function SolicitacoesClient({ initialData }: { initialData: Solicitacao[]
         ]}
         actions={
           <div className="flex items-center gap-2.5">
+            {origemTipoParam && (
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => router.replace("/suprimentos/compras/solicitacoes")}
+                title="Remover filtro de origem"
+              >
+                Origem: {ORIGEM_TIPO_LABELS[origemTipoParam] || origemTipoParam}
+                <XCircle className="ml-1.5 size-3.5 text-muted-foreground" />
+              </Button>
+            )}
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <Button variant="outline" size="sm">
@@ -651,7 +733,7 @@ export function SolicitacoesClient({ initialData }: { initialData: Solicitacao[]
             <Dialog open={createDialogOpen} onOpenChange={(open) => {
               setCreateDialogOpen(open);
               if (!open) {
-                form.reset({ itens: [{ produto_id: "", deposito_id: "", quantidade_solicitada: "", unidade: "UN" }] });
+                form.reset({ itens: [{ produto_id: "", deposito_id: "", quantidade_solicitada: "", unidade: "UN" }], origem_tipo: origemTipoParam || "MANUAL", origem_id: origemIdParam || "" });
               }
             }}>
               <DialogTrigger asChild>
@@ -660,7 +742,7 @@ export function SolicitacoesClient({ initialData }: { initialData: Solicitacao[]
                   Nova Solicitação
                 </Button>
               </DialogTrigger>
-              <DialogContent className="sm:max-w-[680px] rounded-sm p-0">
+              <DialogContent className="sm:max-w-[720px] rounded-sm p-0">
                 <DialogHeader className="border-b px-4 py-2.5">
                   <div className="flex items-center gap-3">
                     <div className="flex size-8 items-center justify-center rounded-sm bg-primary/10 text-primary">
@@ -669,7 +751,7 @@ export function SolicitacoesClient({ initialData }: { initialData: Solicitacao[]
                     <div className="min-w-0">
                       <DialogTitle>Criar Solicitação de Compra</DialogTitle>
                       <DialogDescription className="truncate text-xs leading-tight">
-                        Informe um ou mais itens (produto, depósito e quantidade) para abrir a solicitação.
+                        Informe os itens e a origem ou processo que gerou a solicitação.
                       </DialogDescription>
                     </div>
                   </div>
@@ -678,6 +760,70 @@ export function SolicitacoesClient({ initialData }: { initialData: Solicitacao[]
                 <Form {...form}>
                   <form onSubmit={form.handleSubmit(onSubmit)} className="flex min-h-0 flex-1 flex-col">
                     <DialogBody className="grid min-h-0 flex-1 gap-3 overflow-y-auto px-4 py-2.5">
+                      <div className="grid gap-3 rounded-sm border bg-muted/10 p-3 sm:grid-cols-2">
+                        <FormField
+                          control={form.control}
+                          name="origem_tipo"
+                          render={({ field }) => (
+                            <FormItem className="space-y-1.5">
+                              <FormLabel className="text-xs font-medium">Origem da solicitação</FormLabel>
+                              <Select value={field.value || "MANUAL"} onValueChange={(value) => { field.onChange(value); form.setValue("origem_id", ""); }}>
+                                <FormControl><SelectTrigger className="h-8 rounded-sm text-xs"><SelectValue /></SelectTrigger></FormControl>
+                                <SelectContent className="rounded-sm">
+                                  <SelectItem value="MANUAL" className="text-xs">Solicitação Manual</SelectItem>
+                                  <SelectItem value="ADMINISTRATIVO" className="text-xs">Administrativo / Escritório</SelectItem>
+                                  <SelectItem value="TREINAMENTO" className="text-xs">Treinamento</SelectItem>
+                                  <SelectItem value="PECUARIA" className="text-xs">Pecuária</SelectItem>
+                                  <SelectItem value="SAFRA" className="text-xs">Safra</SelectItem>
+                                  <SelectItem value="ORDEM_SERVICO" className="text-xs">Ordem de serviço</SelectItem>
+                                  <SelectItem value="EQUIPAMENTO" className="text-xs">Equipamento / Veículo</SelectItem>
+                                  <SelectItem value="ESTRUTURA" className="text-xs">Estrutura da fazenda</SelectItem>
+                                  <SelectItem value="BENFEITORIA" className="text-xs">Benfeitoria</SelectItem>
+                                </SelectContent>
+                              </Select>
+                              <FormMessage />
+                            </FormItem>
+                          )}
+                        />
+                        {form.watch("origem_tipo") === "SAFRA" ? (
+                          <FormField
+                            control={form.control}
+                            name="origem_id"
+                            render={({ field }) => (
+                              <FormItem className="space-y-1.5">
+                                <FormLabel className="text-xs font-medium">Safra</FormLabel>
+                                <Select value={field.value || "none"} onValueChange={(value) => field.onChange(value === "none" ? "" : value)}>
+                                  <FormControl><SelectTrigger className="h-8 rounded-sm text-xs"><SelectValue placeholder={carregandoSafras ? "Carregando safras..." : "Selecione a safra"} /></SelectTrigger></FormControl>
+                                  <SelectContent className="rounded-sm">
+                                    <SelectItem value="none" className="text-xs">Selecione a safra</SelectItem>
+                                    {safras.map((safra) => <SelectItem key={safra.id} value={safra.id} className="text-xs">{safra.ano_safra}{safra.cultura ? ` · ${safra.cultura}` : ""}</SelectItem>)}
+                                  </SelectContent>
+                                </Select>
+                                <FormMessage />
+                              </FormItem>
+                            )}
+                          />
+                        ) : (
+                          <FormField
+                            control={form.control}
+                            name="origem_id"
+                            render={({ field }) => (
+                              <FormItem className="space-y-1.5">
+                                <FormLabel className="text-xs font-medium">Referência do processo</FormLabel>
+                                <FormControl>
+                                  <Input
+                                    className="h-8 rounded-sm text-xs"
+                                    placeholder={TIPOS_ORIGEM_COM_UUID.has(form.watch("origem_tipo")) ? "UUID do processo" : "Não requer referência"}
+                                    disabled={!TIPOS_ORIGEM_COM_UUID.has(form.watch("origem_tipo"))}
+                                    {...field}
+                                  />
+                                </FormControl>
+                                <FormMessage />
+                              </FormItem>
+                            )}
+                          />
+                        )}
+                      </div>
                       {itemFields.map((field, index) => (
                         <div key={field.id} className="grid gap-3 rounded-sm border border-dashed p-3">
                           <div className="flex items-center justify-between">
@@ -867,6 +1013,9 @@ export function SolicitacoesClient({ initialData }: { initialData: Solicitacao[]
                       {selectedSolicitacaoForSheet.solicitante_nome
                         ? `Solicitado por ${selectedSolicitacaoForSheet.solicitante_nome}`
                         : "Detalhes da solicitação de compra."}
+                      <span className="mt-1 block font-semibold text-primary">
+                        Origem: {selectedSolicitacaoForSheet.origem_descricao || ORIGEM_TIPO_LABELS[selectedSolicitacaoForSheet.origem_tipo] || selectedSolicitacaoForSheet.origem_tipo}
+                      </span>
                     </SheetDescription>
                   </div>
                 </div>
@@ -941,9 +1090,13 @@ export function SolicitacoesClient({ initialData }: { initialData: Solicitacao[]
 
                   <div className="grid grid-cols-2 gap-4 rounded-sm border border-dashed bg-muted/20 p-4 text-xs">
                     <div>
-                      <span className="mb-0.5 block text-[10px] font-bold uppercase text-muted-foreground">Origem da Solicitação</span>
+                      <span className="mb-0.5 block text-[10px] font-bold uppercase text-muted-foreground">Tipo de Origem</span>
+                      <span className="font-semibold">{ORIGEM_TIPO_LABELS[selectedSolicitacaoForSheet.origem_tipo] || selectedSolicitacaoForSheet.origem_tipo}</span>
+                    </div>
+                    <div>
+                      <span className="mb-0.5 block text-[10px] font-bold uppercase text-muted-foreground">Detalhe da Origem</span>
                       <span className="flex items-center gap-1 font-bold uppercase">
-                        <AlertCircle className="size-3.5 text-primary" /> {selectedSolicitacaoForSheet.origem}
+                        <AlertCircle className="size-3.5 text-primary" /> {selectedSolicitacaoForSheet.origem_descricao || "—"}
                       </span>
                     </div>
                     <div>
@@ -1039,7 +1192,7 @@ export function SolicitacoesClient({ initialData }: { initialData: Solicitacao[]
                     </div>
                   </div>
 
-                  {selectedSolicitacaoForSheet.status === "APROVADA" && (
+                  {["APROVADA", "EM_COTACAO", "PEDIDO_EMITIDO", "PARCIALMENTE_ATENDIDA", "ATENDIDA"].includes(selectedSolicitacaoForSheet.status) && (
                     <div className="space-y-3 border-t border-dashed pt-4">
                       <h4 className="flex items-center gap-1.5 text-xs font-black uppercase tracking-wider text-muted-foreground">
                         <FileText className="size-4 text-emerald-600" />

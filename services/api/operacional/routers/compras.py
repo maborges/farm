@@ -447,6 +447,8 @@ async def create_solicitacao_compra(
     await session.refresh(solicitacao)
     # refresh() expira a relação `itens` (lazy="noload"); repopular para a resposta.
     solicitacao.itens = await svc._enriquecer_itens_solicitacao(solicitacao.id)
+    await svc._enriquecer_solicitante_nome(solicitacao)
+    await svc._enriquecer_origem_solicitacoes([solicitacao])
     return solicitacao
 
 
@@ -455,6 +457,8 @@ async def list_solicitacoes_compra(
     status: Optional[str] = None,
     item_id: Optional[uuid.UUID] = None,
     deposito_id: Optional[uuid.UUID] = None,
+    origem_tipo: Optional[str] = None,
+    origem_id: Optional[uuid.UUID] = None,
     skip: int = Query(0, ge=0),
     limit: int = Query(100, ge=1, le=1000),
     tenant: Tenant = Depends(get_current_tenant),
@@ -462,7 +466,13 @@ async def list_solicitacoes_compra(
 ):
     svc = ComprasService(session, tenant.id)
     return await svc.listar_solicitacoes(
-        status=status, produto_id=item_id, deposito_id=deposito_id, skip=skip, limit=limit
+        status=status,
+        produto_id=item_id,
+        deposito_id=deposito_id,
+        origem_tipo=origem_tipo,
+        origem_id=origem_id,
+        skip=skip,
+        limit=limit,
     )
 
 
@@ -481,6 +491,8 @@ async def update_solicitacao_status(
     await session.commit()
     await session.refresh(solicitacao)
     solicitacao.itens = await svc._enriquecer_itens_solicitacao(solicitacao.id)
+    await svc._enriquecer_solicitante_nome(solicitacao)
+    await svc._enriquecer_safra_solicitacoes([solicitacao])
     return solicitacao
 
 
@@ -504,6 +516,8 @@ async def adicionar_item_solicitacao(
         raise HTTPException(status_code=422, detail=str(e))
     await session.refresh(solicitacao)
     solicitacao.itens = await svc._enriquecer_itens_solicitacao(solicitacao.id)
+    await svc._enriquecer_solicitante_nome(solicitacao)
+    await svc._enriquecer_safra_solicitacoes([solicitacao])
     return solicitacao
 
 
@@ -528,6 +542,8 @@ async def atualizar_item_solicitacao(
         raise HTTPException(status_code=422, detail=str(e))
     await session.refresh(solicitacao)
     solicitacao.itens = await svc._enriquecer_itens_solicitacao(solicitacao.id)
+    await svc._enriquecer_solicitante_nome(solicitacao)
+    await svc._enriquecer_safra_solicitacoes([solicitacao])
     return solicitacao
 
 
@@ -551,6 +567,8 @@ async def remover_item_solicitacao(
         raise HTTPException(status_code=422, detail=str(e))
     await session.refresh(solicitacao)
     solicitacao.itens = await svc._enriquecer_itens_solicitacao(solicitacao.id)
+    await svc._enriquecer_solicitante_nome(solicitacao)
+    await svc._enriquecer_safra_solicitacoes([solicitacao])
     return solicitacao
 
 
@@ -595,6 +613,8 @@ async def alocar_itens_solicitacao(
 
     solicitacao = await session.get(SolicitacaoCompra, id)
     solicitacao.itens = await svc._enriquecer_itens_solicitacao(id)
+    await svc._enriquecer_solicitante_nome(solicitacao)
+    await svc._enriquecer_safra_solicitacoes([solicitacao])
     return solicitacao
 
 
@@ -641,6 +661,10 @@ async def encerrar_solicitacao_compra(
         raise HTTPException(status_code=403, detail=str(e))
     except BusinessRuleError as e:
         raise HTTPException(status_code=422, detail=str(e))
+    await session.refresh(solicitacao)
+    solicitacao.itens = await svc._enriquecer_itens_solicitacao(solicitacao.id)
+    await svc._enriquecer_solicitante_nome(solicitacao)
+    await svc._enriquecer_safra_solicitacoes([solicitacao])
     return solicitacao
 
 

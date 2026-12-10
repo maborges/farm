@@ -1,0 +1,87 @@
+1
+00:00:04,000 --> 00:00:06,953
+Bem-vindo de volta à plataforma DeepFarms!
+
+2
+00:00:06,953 --> 00:00:10,328
+Nesta aula da Fase 3, Manejar e Controlar, vamos
+
+3
+00:00:10,328 --> 00:00:14,406
+acompanhar os tratos culturais, as despesas do dia a dia e
+
+4
+00:00:14,406 --> 00:00:15,952
+a sanidade da lavoura.
+
+5
+00:00:16,552 --> 00:00:20,637
+Na Sequência Operacional, abrimos a etapa três, Manejar.
+
+6
+00:00:20,637 --> 00:00:22,971
+Ela reúne três ações principais:
+
+7
+00:00:22,971 --> 00:00:26,983
+lançar pulverizações e adubações, registrar despesas da
+
+8
+00:00:26,983 --> 00:00:29,608
+safra e acompanhar tarefas e pragas.
+
+9
+00:00:30,208 --> 00:00:33,926
+Em Registrar manejo, voltamos para as Operações da Safra.
+
+10
+00:00:33,926 --> 00:00:37,318
+Aqui lançamos fungicidas, inseticidas e adubações de
+
+11
+00:00:37,318 --> 00:00:40,775
+cobertura, mantendo o Caderno de Campo atualizado e o
+
+12
+00:00:40,775 --> 00:00:42,472
+custo por hectare preciso.
+
+13
+00:00:43,072 --> 00:00:46,747
+Clicando em Lançar no financeiro, abrimos as Despesas já
+
+14
+00:00:46,747 --> 00:00:50,488
+filtradas pela safra. Combustível, mão de obra e serviços
+
+15
+00:00:50,488 --> 00:00:53,704
+terceirizados entram aqui com valor e vencimento.
+
+16
+00:00:54,304 --> 00:00:57,268
+E em Ver tarefas, a equipe acompanha pendências e
+
+17
+00:00:57,268 --> 00:01:00,352
+vistorias de campo para garantir que cada aplicação
+
+18
+00:01:00,352 --> 00:01:01,864
+aconteça na janela certa.
+
+19
+00:01:02,464 --> 00:01:06,532
+Com o manejo e as despesas controlados, sua safra chega à
+
+20
+00:01:06,532 --> 00:01:08,173
+colheita com segurança.
+
+21
+00:01:08,173 --> 00:01:12,241
+Nos vemos no próximo vídeo, sobre Colher, Comercializar e
+
+22
+00:01:12,241 --> 00:01:13,312
+Fechar. Até lá!

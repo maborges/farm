@@ -1,6 +1,6 @@
 import uuid
 from datetime import datetime, date, timezone
-from sqlalchemy import String, Boolean, DateTime, Date, ForeignKey, JSON, Float, Integer, Numeric, UniqueConstraint
+from sqlalchemy import String, Boolean, DateTime, Date, ForeignKey, JSON, Float, Integer, Numeric, UniqueConstraint, Index
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from sqlalchemy import Uuid as UUID
 from core.database import Base
@@ -285,17 +285,20 @@ class SolicitacaoCompra(Base):
     quantidade_solicitada: Mapped[float | None] = mapped_column(Float, nullable=True)
     unidade: Mapped[str | None] = mapped_column(String(20), nullable=True)
 
-    # REPOSICAO_ESTOQUE, MANUAL
-    origem: Mapped[str] = mapped_column(String(30), default="MANUAL")
-    origem_id: Mapped[str | None] = mapped_column(String(50), nullable=True)
+    # Origem da solicitação: catálogo fechado (SAFRA, ORDEM_SERVICO,
+    # PLANO_OPERACIONAL_INSUMO, EQUIPAMENTO, PECUARIA, REPOSICAO_ESTOQUE,
+    # ADMINISTRATIVO, TREINAMENTO, MANUAL, etc.).
+    origem_tipo: Mapped[str] = mapped_column(String(40), nullable=False, default="MANUAL", index=True)
+    origem_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True, index=True)
 
     # Quem pediu — só ele pode encerrar a solicitação (ver
     # ComprasService.encerrar_solicitacao). Nullable: registros anteriores a
     # este campo não têm essa informação retroativamente.
     solicitante_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("usuarios.id"), nullable=True)
 
-    # ABERTA, EM_ANALISE, APROVADA, ENCERRADA, CANCELADA
-    status: Mapped[str] = mapped_column(String(20), default="ABERTA", index=True)
+    # ABERTA, EM_ANALISE, APROVADA, EM_COTACAO, PEDIDO_EMITIDO,
+    # PARCIALMENTE_ATENDIDA, ATENDIDA, ENCERRADA, CANCELADA, RECUSADA
+    status: Mapped[str] = mapped_column(String(30), default="ABERTA", index=True)
 
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
     updated_at: Mapped[datetime] = mapped_column(
@@ -308,6 +311,7 @@ class SolicitacaoCompra(Base):
 
     __table_args__ = (
         UniqueConstraint("tenant_id", "numero", name="uq_compras_solicitacoes_tenant_numero"),
+        Index("ix_compras_solicitacoes_tenant_origem", "tenant_id", "origem_tipo", "origem_id"),
     )
 
 

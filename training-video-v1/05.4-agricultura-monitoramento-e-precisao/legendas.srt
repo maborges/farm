@@ -1,0 +1,75 @@
+1
+00:00:04,000 --> 00:00:06,674
+Bem-vindo de volta à plataforma DeepFarms!
+
+2
+00:00:06,674 --> 00:00:10,367
+Neste vídeo, vamos conhecer os recursos de Monitoramento e
+
+3
+00:00:10,367 --> 00:00:13,869
+Agricultura de Precisão — para acompanhar a evolução da
+
+4
+00:00:13,869 --> 00:00:16,480
+lavoura e aplicar insumos no lugar certo.
+
+5
+00:00:17,080 --> 00:00:18,588
+Começamos em Fenologia.
+
+6
+00:00:18,588 --> 00:00:22,064
+Aqui você acompanha os estádios de desenvolvimento da
+
+7
+00:00:22,064 --> 00:00:25,146
+cultura — da germinação e fase vegetativa até o
+
+8
+00:00:25,146 --> 00:00:28,949
+florescimento e a maturação — identificando a janela ideal
+
+9
+00:00:28,949 --> 00:00:30,064
+para cada manejo.
+
+10
+00:00:30,664 --> 00:00:34,218
+Em Índices de Vegetação, ou NDVI, imagens de satélite
+
+11
+00:00:34,218 --> 00:00:37,102
+revelam o vigor das plantas em cada talhão.
+
+12
+00:00:37,102 --> 00:00:40,522
+Zonas com menor vigor acendem um alerta rápido para
+
+13
+00:00:40,522 --> 00:00:44,344
+investigar falhas de estande, pragas ou estresse hídrico.
+
+14
+00:00:44,944 --> 00:00:48,366
+Já no Mapa de Prescrições, você transforma diagnóstico e
+
+15
+00:00:48,366 --> 00:00:51,910
+histórico em zonas de manejo e taxas variáveis — aplicando
+
+16
+00:00:51,910 --> 00:00:56,248
+mais onde a lavoura precisa e economizando onde o solo já responde bem.
+
+17
+00:00:56,848 --> 00:01:00,829
+Assim como o diagnóstico, essas ferramentas são opcionais
+
+18
+00:01:00,829 --> 00:01:03,692
+e potencializam o resultado da sua safra.
+
+19
+00:01:03,692 --> 00:01:06,136
+Nos vemos no próximo vídeo. Até lá!

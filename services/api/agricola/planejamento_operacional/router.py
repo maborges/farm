@@ -40,6 +40,7 @@ from agricola.receitas_aplicacao.schemas import (
     AplicarReceitaResultado,
 )
 from operacional.schemas.compras import SolicitacaoCompraResponse
+from operacional.services.compras_service import ComprasService
 
 router = APIRouter(
     prefix="/agricola/planejamento-operacional",
@@ -493,6 +494,11 @@ async def solicitar_compra_insumo(
     svc = PlanoOperacionalService(session, tenant_id, _user_id(user))
     solicitacao = await svc.solicitar_compra_insumo(plano_id, item_id, insumo_id)
     await session.commit()
+    compras_svc = ComprasService(session, tenant_id)
+    await session.refresh(solicitacao)
+    solicitacao.itens = await compras_svc._enriquecer_itens_solicitacao(solicitacao.id)
+    await compras_svc._enriquecer_solicitante_nome(solicitacao)
+    await compras_svc._enriquecer_safra_solicitacoes([solicitacao])
     return solicitacao
 
 

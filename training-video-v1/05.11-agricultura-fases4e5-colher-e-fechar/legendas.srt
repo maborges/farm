@@ -1,0 +1,67 @@
+1
+00:00:04,000 --> 00:00:06,990
+Bem-vindo de volta à plataforma DeepFarms!
+
+2
+00:00:06,990 --> 00:00:10,977
+Nesta última aula prática da safra de Café, vamos ver as
+
+3
+00:00:10,977 --> 00:00:14,680
+Fases 4 e 5: Colher, Comercializar e Fechar a safra.
+
+4
+00:00:15,280 --> 00:00:18,957
+Na etapa quatro, Colher, o primeiro passo obrigatório é
+
+5
+00:00:18,957 --> 00:00:21,096
+lançar os Romaneios de Colheita.
+
+6
+00:00:21,096 --> 00:00:24,706
+Informando talhão, peso líquido, umidade e impureza, a
+
+7
+00:00:24,706 --> 00:00:28,384
+plataforma apura quantas sacas por hectare você colheu.
+
+8
+00:00:28,984 --> 00:00:32,250
+Depois, você pode controlar secagem e classificação em
+
+9
+00:00:32,250 --> 00:00:35,758
+Beneficiamento — etapa opcional — e registrar as vendas em
+
+10
+00:00:35,758 --> 00:00:39,448
+Lançar receita, transformando a projeção em faturamento real.
+
+11
+00:00:40,048 --> 00:00:43,468
+Por fim, na etapa cinco, Fechar e Lucro, abrimos o
+
+12
+00:00:43,468 --> 00:00:45,383
+Financeiro e a DRE da safra.
+
+13
+00:00:45,383 --> 00:00:49,145
+Aqui você compara previsto versus realizado, vê o lucro
+
+14
+00:00:49,145 --> 00:00:53,248
+por hectare e por saca, e encerra a safra na Linha do Tempo.
+
+15
+00:00:53,848 --> 00:00:57,433
+Com isso você domina todo o ciclo da Agricultura na
+
+16
+00:00:57,433 --> 00:01:00,174
+plataforma, do cadastro ao lucro final.
+
+17
+00:01:00,174 --> 00:01:02,704
+Nos vemos no próximo módulo. Até lá!

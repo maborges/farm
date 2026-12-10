@@ -1,0 +1,54 @@
+{
+  "title": "05.11 - Na Prática (Fases 4 e 5): Colher e Fechar",
+  "voice": "pt-BR-ThalitaMultilingualNeural",
+  "intro_seconds": 4.0,
+  "outro_seconds": 4.0,
+  "total_duration": 67.104,
+  "scenes": [
+    {
+      "id": "cena-01-saudacao",
+      "audio": "audio/cena-01-saudacao.mp3",
+      "duration": 10.68,
+      "pause_after": 0.6,
+      "start": 4.0,
+      "end": 14.68,
+      "text": "Bem-vindo de volta à plataforma DeepFarms! Nesta última aula prática da safra de Café, vamos ver as Fases 4 e 5: Colher, Comercializar e Fechar a safra."
+    },
+    {
+      "id": "cena-02-etapa4-romaneios",
+      "audio": "audio/cena-02-etapa4-romaneios.mp3",
+      "duration": 13.104,
+      "pause_after": 0.6,
+      "start": 15.28,
+      "end": 28.384,
+      "text": "Na etapa quatro, Colher, o primeiro passo obrigatório é lançar os Romaneios de Colheita. Informando talhão, peso líquido, umidade e impureza, a plataforma apura quantas sacas por hectare você colheu."
+    },
+    {
+      "id": "cena-03-beneficiamento-vendas",
+      "audio": "audio/cena-03-beneficiamento-vendas.mp3",
+      "duration": 10.464,
+      "pause_after": 0.6,
+      "start": 28.984,
+      "end": 39.448,
+      "text": "Depois, você pode controlar secagem e classificação em Beneficiamento — etapa opcional — e registrar as vendas em Lançar receita, transformando a projeção em faturamento real."
+    },
+    {
+      "id": "cena-04-etapa5-financeiro",
+      "audio": "audio/cena-04-etapa5-financeiro.mp3",
+      "duration": 13.2,
+      "pause_after": 0.6,
+      "start": 40.048,
+      "end": 53.248,
+      "text": "Por fim, na etapa cinco, Fechar e Lucro, abrimos o Financeiro e a DRE da safra. Aqui você compara previsto versus realizado, vê o lucro por hectare e por saca, e encerra a safra na Linha do Tempo."
+    },
+    {
+      "id": "cena-05-encerramento",
+      "audio": "audio/cena-05-encerramento.mp3",
+      "duration": 8.856,
+      "pause_after": 0.4,
+      "start": 53.848,
+      "end": 62.704,
+      "text": "Com isso você domina todo o ciclo da Agricultura na plataforma, do cadastro ao lucro final. Nos vemos no próximo módulo. Até lá!"
+    }
+  ]
+}

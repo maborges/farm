@@ -47,9 +47,8 @@ from operacional.services.compras_service import ComprasService
 from operacional.schemas.compras import SolicitacaoCompraCreate, SolicitacaoItemCreate
 from agricola.a1_planejamento.snapshot_service import SnapshotCustoService
 
-# Status de SolicitacaoCompra que ainda contam como "pendência em aberto" para
-# fins de idempotência — ver _get_solicitacao_ativa_do_insumo.
-SOLICITACAO_COMPRA_STATUS_ENCERRADOS = {"ENCERRADA", "CANCELADA"}
+# Status de SolicitacaoCompra que encerram o ciclo para fins de idempotência — ver _get_solicitacao_ativa_do_insumo.
+SOLICITACAO_COMPRA_STATUS_ENCERRADOS = {"ENCERRADA", "CANCELADA", "RECUSADA", "ATENDIDA"}
 
 # Planos nesses status não aceitam mais simulação/edição de insumos — a decisão
 # já foi congelada (aprovação real de reserva/custo entra na Fase 4).
@@ -956,10 +955,10 @@ class PlanoOperacionalService(BaseService[PlanoOperacional]):
     async def _get_solicitacao_ativa_do_insumo(self, insumo_id: uuid.UUID) -> SolicitacaoCompra | None:
         stmt = select(SolicitacaoCompra).where(
             SolicitacaoCompra.tenant_id == self.tenant_id,
-            SolicitacaoCompra.origem == "PLANO_OPERACIONAL",
-            SolicitacaoCompra.origem_id == str(insumo_id),
+            SolicitacaoCompra.origem_tipo == "PLANO_OPERACIONAL_INSUMO",
+            SolicitacaoCompra.origem_id == insumo_id,
             SolicitacaoCompra.status.notin_(SOLICITACAO_COMPRA_STATUS_ENCERRADOS),
-        )
+        ).limit(1)
         return (await self.session.execute(stmt)).scalars().first()
 
     async def solicitar_compra_insumo(
@@ -1004,8 +1003,8 @@ class PlanoOperacionalService(BaseService[PlanoOperacional]):
                         unidade=insumo.unidade_dose,
                     )
                 ],
-                origem="PLANO_OPERACIONAL",
-                origem_id=str(insumo.id),
+                origem_tipo="PLANO_OPERACIONAL_INSUMO",
+                origem_id=insumo.id,
             ),
             solicitante_id=self.user_id,
         )

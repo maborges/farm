@@ -1,0 +1,54 @@
+{
+  "title": "05.6 - Agricultura: Produção e Resultados",
+  "voice": "pt-BR-ThalitaMultilingualNeural",
+  "intro_seconds": 4.0,
+  "outro_seconds": 4.0,
+  "total_duration": 67.704,
+  "scenes": [
+    {
+      "id": "cena-01-saudacao",
+      "audio": "audio/cena-01-saudacao.mp3",
+      "duration": 11.064,
+      "pause_after": 0.6,
+      "start": 4.0,
+      "end": 15.064,
+      "text": "Bem-vindo de volta à plataforma DeepFarms! Neste vídeo, vamos conhecer as etapas de Produção e Resultados da Agricultura — da colheita no campo até o lucro real da safra."
+    },
+    {
+      "id": "cena-02-romaneios-colheita",
+      "audio": "audio/cena-02-romaneios-colheita.mp3",
+      "duration": 11.592,
+      "pause_after": 0.6,
+      "start": 15.664,
+      "end": 27.256,
+      "text": "Em Romaneios de Colheita, você registra cada carga que sai do talhão — com peso bruto, tara e descontos de umidade e impureza — apurando a produtividade líquida em sacas ou toneladas por hectare."
+    },
+    {
+      "id": "cena-03-produtos-beneficiamento",
+      "audio": "audio/cena-03-produtos-beneficiamento.mp3",
+      "duration": 11.184,
+      "pause_after": 0.6,
+      "start": 27.856,
+      "end": 39.04,
+      "text": "Em Produtos Colhidos, a plataforma calcula o custo unitário de cada lote e a margem obtida. E quando há secagem ou classificação, o Beneficiamento controla quebras e rendimentos."
+    },
+    {
+      "id": "cena-04-rentabilidade-dre",
+      "audio": "audio/cena-04-rentabilidade-dre.mp3",
+      "duration": 10.68,
+      "pause_after": 0.6,
+      "start": 39.64,
+      "end": 50.32,
+      "text": "Já em Resultados, a Rentabilidade Agrícola e a DRE Agrícola cruzam receitas e custos de produção — mostrando o desempenho econômico oficial de cada cultura e safra."
+    },
+    {
+      "id": "cena-05-relatorios-encerramento",
+      "audio": "audio/cena-05-relatorios-encerramento.mp3",
+      "duration": 12.384,
+      "pause_after": 0.4,
+      "start": 50.92,
+      "end": 63.304,
+      "text": "Você também conta com Relatórios completos para exportar e decidir com segurança. Agora que conhece todos os conceitos, no próximo vídeo vamos criar e operar uma safra do zero na prática. Até lá!"
+    }
+  ]
+}

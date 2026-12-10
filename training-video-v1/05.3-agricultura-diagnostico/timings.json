@@ -1,0 +1,63 @@
+{
+  "title": "05.3 - Agricultura: Diagnóstico",
+  "voice": "pt-BR-ThalitaMultilingualNeural",
+  "intro_seconds": 4.0,
+  "outro_seconds": 4.0,
+  "total_duration": 78.456,
+  "scenes": [
+    {
+      "id": "cena-01-saudacao",
+      "audio": "audio/cena-01-saudacao.mp3",
+      "duration": 11.208,
+      "pause_after": 0.6,
+      "start": 4.0,
+      "end": 15.208,
+      "text": "Bem-vindo de volta à plataforma DeepFarms! Neste vídeo, vamos conhecer a etapa de Diagnóstico da Agricultura — recursos técnicos opcionais que apoiam suas decisões no campo."
+    },
+    {
+      "id": "cena-02-analises-solo",
+      "audio": "audio/cena-02-analises-solo.mp3",
+      "duration": 13.992,
+      "pause_after": 0.6,
+      "start": 15.808,
+      "end": 29.8,
+      "text": "Começamos em Análises de Solo. Aqui você registra os laudos laboratoriais por talhão, com pH, fósforo, potássio e saturação por bases — formando a base técnica para recomendar calagem e adubação na medida certa."
+    },
+    {
+      "id": "cena-03-pragas-doencas",
+      "audio": "audio/cena-03-pragas-doencas.mp3",
+      "duration": 12.288,
+      "pause_after": 0.6,
+      "start": 30.4,
+      "end": 42.688,
+      "text": "Em Pragas e Doenças, você acompanha o monitoramento integrado no campo: registra inspeções, identifica alvos e mede o nível de infestação, agindo antes que a sanidade da lavoura comprometa a produtividade."
+    },
+    {
+      "id": "cena-04-fitossanitario",
+      "audio": "audio/cena-04-fitossanitario.mp3",
+      "duration": 9.816,
+      "pause_after": 0.6,
+      "start": 43.288,
+      "end": 53.104,
+      "text": "Na tela de Fitossanitário, ficam os controles de defensivos, doses e períodos de carência — garantindo aplicações seguras, dentro da recomendação agronômica."
+    },
+    {
+      "id": "cena-05-receituario-logistica",
+      "audio": "audio/cena-05-receituario-logistica.mp3",
+      "duration": 11.712,
+      "pause_after": 0.6,
+      "start": 53.704,
+      "end": 65.416,
+      "text": "E para fechar a conformidade legal, você conta com o Receituário Agronômico, vinculado ao responsável técnico, e com a Logística Reversa para registrar a devolução obrigatória das embalagens vazias."
+    },
+    {
+      "id": "cena-06-encerramento",
+      "audio": "audio/cena-06-encerramento.mp3",
+      "duration": 8.04,
+      "pause_after": 0.4,
+      "start": 66.016,
+      "end": 74.056,
+      "text": "Todos esses recursos são opcionais e podem ser adotados no ritmo da sua fazenda. Nos vemos no próximo vídeo. Até lá!"
+    }
+  ]
+}

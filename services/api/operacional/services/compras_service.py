@@ -12,6 +12,7 @@ from loguru import logger
 from agricola.alertas.service import AlertasAgricolasService, WorkflowGovernanceEvent
 from core.config import settings
 from core.exceptions import BusinessRuleError
+from core.operational_context import validate_area_in_tenant, validate_safra_in_tenant
 from core.services.email_service import email_service
 from core.models.tenant import Tenant
 from core.services.sequencial_service import SequencialService
@@ -34,6 +35,8 @@ from operacional.schemas.compras import (
     SolicitacaoItemCreate,
     CotacaoSolicitacaoCreate,
     RecebimentoCreate,
+    ORIGENS_COM_ID_OBRIGATORIO,
+    ORIGENS_SOLICITACAO_COMPRA,
 )
 from core.cadastros.produtos.models import Produto
 from financeiro.models.despesa import Despesa
@@ -882,6 +885,8 @@ class ComprasService:
 
         `solicitante_id` é quem pediu — só ele poderá encerrar a solicitação
         (ver encerrar_solicitacao)."""
+        origem_tipo = (data.origem_tipo or data.origem or "MANUAL").strip().upper()
+        await self._validar_origem(origem_tipo, data.origem_id)
         numero = await SequencialService(self.session, self.tenant_id).proximo_numero("compras_solicitacao")
         primeiro = data.itens[0]
         obj = SolicitacaoCompra(
@@ -893,7 +898,7 @@ class ComprasService:
             deposito_id=primeiro.deposito_id,
             quantidade_solicitada=primeiro.quantidade_solicitada,
             unidade=primeiro.unidade,
-            origem=data.origem,
+            origem_tipo=origem_tipo,
             origem_id=data.origem_id,
             status="ABERTA"
         )
@@ -909,9 +914,104 @@ class ComprasService:
                 unidade=item.unidade,
             ))
         await self.session.flush()
+        await self._emitir_evento_status_solicitacao(obj, status_anterior=None)
         obj.itens = await self._enriquecer_itens_solicitacao(obj.id)
         await self._enriquecer_solicitante_nome(obj)
+        await self._enriquecer_origem_solicitacoes([obj])
         return obj
+
+    async def _validar_origem(self, origem_tipo: str, origem_id: uuid.UUID | None) -> None:
+        if origem_tipo not in ORIGENS_SOLICITACAO_COMPRA:
+            raise BusinessRuleError(f"Tipo de origem não suportado: {origem_tipo}.")
+        if origem_tipo in ORIGENS_COM_ID_OBRIGATORIO and origem_id is None:
+            raise BusinessRuleError(f"origem_id é obrigatório para origem_tipo={origem_tipo}.")
+        if origem_id is None:
+            return
+        if origem_tipo == "SAFRA":
+            await validate_safra_in_tenant(self.session, tenant_id=self.tenant_id, safra_id=origem_id)
+            return
+        if origem_tipo == "TALHAO":
+            area = await validate_area_in_tenant(self.session, tenant_id=self.tenant_id, area_id=origem_id)
+            if area.tipo != "TALHAO":
+                raise BusinessRuleError("A origem informada não é um talhão.")
+            return
+        if origem_tipo == "PLANO_OPERACIONAL":
+            from agricola.planejamento_operacional.models import PlanoOperacional
+            exists = (await self.session.execute(select(PlanoOperacional.id).where(
+                PlanoOperacional.id == origem_id, PlanoOperacional.tenant_id == self.tenant_id
+            ))).scalar_one_or_none()
+            if exists is None:
+                raise BusinessRuleError("Plano operacional não encontrado para este tenant.")
+            return
+        if origem_tipo == "PLANO_OPERACIONAL_INSUMO":
+            from agricola.planejamento_operacional.models import PlanoOperacionalTarefa, PlanoOperacionalTarefaInsumo
+            from agricola.planejamento_operacional.models import PlanoOperacional
+            exists = (await self.session.execute(
+                select(PlanoOperacionalTarefaInsumo.id)
+                .join(PlanoOperacionalTarefa, PlanoOperacionalTarefa.id == PlanoOperacionalTarefaInsumo.plano_operacional_tarefa_id)
+                .join(PlanoOperacional, PlanoOperacional.id == PlanoOperacionalTarefa.plano_operacional_id)
+                .where(PlanoOperacionalTarefaInsumo.id == origem_id, PlanoOperacional.tenant_id == self.tenant_id)
+            )).scalar_one_or_none()
+            if exists is None:
+                raise BusinessRuleError("Insumo de planejamento não encontrado para este tenant.")
+            return
+        from core.models.unidade_produtiva import UnidadeProdutiva
+        from core.cadastros.equipamentos.models import Equipamento
+        from core.cadastros.propriedades.models import Infraestrutura
+        from operacional.models.frota import OrdemServico
+        modelos = {"UNIDADE_PRODUTIVA": UnidadeProdutiva, "EQUIPAMENTO": Equipamento,
+                   "ESTRUTURA": Infraestrutura, "ORDEM_SERVICO": OrdemServico}
+        model_cls = modelos.get(origem_tipo)
+        if model_cls is not None:
+            stmt = select(model_cls.id).where(model_cls.id == origem_id)
+            if hasattr(model_cls, "tenant_id"):
+                stmt = stmt.where(model_cls.tenant_id == self.tenant_id)
+            if origem_tipo == "ESTRUTURA":
+                stmt = stmt.where(model_cls.is_active == True)
+            if (await self.session.execute(stmt)).scalar_one_or_none() is None:
+                raise BusinessRuleError("Registro de origem não encontrado ou indisponível para este tenant.")
+            return
+        if origem_tipo == "BENFEITORIA":
+            from imoveis.models.imovel import Benfeitoria
+            from core.models.unidade_produtiva import UnidadeProdutiva
+            stmt = select(Benfeitoria.id).join(
+                UnidadeProdutiva, UnidadeProdutiva.id == Benfeitoria.unidade_produtiva_id
+            ).where(Benfeitoria.id == origem_id, UnidadeProdutiva.tenant_id == self.tenant_id)
+            if (await self.session.execute(stmt)).scalar_one_or_none() is None:
+                raise BusinessRuleError("Benfeitoria não encontrada.")
+
+    async def _emitir_evento_status_solicitacao(
+        self, solicitacao: SolicitacaoCompra, status_anterior: str | None
+    ) -> None:
+        from events import DomainEvent, DomainEventOutboxService
+
+        event = DomainEvent(
+            tenant_id=self.tenant_id,
+            domain="operacional",
+            event_type="compras.solicitacao.status_alterado",
+            source_type="SolicitacaoCompra",
+            entity_type="SolicitacaoCompra",
+            entity_id=solicitacao.id,
+            metadata={
+                "numero": solicitacao.numero,
+                "origem_tipo": solicitacao.origem_tipo,
+                "origem_id": str(solicitacao.origem_id) if solicitacao.origem_id else None,
+                "status_anterior": status_anterior,
+                "status_novo": solicitacao.status,
+            },
+        )
+        await DomainEventOutboxService(self.session, self.tenant_id).enqueue(event, commit=False)
+
+    async def _transicionar_status_solicitacao(
+        self, solicitacao: SolicitacaoCompra, novo_status: str
+    ) -> None:
+        if solicitacao.status == novo_status:
+            return
+        status_anterior = solicitacao.status
+        solicitacao.status = novo_status
+        self.session.add(solicitacao)
+        await self.session.flush()
+        await self._emitir_evento_status_solicitacao(solicitacao, status_anterior=status_anterior)
 
     async def _enriquecer_solicitante_nome(self, obj: SolicitacaoCompra) -> SolicitacaoCompra:
         from core.models.auth import Usuario
@@ -998,17 +1098,20 @@ class ComprasService:
         status: Optional[str] = None,
         produto_id: Optional[uuid.UUID] = None,
         deposito_id: Optional[uuid.UUID] = None,
+        origem_tipo: Optional[str] = None,
+        origem_id: Optional[uuid.UUID] = None,
         skip: int = 0,
         limit: int = 100,
     ) -> List[SolicitacaoCompra]:
         """Lista solicitações de compra com filtros e dados enriquecidos."""
-        from core.cadastros.produtos.models import Produto
-        from operacional.models.estoque import Deposito
-
         stmt = select(SolicitacaoCompra).where(SolicitacaoCompra.tenant_id == self.tenant_id)
 
         if status:
             stmt = stmt.where(SolicitacaoCompra.status == status)
+        if origem_tipo:
+            stmt = stmt.where(SolicitacaoCompra.origem_tipo == origem_tipo.strip().upper())
+        if origem_id:
+            stmt = stmt.where(SolicitacaoCompra.origem_id == origem_id)
         if produto_id or deposito_id:
             stmt = stmt.join(SolicitacaoItem, SolicitacaoItem.solicitacao_id == SolicitacaoCompra.id)
             if produto_id:
@@ -1021,6 +1124,8 @@ class ComprasService:
         result = await self.session.execute(stmt)
         solicitacoes = list(result.scalars().all())
 
+        await self._enriquecer_origem_solicitacoes(solicitacoes)
+
         for sol in solicitacoes:
             sol.itens = await self._enriquecer_itens_solicitacao(sol.id)
             if sol.itens:
@@ -1029,6 +1134,77 @@ class ComprasService:
             await self._enriquecer_solicitante_nome(sol)
 
         return solicitacoes
+
+    async def _enriquecer_origem_solicitacoes(self, solicitacoes: list[SolicitacaoCompra]) -> None:
+        """Resolve rótulos legíveis para a origem de cada solicitação."""
+        if not solicitacoes:
+            return
+        rotulos_gerais = {
+            "REPOSICAO_ESTOQUE": "Reposição de Estoque",
+            "PECUARIA": "Pecuária",
+            "ADMINISTRATIVO": "Administrativo / Escritório",
+            "TREINAMENTO": "Treinamento",
+            "MANUAL": "Solicitação Manual",
+        }
+        ids_por_tipo: dict[str, set[uuid.UUID]] = {}
+        for sol in solicitacoes:
+            if sol.origem_id is not None:
+                ids_por_tipo.setdefault(sol.origem_tipo, set()).add(sol.origem_id)
+
+        descricoes: dict[tuple[str, uuid.UUID], str] = {}
+
+        if safra_ids := ids_por_tipo.get("SAFRA"):
+            from agricola.safras.models import Safra
+            safras = (await self.session.execute(
+                select(Safra).where(Safra.tenant_id == self.tenant_id, Safra.id.in_(safra_ids))
+            )).scalars().all()
+            for safra in safras:
+                partes = [p for p in (safra.ano_safra, safra.cultura) if p]
+                descricoes[("SAFRA", safra.id)] = " / ".join(partes) or str(safra.id)
+
+        if os_ids := ids_por_tipo.get("ORDEM_SERVICO"):
+            from operacional.models.frota import OrdemServico
+            ordens = (await self.session.execute(
+                select(OrdemServico).where(OrdemServico.tenant_id == self.tenant_id, OrdemServico.id.in_(os_ids))
+            )).scalars().all()
+            for os_obj in ordens:
+                descricoes[("ORDEM_SERVICO", os_obj.id)] = getattr(os_obj, "numero", None) or getattr(os_obj, "descricao", None) or f"OS {str(os_obj.id)[:8]}"
+
+        if eq_ids := ids_por_tipo.get("EQUIPAMENTO"):
+            from core.cadastros.equipamentos.models import Equipamento
+            equips = (await self.session.execute(
+                select(Equipamento).where(Equipamento.tenant_id == self.tenant_id, Equipamento.id.in_(eq_ids))
+            )).scalars().all()
+            for eq in equips:
+                descricoes[("EQUIPAMENTO", eq.id)] = eq.nome or getattr(eq, "placa", None) or str(eq.id)
+
+        if plano_ids := ids_por_tipo.get("PLANO_OPERACIONAL"):
+            from agricola.planejamento_operacional.models import PlanoOperacional
+            planos = (await self.session.execute(
+                select(PlanoOperacional).where(PlanoOperacional.tenant_id == self.tenant_id, PlanoOperacional.id.in_(plano_ids))
+            )).scalars().all()
+            for plano in planos:
+                descricoes[("PLANO_OPERACIONAL", plano.id)] = getattr(plano, "nome", None) or f"Plano {str(plano.id)[:8]}"
+
+        if insumo_ids := ids_por_tipo.get("PLANO_OPERACIONAL_INSUMO"):
+            from agricola.planejamento_operacional.models import PlanoOperacionalTarefaInsumo
+            from core.cadastros.produtos.models import Produto
+            rows = (await self.session.execute(
+                select(PlanoOperacionalTarefaInsumo.id, Produto.nome)
+                .join(Produto, Produto.id == PlanoOperacionalTarefaInsumo.produto_id)
+                .where(PlanoOperacionalTarefaInsumo.id.in_(insumo_ids))
+            )).all()
+            for row_id, prod_nome in rows:
+                descricoes[("PLANO_OPERACIONAL_INSUMO", row_id)] = f"Planejamento · {prod_nome}"
+
+        for sol in solicitacoes:
+            if sol.origem_id is not None and (sol.origem_tipo, sol.origem_id) in descricoes:
+                sol.origem_descricao = descricoes[(sol.origem_tipo, sol.origem_id)]
+            else:
+                sol.origem_descricao = rotulos_gerais.get(sol.origem_tipo, sol.origem_tipo)
+
+    async def _enriquecer_safra_solicitacoes(self, solicitacoes: list[SolicitacaoCompra]) -> None:
+        await self._enriquecer_origem_solicitacoes(solicitacoes)
 
     async def atualizar_status(self, solicitacao_id: uuid.UUID, novo_status: str) -> SolicitacaoCompra:
         """Atualiza o status de uma solicitação de compra."""
@@ -1060,14 +1236,14 @@ class ComprasService:
                     pedido.status = "CANCELADO"
                     self.session.add(pedido)
 
-        obj.status = novo_status
-        await self.session.flush()
+        await self._transicionar_status_solicitacao(obj, novo_status)
 
         obj.itens = await self._enriquecer_itens_solicitacao(obj.id)
         if obj.itens:
             obj.produto_nome = obj.itens[0].produto_nome
             obj.deposito_nome = obj.itens[0].deposito_nome
         await self._enriquecer_solicitante_nome(obj)
+        await self._enriquecer_origem_solicitacoes([obj])
 
         return obj
 
@@ -1098,6 +1274,7 @@ class ComprasService:
 
         obj.itens = await self._enriquecer_itens_solicitacao(obj.id)
         await self._enriquecer_solicitante_nome(obj)
+        await self._enriquecer_safra_solicitacoes([obj])
         return obj
 
     async def _get_solicitacao_e_item(
@@ -1136,6 +1313,7 @@ class ComprasService:
 
         obj.itens = await self._enriquecer_itens_solicitacao(obj.id)
         await self._enriquecer_solicitante_nome(obj)
+        await self._enriquecer_safra_solicitacoes([obj])
         return obj
 
     async def remover_item_solicitacao(
@@ -1165,6 +1343,7 @@ class ComprasService:
 
         obj.itens = await self._enriquecer_itens_solicitacao(obj.id)
         await self._enriquecer_solicitante_nome(obj)
+        await self._enriquecer_safra_solicitacoes([obj])
         return obj
 
     async def criar_cotacao(self, solicitacao_id: uuid.UUID, data: CotacaoSolicitacaoCreate) -> CotacaoCompra:
@@ -1176,8 +1355,8 @@ class ComprasService:
         if not solicitacao or solicitacao.tenant_id != self.tenant_id:
             return None
 
-        if solicitacao.status != "APROVADA":
-            raise BusinessRuleError("Cotações só podem ser registradas para solicitações APROVADAS.")
+        if solicitacao.status not in ("APROVADA", "EM_COTACAO"):
+            raise BusinessRuleError("Cotações só podem ser registradas para solicitações APROVADAS ou EM_COTACAO.")
 
         itens_solicitacao = await self._enriquecer_itens_solicitacao(solicitacao_id)
         if not itens_solicitacao:
@@ -1269,6 +1448,8 @@ class ComprasService:
                 valor_total=round(valor_unitario * qtd_atendida, 2),
             ))
         await self.session.flush()
+        if solicitacao.status == "APROVADA":
+            await self._transicionar_status_solicitacao(solicitacao, "EM_COTACAO")
         cotacao.itens = await self._enriquecer_itens_cotacao(cotacao.id)
         return cotacao
 
@@ -1380,6 +1561,8 @@ class ComprasService:
         cotacao.mensagem_alerta = mensagem
 
         await self.session.flush()
+        if solicitacao.status == "APROVADA":
+            await self._transicionar_status_solicitacao(solicitacao, "EM_COTACAO")
         cotacao.itens = await self._enriquecer_itens_cotacao(cotacao.id)
         return cotacao
 
@@ -1413,6 +1596,8 @@ class ComprasService:
             cotacao.prazo_entrega_dias = prazo_entrega_dias
 
         await self.session.flush()
+        if solicitacao.status == "APROVADA":
+            await self._transicionar_status_solicitacao(solicitacao, "EM_COTACAO")
         cotacao.itens = await self._enriquecer_itens_cotacao(cotacao.id)
         return cotacao
 
@@ -1494,8 +1679,8 @@ class ComprasService:
             raise BusinessRuleError("Esta cotação já foi aprovada.")
 
         solicitacao = await self.session.get(SolicitacaoCompra, solicitacao_id)
-        if not solicitacao or solicitacao.status != "APROVADA":
-            raise BusinessRuleError("A solicitação deve estar em status APROVADA.")
+        if not solicitacao or solicitacao.status not in ("APROVADA", "EM_COTACAO"):
+            raise BusinessRuleError("A solicitação deve estar em status APROVADA ou EM_COTACAO.")
 
         # Guardrail: "Aprovar" recusa TODAS as outras cotações da solicitação
         # (modelo "1 cotação vence tudo") — incompatível com o fluxo de
@@ -1595,6 +1780,7 @@ class ComprasService:
                 status_item="PENDENTE",
             ))
         await self.session.flush()
+        await self._transicionar_status_solicitacao(solicitacao, "PEDIDO_EMITIDO")
         return pedido
 
     async def alocar_itens(
@@ -1613,7 +1799,7 @@ class ComprasService:
         solicitacao = await self.session.get(SolicitacaoCompra, solicitacao_id)
         if not solicitacao or solicitacao.tenant_id != self.tenant_id:
             raise BusinessRuleError("Solicitação não encontrada.")
-        if solicitacao.status != "APROVADA":
+        if solicitacao.status not in ("APROVADA", "EM_COTACAO", "PEDIDO_EMITIDO"):
             raise BusinessRuleError("Só é possível alocar itens de solicitações APROVADAS.")
 
         itens_solicitacao = await self._enriquecer_itens_solicitacao(solicitacao_id)
@@ -1772,6 +1958,7 @@ class ComprasService:
             pedidos_gerados.append(pedido)
 
         await self.session.flush()
+        await self._transicionar_status_solicitacao(solicitacao, "PEDIDO_EMITIDO")
         return pedidos_gerados
 
     async def encerrar_solicitacao(self, solicitacao_id: uuid.UUID, usuario_id: uuid.UUID | None) -> SolicitacaoCompra:
@@ -1786,13 +1973,13 @@ class ComprasService:
             raise BusinessRuleError("Solicitação não encontrada.")
         if solicitacao.solicitante_id is not None and str(solicitacao.solicitante_id) != str(usuario_id):
             raise TenantViolationError("Apenas quem criou a solicitação pode encerrá-la.")
-        if solicitacao.status not in ("APROVADA", "ABERTA", "EM_ANALISE"):
+        if solicitacao.status not in ("APROVADA", "ABERTA", "EM_ANALISE", "EM_COTACAO", "PEDIDO_EMITIDO", "PARCIALMENTE_ATENDIDA"):
             raise BusinessRuleError(f"Não é possível encerrar uma solicitação com status {solicitacao.status}.")
 
-        solicitacao.status = "ENCERRADA"
-        await self.session.flush()
+        await self._transicionar_status_solicitacao(solicitacao, "ENCERRADA")
         solicitacao.itens = await self._enriquecer_itens_solicitacao(solicitacao.id)
         await self._enriquecer_solicitante_nome(solicitacao)
+        await self._enriquecer_origem_solicitacoes([solicitacao])
         return solicitacao
 
     async def atualizar_condicoes_pagamento(
@@ -1825,6 +2012,7 @@ class ComprasService:
         pedido.valor_adiantamento = valor_adiantamento
         self.session.add(pedido)
         await self.session.flush()
+        await self._transicionar_status_solicitacao(solicitacao, "PEDIDO_EMITIDO")
         return pedido
 
     async def _gerar_despesa_adiantamento(self, pedido: PedidoCompra) -> Despesa | None:
@@ -1940,6 +2128,7 @@ class ComprasService:
         pedido.peso_tara_kg = peso_tara_kg
         pedido.peso_liquido_kg = peso_bruto_kg - peso_tara_kg
         await self.session.flush()
+        await self._transicionar_status_solicitacao(solicitacao, "PEDIDO_EMITIDO")
         return pedido
 
     async def receber_pedido(
@@ -2053,9 +2242,31 @@ class ComprasService:
         pedido.status = "RECEBIDO"
         self.session.add(pedido)
         await self.session.flush()
+        await self._atualizar_situacao_solicitacao_por_recebimento(pedido.solicitacao_id)
         await self._garantir_despesa_financeira_compra(pedido, recebimento=recebimento)
 
         return await self._enriquecer_pedido(pedido)
+
+    async def _atualizar_situacao_solicitacao_por_recebimento(self, solicitacao_id: uuid.UUID | None) -> None:
+        if not solicitacao_id:
+            return
+        solicitacao = await self.session.get(SolicitacaoCompra, solicitacao_id)
+        if not solicitacao or solicitacao.status in ("ENCERRADA", "CANCELADA", "RECUSADA"):
+            return
+        pedidos = (
+            await self.session.execute(
+                select(PedidoCompra).where(
+                    PedidoCompra.solicitacao_id == solicitacao_id,
+                    PedidoCompra.status != "CANCELADO",
+                )
+            )
+        ).scalars().all()
+        if not pedidos:
+            return
+        if all(p.status == "RECEBIDO" for p in pedidos):
+            await self._transicionar_status_solicitacao(solicitacao, "ATENDIDA")
+        elif any(p.status in ("RECEBIDO", "RECEBIDO_PARCIAL") for p in pedidos):
+            await self._transicionar_status_solicitacao(solicitacao, "PARCIALMENTE_ATENDIDA")
 
     async def _status_anterior_ao_recebimento(self, pedido_id: uuid.UUID) -> str:
         """Infere o status do pedido antes de ter sido marcado RECEBIDO, com
@@ -2452,6 +2663,13 @@ class ComprasService:
         sentido (ficam preenchidos) quando o pedido tem 1 item só; a UI deve
         iterar `itens` para o caso geral multi-item."""
         pedido.itens = await self._enriquecer_itens_pedido(pedido.id)
+        if pedido.solicitacao_id:
+            sol = await self.session.get(SolicitacaoCompra, pedido.solicitacao_id)
+            if sol:
+                await self._enriquecer_origem_solicitacoes([sol])
+                pedido.origem_tipo = sol.origem_tipo
+                pedido.origem_id = sol.origem_id
+                pedido.origem_descricao = getattr(sol, "origem_descricao", None)
         item_unico = pedido.itens[0] if len(pedido.itens) == 1 else None
 
         pedido.item_nome = item_unico.produto_nome if item_unico else (
@@ -2593,6 +2811,7 @@ class ComprasService:
         solicitacao = await self.session.get(SolicitacaoCompra, solicitacao_id)
         if not solicitacao or solicitacao.tenant_id != self.tenant_id:
             return None
+        await self._enriquecer_safra_solicitacoes([solicitacao])
             
         # Enriquecer solicitação com nomes legíveis
         from core.cadastros.produtos.models import Produto

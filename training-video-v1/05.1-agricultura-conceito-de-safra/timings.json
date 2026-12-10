@@ -1,0 +1,72 @@
+{
+  "title": "05.1 - Agricultura: Conceito de Safra",
+  "voice": "pt-BR-ThalitaMultilingualNeural",
+  "intro_seconds": 4.0,
+  "outro_seconds": 4.0,
+  "total_duration": 107.76,
+  "scenes": [
+    {
+      "id": "cena-01-saudacao",
+      "audio": "audio/cena-01-saudacao.mp3",
+      "duration": 10.776,
+      "pause_after": 0.6,
+      "start": 4.0,
+      "end": 14.776,
+      "text": "Bem-vindo de volta à plataforma DeepFarms! Neste vídeo, vamos iniciar o módulo de Agricultura explicando o conceito de Safra e mostrando por onde começar sem complicação."
+    },
+    {
+      "id": "cena-02-base-cadastros",
+      "audio": "audio/cena-02-base-cadastros.mp3",
+      "duration": 14.04,
+      "pause_after": 0.6,
+      "start": 15.376,
+      "end": 29.416,
+      "text": "Antes de abrir uma safra, vale lembrar que os cadastros vistos nos vídeos anteriores — Unidades Produtivas, talhões georreferenciados, insumos, máquinas e parceiros — são a base que garante que a safra comece com os dados corretos."
+    },
+    {
+      "id": "cena-03-conceito-safra",
+      "audio": "audio/cena-03-conceito-safra.mp3",
+      "duration": 15.576,
+      "pause_after": 0.6,
+      "start": 30.016,
+      "end": 45.592,
+      "text": "Na DeepFarms, a Safra é o ciclo produtivo que reúne cultura, talhões de uma ou mais propriedades, operações de campo, custos e colheita em um único lugar. No Painel Agrícola, você acompanha o resumo geral das áreas e das safras ativas."
+    },
+    {
+      "id": "cena-04-safras-e-nova-safra",
+      "audio": "audio/cena-04-safras-e-nova-safra.mp3",
+      "duration": 11.688,
+      "pause_after": 0.6,
+      "start": 46.192,
+      "end": 57.88,
+      "text": "Em Safras e Painel da Safra, você vê todas as safras da fazenda e pode clicar em Nova Safra para iniciar um novo ciclo — escolhendo nome, cultura, período e os talhões participantes."
+    },
+    {
+      "id": "cena-05-jornada-5-etapas",
+      "audio": "audio/cena-05-jornada-5-etapas.mp3",
+      "duration": 13.056,
+      "pause_after": 0.6,
+      "start": 58.48,
+      "end": 71.536,
+      "text": "Ao abrir uma safra, o sistema guia você em cinco etapas claras: Planejar, Plantar, Manejar, Colher e Fechar. Basta seguir o próximo passo sugerido para saber exatamente o que fazer em cada fase."
+    },
+    {
+      "id": "cena-06-obrigatorio-vs-opcional",
+      "audio": "audio/cena-06-obrigatorio-vs-opcional.mp3",
+      "duration": 22.704,
+      "pause_after": 0.6,
+      "start": 72.136,
+      "end": 94.84,
+      "text": "E um ponto essencial: você não é obrigado a usar todos os recursos avançados logo de início. Para gerenciar sua safra, o mínimo é criar a safra, vincular os talhões, apontar operações e colher. Ferramentas como Orçamento detalhado, Análise de Solo, NDVI, Fenologia e Receituário são opcionais — você utiliza conforme a necessidade do seu negócio."
+    },
+    {
+      "id": "cena-07-encerramento",
+      "audio": "audio/cena-07-encerramento.mp3",
+      "duration": 7.92,
+      "pause_after": 0.4,
+      "start": 95.44,
+      "end": 103.36,
+      "text": "Agora você já entende o conceito de safra e como usar a plataforma no seu ritmo. Nos vemos no próximo vídeo. Até lá!"
+    }
+  ]
+}

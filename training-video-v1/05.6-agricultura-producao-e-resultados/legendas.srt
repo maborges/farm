@@ -1,0 +1,75 @@
+1
+00:00:04,000 --> 00:00:06,783
+Bem-vindo de volta à plataforma DeepFarms!
+
+2
+00:00:06,783 --> 00:00:10,162
+Neste vídeo, vamos conhecer as etapas de Produção e
+
+3
+00:00:10,162 --> 00:00:13,740
+Resultados da Agricultura — da colheita no campo até o
+
+4
+00:00:13,740 --> 00:00:15,064
+lucro real da safra.
+
+5
+00:00:15,664 --> 00:00:19,166
+Em Romaneios de Colheita, você registra cada carga que sai
+
+6
+00:00:19,166 --> 00:00:22,607
+do talhão — com peso bruto, tara e descontos de umidade e
+
+7
+00:00:22,607 --> 00:00:25,928
+impureza — apurando a produtividade líquida em sacas ou
+
+8
+00:00:25,928 --> 00:00:27,256
+toneladas por hectare.
+
+9
+00:00:27,856 --> 00:00:31,051
+Em Produtos Colhidos, a plataforma calcula o custo
+
+10
+00:00:31,051 --> 00:00:33,607
+unitário de cada lote e a margem obtida.
+
+11
+00:00:33,607 --> 00:00:37,058
+E quando há secagem ou classificação, o Beneficiamento
+
+12
+00:00:37,058 --> 00:00:39,040
+controla quebras e rendimentos.
+
+13
+00:00:39,640 --> 00:00:42,936
+Já em Resultados, a Rentabilidade Agrícola e a DRE
+
+14
+00:00:42,936 --> 00:00:46,694
+Agrícola cruzam receitas e custos de produção — mostrando
+
+15
+00:00:46,694 --> 00:00:50,320
+o desempenho econômico oficial de cada cultura e safra.
+
+16
+00:00:50,920 --> 00:00:54,661
+Você também conta com Relatórios completos para exportar e
+
+17
+00:00:54,661 --> 00:00:56,080
+decidir com segurança.
+
+18
+00:00:56,080 --> 00:00:59,563
+Agora que conhece todos os conceitos, no próximo vídeo
+
+19
+00:00:59,563 --> 00:01:03,304
+vamos criar e operar uma safra do zero na prática. Até lá!
