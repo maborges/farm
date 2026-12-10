@@ -12,9 +12,19 @@ Uso: pnpm test:env <comando> [opções]
 
 Comandos:
   start [--worker] [--build] Inicia API, Web, Campo e Agro.
-  stop              Encerra somente os processos iniciados pelo script.
-  status            Mostra o estado dos serviços.
-  restart <seleção> Reinicia serviços selecionados ou todos.
+  stop                       Encerra somente os processos iniciados pelo script.
+  status                     Mostra o estado dos serviços.
+  restart <seleção>          Reinicia serviços selecionados ou todos.
+
+Build e API:
+  --build compila Web, Campo e Agro. A API Python não tem etapa de build:
+  com --build, ela reinicia sem --reload; sem --build, roda com --reload.
+
+Exemplos:
+  pnpm test:env start --build
+  pnpm test:env restart --web --build
+  pnpm test:env restart --api --build
+  pnpm test:env restart --api
 
 Use "pnpm test:env <comando> --help" para ver as opções.
 EOF
@@ -24,11 +34,13 @@ command_help() {
   case "$1" in
     start)
       cat <<'EOF'
-Uso: pnpm test:env start [--worker]
+Uso: pnpm test:env start [--worker] [--build]
 
 Inicia API (8000), Web (3000), Campo (3002) e Agro (3004).
 --worker inicia também o worker de automações (sem porta HTTP).
 --build compila Web, Campo e Agro antes de iniciar e executa Next.js em modo start.
+Para a API Python, --build não compila código: inicia o Uvicorn sem --reload.
+Sem --build, a API roda com --reload e os frontends em modo dev.
 
 Requer services/api/.venv, services/api/.env.local e dependências Node instaladas.
 PostgreSQL e Redis devem estar configurados e disponíveis conforme .env.local.
@@ -45,8 +57,13 @@ EOF
 Uso: pnpm test:env restart <seleção>
 
 Opções: --api --web --campo --agro --worker --all --build
+--build compila apenas os frontends selecionados (Web, Campo e/ou Agro) e os
+inicia em modo start. Para a API, apenas reinicia o Uvicorn sem --reload.
 Exemplos:
   pnpm test:env restart --api --web
+  pnpm test:env restart --web --build
+  pnpm test:env restart --api --build
+  pnpm test:env restart --api
   pnpm test:env restart --all
 EOF
       ;;

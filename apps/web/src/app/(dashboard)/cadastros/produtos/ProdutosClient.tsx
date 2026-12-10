@@ -269,11 +269,11 @@ const createProdutoColumns = (openEdit: (p: Produto) => void, confirmarExclusao:
   {
     id: "origem",
     header: "Origem",
-    accessorFn: (row) => (row.tenant_id ? "TENANT" : "SISTEMA"),
+    accessorFn: (row) => (hasTenantOwnership(row.tenant_id) ? "Próprio" : "Sistema"),
     sortable: false,
     cell: (_value: string, row: Produto) => (
       <Badge variant="outline" className="text-[11px]">
-        {row.tenant_id ? "Tenant" : "Sistema"}
+        {hasTenantOwnership(row.tenant_id) ? "Próprio" : "Sistema"}
       </Badge>
     ),
   },

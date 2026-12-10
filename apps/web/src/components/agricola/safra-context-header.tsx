@@ -140,6 +140,7 @@ export function SafraContextHeader({ safraId }: SafraContextHeaderProps) {
                 { href: `/agricola/safras/${safraId}/analises-solo`, label: "Solo", icon: FlaskConical, desc: "Análises e recomendações de adubação", color: "text-amber-600 bg-amber-50 dark:text-amber-400 dark:bg-amber-950/40" },
                 { href: `/agricola/safras/${safraId}/cenarios`, label: "Cenários", icon: BarChart2, desc: "Simulação econômica e projeções", color: "text-purple-600 bg-purple-50 dark:text-purple-400 dark:bg-purple-950/40" },
                 { href: `/agricola/safras/${safraId}/planejamento-operacional`, label: "Planejamento Operacional", icon: ClipboardCheck, desc: "Insumos, mão de obra e compras em lote", color: "text-fuchsia-600 bg-fuchsia-50 dark:text-fuchsia-400 dark:bg-fuchsia-950/40" },
+                { href: `/agricola/safras/${safraId}/compras`, label: "Solicitações de Compra", icon: ClipboardList, desc: "Solicitar e acompanhar compras da safra", color: "text-emerald-600 bg-emerald-50 dark:text-emerald-400 dark:bg-emerald-950/40" },
             ],
         },
         {
