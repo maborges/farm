@@ -38,6 +38,7 @@ import {
 } from "@/components/ui/select";
 import { Form, FormField, FormItem, FormLabel, FormControl, FormMessage } from "@/components/ui/form";
 import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
   AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
@@ -87,6 +88,7 @@ interface Solicitacao {
     | "ENCERRADA"
     | "CANCELADA"
     | "RECUSADA";
+  motivo_recusa?: string | null;
   created_at: string;
 }
 
@@ -253,6 +255,14 @@ export function SolicitacoesClient({ initialData }: { initialData: Solicitacao[]
   // Encerrar solicitação (ação exclusiva do solicitante)
   const [encerrarAlvo, setEncerrarAlvo] = useState<Solicitacao | null>(null);
 
+  // Confirmação explícita para alterações de status
+  const [statusConfirm, setStatusConfirm] = useState<{
+    open: boolean;
+    solicitacao: Solicitacao | null;
+    novoStatus: "EM_ANALISE" | "APROVADA" | "RECUSADA" | "CANCELADA" | null;
+    motivo: string;
+  }>({ open: false, solicitacao: null, novoStatus: null, motivo: "" });
+
   // Adicionar item a uma solicitação já existente
   const [addItemDialogOpen, setAddItemDialogOpen] = useState(false);
 
@@ -277,7 +287,7 @@ export function SolicitacoesClient({ initialData }: { initialData: Solicitacao[]
 
   const { data: produtos = [] } = useQuery<ProdutoItem[]>({
     queryKey: ["cadastros-produtos", "compras"],
-    queryFn: () => apiFetch("/cadastros/produtos?incluir_sistema=true&ativo=true"),
+    queryFn: () => apiFetch("/cadastros/produtos?ativo=true"),
     enabled: createDialogOpen || addItemDialogOpen,
   });
 
@@ -295,22 +305,29 @@ export function SolicitacoesClient({ initialData }: { initialData: Solicitacao[]
 
   // Mutations
   const updateStatusMutation = useMutation({
-    mutationFn: ({ id, status }: { id: string; status: string }) => 
+    mutationFn: ({ id, status, motivo_recusa }: { id: string; status: string; motivo_recusa?: string }) =>
       apiFetch(`/compras/solicitacoes/${id}/status`, {
         method: "PATCH",
-        body: JSON.stringify({ status }),
+        body: JSON.stringify({ status, ...(motivo_recusa ? { motivo_recusa } : {}) }),
       }),
-    onSuccess: (_, variables) => {
+    onSuccess: (updated: Solicitacao, variables) => {
       queryClient.invalidateQueries({ queryKey: ["compras-solicitacoes"] });
-      toast.success("Status atualizado com sucesso!");
-      
-      // Update local state for active sheet if open
+      toast.success("Situação da solicitação atualizada!");
+      setStatusConfirm({ open: false, solicitacao: null, novoStatus: null, motivo: "" });
+
       if (selectedSolicitacaoForSheet && selectedSolicitacaoForSheet.id === variables.id) {
-        setSelectedSolicitacaoForSheet(prev => prev ? { ...prev, status: variables.status as Solicitacao["status"] } : null);
+        setSelectedSolicitacaoForSheet(updated);
       }
     },
-    onError: () => toast.error("Falha ao atualizar status."),
+    onError: (err: Error) => toast.error(err.message || "Falha ao atualizar situação."),
   });
+
+  const abrirConfirmacaoStatus = (
+    solicitacao: Solicitacao,
+    novoStatus: "EM_ANALISE" | "APROVADA" | "RECUSADA" | "CANCELADA",
+  ) => {
+    setStatusConfirm({ open: true, solicitacao, novoStatus, motivo: "" });
+  };
 
   const createSolicitacaoMutation = useMutation({
     mutationFn: (data: NovaSolicitacaoPayload) =>
@@ -631,7 +648,7 @@ export function SolicitacoesClient({ initialData }: { initialData: Solicitacao[]
               title="Iniciar Análise"
               onClick={(e) => {
                 e.stopPropagation();
-                handleIniciarAnalise(row);
+                abrirConfirmacaoStatus(row, "EM_ANALISE");
               }}
             >
               <Search className="size-3.5" />
@@ -639,18 +656,32 @@ export function SolicitacoesClient({ initialData }: { initialData: Solicitacao[]
           )}
 
           {(row.status === "ABERTA" || row.status === "EM_ANALISE") && (
-            <Button
-              size="icon"
-              variant="ghost"
-              className="size-7 text-emerald-600 hover:text-emerald-700 hover:bg-emerald-100 rounded-sm"
-              title="Aprovar"
-              onClick={(e) => {
-                e.stopPropagation();
-                updateStatusMutation.mutate({ id: row.id, status: "APROVADA" });
-              }}
-            >
-              <CheckCircle2 className="size-3.5" />
-            </Button>
+            <>
+              <Button
+                size="icon"
+                variant="ghost"
+                className="size-7 text-emerald-600 hover:text-emerald-700 hover:bg-emerald-100 rounded-sm"
+                title="Aprovar Solicitação"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  abrirConfirmacaoStatus(row, "APROVADA");
+                }}
+              >
+                <CheckCircle2 className="size-3.5" />
+              </Button>
+              <Button
+                size="icon"
+                variant="ghost"
+                className="size-7 text-orange-600 hover:text-orange-700 hover:bg-orange-100 rounded-sm"
+                title="Recusar Solicitação"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  abrirConfirmacaoStatus(row, "RECUSADA");
+                }}
+              >
+                <AlertCircle className="size-3.5" />
+              </Button>
+            </>
           )}
 
           {(row.status === "APROVADA" || row.status === "EM_COTACAO") && (
@@ -668,15 +699,15 @@ export function SolicitacoesClient({ initialData }: { initialData: Solicitacao[]
             </Button>
           )}
 
-          {(row.status !== "CANCELADA" && row.status !== "ENCERRADA" && row.status !== "APROVADA") && (
+          {["ABERTA", "EM_ANALISE", "APROVADA", "EM_COTACAO", "PEDIDO_EMITIDO"].includes(row.status) && (
             <Button
               size="icon"
               variant="ghost"
               className="size-7 text-destructive hover:text-destructive hover:bg-destructive/10 rounded-sm"
-              title="Cancelar"
+              title="Cancelar Solicitação"
               onClick={(e) => {
                 e.stopPropagation();
-                updateStatusMutation.mutate({ id: row.id, status: "CANCELADA" });
+                abrirConfirmacaoStatus(row, "CANCELADA");
               }}
             >
               <XCircle className="size-3.5" />
@@ -972,6 +1003,33 @@ export function SolicitacoesClient({ initialData }: { initialData: Solicitacao[]
         }
       />
 
+      {/* Resumo rápido clicável por fase */}
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
+        {(["ABERTA", "EM_ANALISE", "APROVADA", "EM_COTACAO", "PEDIDO_EMITIDO"] as const).map((st) => {
+          const cfg = statusConfig[st];
+          const Icon = cfg.icon;
+          const ativo = filterStatus === st;
+          const count = solicitacoes.filter((s) => s.status === st).length;
+          return (
+            <button
+              key={st}
+              type="button"
+              onClick={() => setFilterStatus(ativo ? null : st)}
+              className={cn(
+                "flex items-center justify-between rounded-sm border bg-card px-3 py-2.5 text-left transition-colors hover:bg-muted/40",
+                ativo && "border-primary ring-1 ring-primary",
+              )}
+            >
+              <div>
+                <span className="block text-[10px] font-bold uppercase text-muted-foreground">{cfg.label}</span>
+                <span className="text-lg font-bold tabular-nums">{count}</span>
+              </div>
+              <Icon className="size-4 text-muted-foreground" />
+            </button>
+          );
+        })}
+      </div>
+
       <DataTable
         columns={columns}
         data={solicitacoes}
@@ -1029,7 +1087,7 @@ export function SolicitacoesClient({ initialData }: { initialData: Solicitacao[]
                       <Button
                         variant="outline"
                         size="sm"
-                        disabled={selectedSolicitacaoForSheet.status === "ENCERRADA" || selectedSolicitacaoForSheet.status === "CANCELADA"}
+                        disabled={!["ABERTA", "EM_ANALISE"].includes(selectedSolicitacaoForSheet.status)}
                         onClick={() => setAddItemDialogOpen(true)}
                       >
                         <Plus data-icon="inline-start" className="size-3.5" />
@@ -1059,7 +1117,7 @@ export function SolicitacoesClient({ initialData }: { initialData: Solicitacao[]
                             variant="ghost"
                             size="icon"
                             className="size-6 text-primary hover:bg-primary/10 shrink-0"
-                            disabled={selectedSolicitacaoForSheet.status === "ENCERRADA" || selectedSolicitacaoForSheet.status === "CANCELADA"}
+                            disabled={!["ABERTA", "EM_ANALISE"].includes(selectedSolicitacaoForSheet.status)}
                             onClick={() => {
                               setEditItem({
                                 id: item.id,
@@ -1077,7 +1135,7 @@ export function SolicitacoesClient({ initialData }: { initialData: Solicitacao[]
                             variant="ghost"
                             size="icon"
                             className="size-6 text-destructive hover:bg-destructive/10 hover:text-destructive shrink-0"
-                            disabled={selectedSolicitacaoForSheet.status === "ENCERRADA" || selectedSolicitacaoForSheet.status === "CANCELADA"}
+                            disabled={!["ABERTA", "EM_ANALISE"].includes(selectedSolicitacaoForSheet.status)}
                             onClick={() => deleteItemMutation.mutate({ id: selectedSolicitacaoForSheet.id, itemId: item.id })}
                             title="Remover Item"
                           >
@@ -1107,89 +1165,89 @@ export function SolicitacoesClient({ initialData }: { initialData: Solicitacao[]
                     </div>
                   </div>
 
+                  {selectedSolicitacaoForSheet.status === "RECUSADA" && selectedSolicitacaoForSheet.motivo_recusa && (
+                    <div className="rounded-sm border border-red-200 bg-red-50/70 p-3 text-xs text-red-800">
+                      <span className="block font-bold uppercase text-[10px] mb-1">Motivo da Recusa</span>
+                      {selectedSolicitacaoForSheet.motivo_recusa}
+                    </div>
+                  )}
+
                   <div className="rounded-sm border border-dashed bg-muted/10 p-3">
                     <div className="mb-2 flex items-center justify-between gap-3">
-                      <span className="block text-[10px] font-bold uppercase text-muted-foreground">Controle de Status</span>
+                      <span className="block text-[10px] font-bold uppercase text-muted-foreground">Ações Disponíveis</span>
                     </div>
-                    <div className="flex flex-col gap-2 sm:grid sm:grid-cols-2 lg:flex lg:flex-row lg:flex-wrap lg:items-center">
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        className="w-full justify-center lg:w-40"
-                        onClick={() => handleIniciarAnalise(selectedSolicitacaoForSheet)}
-                        disabled={updateStatusMutation.isPending}
-                      >
-                        <Search data-icon="inline-start" className="size-3" />
-                        Iniciar Análise
-                      </Button>
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        className="w-full justify-center lg:w-44"
-                        onClick={() => {
-                          if (selectedSolicitacaoForSheet.status === "CANCELADA") {
-                            toast.warning("Não é possível aprovar uma solicitação cancelada.");
-                            return;
-                          }
-                          if (selectedSolicitacaoForSheet.status === "ENCERRADA") {
-                            toast.warning("Esta solicitação já está encerrada.");
-                            return;
-                          }
-                          updateStatusMutation.mutate({ id: selectedSolicitacaoForSheet.id, status: "APROVADA" })
-                        }}
-                        disabled={selectedSolicitacaoForSheet.status === "APROVADA"}
-                      >
-                        <CheckCircle2 data-icon="inline-start" className="size-3" />
-                        Aprovar Solicitação
-                      </Button>
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        className="w-full justify-center lg:w-40"
-                        onClick={() => {
-                          if (selectedSolicitacaoForSheet.status === "CANCELADA") {
-                            toast.warning("Esta solicitação já está cancelada.");
-                            return;
-                          }
-                          if (selectedSolicitacaoForSheet.status === "ENCERRADA") {
-                            toast.warning("Não é possível cancelar uma solicitação encerrada.");
-                            return;
-                          }
-                          updateStatusMutation.mutate({ id: selectedSolicitacaoForSheet.id, status: "CANCELADA" })
-                        }}
-                      >
-                        <XCircle data-icon="inline-start" className="size-3" />
-                        Cancelar Pedido
-                      </Button>
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        className="w-full justify-center lg:w-40"
-                        onClick={() => {
-                          if (selectedSolicitacaoForSheet.status === "CANCELADA") {
-                            toast.warning("Não é possível encerrar uma solicitação cancelada.");
-                            return;
-                          }
-                          if (selectedSolicitacaoForSheet.status === "ENCERRADA") {
-                            toast.warning("Esta solicitação já está encerrada.");
-                            return;
-                          }
-                          setEncerrarAlvo(selectedSolicitacaoForSheet);
-                        }}
-                      >
-                        <Lock data-icon="inline-start" className="size-3" />
-                        Encerrar
-                      </Button>
-                      <Button
-                        variant="default"
-                        size="sm"
-                        className="w-full justify-center lg:ml-auto lg:w-44"
-                        onClick={() => handleAddCotacaoForSolicitacao(selectedSolicitacaoForSheet)}
-                      >
-                        <DollarSign data-icon="inline-start" className="size-3" />
-                        Adicionar Cotação
-                      </Button>
-                    </div>
+                    {["ATENDIDA", "ENCERRADA", "CANCELADA", "RECUSADA"].includes(selectedSolicitacaoForSheet.status) ? (
+                      <p className="text-xs text-muted-foreground">
+                        Esta solicitação está em situação final ({statusConfig[selectedSolicitacaoForSheet.status]?.label}) e não permite novas alterações.
+                      </p>
+                    ) : (
+                      <div className="flex flex-wrap items-center gap-2">
+                        {selectedSolicitacaoForSheet.status === "ABERTA" && (
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={() => abrirConfirmacaoStatus(selectedSolicitacaoForSheet, "EM_ANALISE")}
+                            disabled={updateStatusMutation.isPending}
+                          >
+                            <Search data-icon="inline-start" className="size-3" />
+                            Iniciar Análise
+                          </Button>
+                        )}
+                        {(selectedSolicitacaoForSheet.status === "ABERTA" || selectedSolicitacaoForSheet.status === "EM_ANALISE") && (
+                          <>
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              onClick={() => abrirConfirmacaoStatus(selectedSolicitacaoForSheet, "APROVADA")}
+                              disabled={updateStatusMutation.isPending}
+                            >
+                              <CheckCircle2 data-icon="inline-start" className="size-3 text-emerald-600" />
+                              Aprovar Solicitação
+                            </Button>
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              onClick={() => abrirConfirmacaoStatus(selectedSolicitacaoForSheet, "RECUSADA")}
+                              disabled={updateStatusMutation.isPending}
+                            >
+                              <AlertCircle data-icon="inline-start" className="size-3 text-orange-600" />
+                              Recusar
+                            </Button>
+                          </>
+                        )}
+                        {(selectedSolicitacaoForSheet.status === "APROVADA" || selectedSolicitacaoForSheet.status === "EM_COTACAO") && (
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={() => handleAddCotacaoForSolicitacao(selectedSolicitacaoForSheet)}
+                          >
+                            <DollarSign data-icon="inline-start" className="size-3 text-primary" />
+                            Adicionar Cotação
+                          </Button>
+                        )}
+                        {["ABERTA", "EM_ANALISE", "APROVADA", "EM_COTACAO", "PEDIDO_EMITIDO"].includes(selectedSolicitacaoForSheet.status) && (
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={() => abrirConfirmacaoStatus(selectedSolicitacaoForSheet, "CANCELADA")}
+                            disabled={updateStatusMutation.isPending}
+                          >
+                            <XCircle data-icon="inline-start" className="size-3 text-destructive" />
+                            Cancelar Solicitação
+                          </Button>
+                        )}
+                        {["ABERTA", "EM_ANALISE", "APROVADA", "EM_COTACAO", "PEDIDO_EMITIDO", "PARCIALMENTE_ATENDIDA"].includes(selectedSolicitacaoForSheet.status) && (
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={() => setEncerrarAlvo(selectedSolicitacaoForSheet)}
+                          >
+                            <Lock data-icon="inline-start" className="size-3" />
+                            Encerrar
+                          </Button>
+                        )}
+                      </div>
+                    )}
                   </div>
 
                   {["APROVADA", "EM_COTACAO", "PEDIDO_EMITIDO", "PARCIALMENTE_ATENDIDA", "ATENDIDA"].includes(selectedSolicitacaoForSheet.status) && (
@@ -1218,6 +1276,60 @@ export function SolicitacoesClient({ initialData }: { initialData: Solicitacao[]
           )}
         </SheetContent>
       </Sheet>
+
+      <AlertDialog
+        open={statusConfirm.open}
+        onOpenChange={(open) => !open && setStatusConfirm({ open: false, solicitacao: null, novoStatus: null, motivo: "" })}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>
+              {statusConfirm.novoStatus === "EM_ANALISE" && "Iniciar análise da solicitação?"}
+              {statusConfirm.novoStatus === "APROVADA" && "Aprovar solicitação para cotação?"}
+              {statusConfirm.novoStatus === "RECUSADA" && "Recusar solicitação de compra?"}
+              {statusConfirm.novoStatus === "CANCELADA" && "Cancelar solicitação de compra?"}
+            </AlertDialogTitle>
+            <AlertDialogDescription>
+              {statusConfirm.novoStatus === "EM_ANALISE" &&
+                `A solicitação ${statusConfirm.solicitacao?.numero || ""} passará para Em Análise.`}
+              {statusConfirm.novoStatus === "APROVADA" &&
+                `Após aprovada, os itens da solicitação ${statusConfirm.solicitacao?.numero || ""} ficam travados e ela fica liberada para cotação.`}
+              {statusConfirm.novoStatus === "RECUSADA" &&
+                `A solicitação ${statusConfirm.solicitacao?.numero || ""} será recusada e o processo solicitante será informado.`}
+              {statusConfirm.novoStatus === "CANCELADA" &&
+                `A solicitação ${statusConfirm.solicitacao?.numero || ""} será cancelada (junto com pedidos vinculados ainda não recebidos).`}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          {statusConfirm.novoStatus === "RECUSADA" && (
+            <div className="space-y-1.5">
+              <Label className="text-xs font-medium">Motivo da recusa (opcional)</Label>
+              <Textarea
+                rows={3}
+                className="rounded-sm text-xs"
+                placeholder="Ex.: Saldo já disponível no depósito para transferência, item incorreto..."
+                value={statusConfirm.motivo}
+                onChange={(e) => setStatusConfirm((prev) => ({ ...prev, motivo: e.target.value }))}
+              />
+            </div>
+          )}
+          <AlertDialogFooter>
+            <AlertDialogCancel>Voltar</AlertDialogCancel>
+            <AlertDialogAction
+              disabled={updateStatusMutation.isPending}
+              onClick={() => {
+                if (!statusConfirm.solicitacao || !statusConfirm.novoStatus) return;
+                updateStatusMutation.mutate({
+                  id: statusConfirm.solicitacao.id,
+                  status: statusConfirm.novoStatus,
+                  motivo_recusa: statusConfirm.novoStatus === "RECUSADA" ? statusConfirm.motivo : undefined,
+                });
+              }}
+            >
+              Confirmar
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       <AlertDialog open={!!encerrarAlvo} onOpenChange={(open) => !open && setEncerrarAlvo(null)}>
         <AlertDialogContent>

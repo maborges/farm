@@ -124,6 +124,7 @@ class SolicitacaoCompraResponse(BaseModel):
     origem_id: Optional[uuid.UUID] = None
     origem_descricao: Optional[str] = None
     status: str
+    motivo_recusa: Optional[str] = None
     created_at: datetime
     updated_at: datetime
 
@@ -132,6 +133,7 @@ class SolicitacaoCompraResponse(BaseModel):
 
 class SolicitacaoCompraStatusUpdate(BaseModel):
     status: Literal["ABERTA", "EM_ANALISE", "APROVADA", "CANCELADA", "RECUSADA"]
+    motivo_recusa: Optional[str] = Field(None, max_length=500)
 
 
 # ── Recebimento Parcial ────────────────────────────────────────────────────────

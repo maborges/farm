@@ -486,7 +486,7 @@ async def update_solicitacao_status(
     session: AsyncSession = Depends(get_session)
 ):
     svc = ComprasService(session, tenant.id)
-    solicitacao = await svc.atualizar_status(id, data.status)
+    solicitacao = await svc.atualizar_status(id, data.status, motivo_recusa=data.motivo_recusa)
     if not solicitacao: raise HTTPException(status_code=404, detail="Solicitação não encontrada")
     await session.commit()
     await session.refresh(solicitacao)

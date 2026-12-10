@@ -51,6 +51,20 @@ from core.cadastros.pessoas.models import Pessoa, PessoaDocumento, PessoaRelacio
 from operacional.services.fornecedores_service import resolve_fornecedor, obter_dados_exibicao_fornecedor
 from operacional.services.estoque_ledger import registrar_ledger_estoque
 
+TRANSICOES_MANUAIS_SOLICITACAO: dict[str, set[str]] = {
+    "ABERTA": {"EM_ANALISE", "APROVADA", "RECUSADA", "CANCELADA"},
+    "EM_ANALISE": {"APROVADA", "RECUSADA", "CANCELADA"},
+    "APROVADA": {"CANCELADA"},
+    "EM_COTACAO": {"CANCELADA"},
+    "PEDIDO_EMITIDO": {"CANCELADA"},
+    "PARCIALMENTE_ATENDIDA": set(),
+    "ATENDIDA": set(),
+    "ENCERRADA": set(),
+    "CANCELADA": set(),
+    "RECUSADA": set(),
+}
+
+
 class ComprasService:
     def __init__(self, session: AsyncSession, tenant_id: uuid.UUID):
         self.session = session
@@ -356,6 +370,19 @@ class ComprasService:
         )
         data_vencimento = data_base + timedelta(days=dias_pagamento or 0)
 
+        rateios: list[RateioCreate] = []
+        if produto.tipo == "SERVICO" and pedido.solicitacao_id is not None:
+            solicitacao = await self.session.get(SolicitacaoCompra, pedido.solicitacao_id)
+            if solicitacao and solicitacao.origem_tipo == "SAFRA" and solicitacao.origem_id is not None:
+                from financeiro.schemas.despesa_schema import RateioCreate
+                rateios = [
+                    RateioCreate(
+                        safra_id=solicitacao.origem_id,
+                        valor_rateado=round(valor_recebimento, 2),
+                        percentual=100.0,
+                    )
+                ]
+
         payload = DespesaCreate(
             unidade_produtiva_id=unidade_produtiva_id,
             plano_conta_id=plano_conta_id,
@@ -376,7 +403,7 @@ class ComprasService:
             nota_fiscal=recebimento.numero_nf,
             origem_id=recebimento.id,
             origem_tipo="COMPRA",
-            rateios=[],
+            rateios=rateios,
         )
         despesas = await DespesaService(self.session, self.tenant_id).create_with_rateio(payload)
         return despesas[0] if despesas else None
@@ -887,6 +914,7 @@ class ComprasService:
         (ver encerrar_solicitacao)."""
         origem_tipo = (data.origem_tipo or data.origem or "MANUAL").strip().upper()
         await self._validar_origem(origem_tipo, data.origem_id)
+        await self._validar_produtos_proprios([item.produto_id for item in data.itens])
         numero = await SequencialService(self.session, self.tenant_id).proximo_numero("compras_solicitacao")
         primeiro = data.itens[0]
         obj = SolicitacaoCompra(
@@ -919,6 +947,23 @@ class ComprasService:
         await self._enriquecer_solicitante_nome(obj)
         await self._enriquecer_origem_solicitacoes([obj])
         return obj
+
+    async def _validar_produtos_proprios(self, produto_ids: list[uuid.UUID]) -> None:
+        if not produto_ids:
+            return
+        ids_unicos = set(produto_ids)
+        produtos = (
+            await self.session.execute(select(Produto).where(Produto.id.in_(ids_unicos)))
+        ).scalars().all()
+        por_id = {p.id: p for p in produtos}
+        for produto_id in ids_unicos:
+            produto = por_id.get(produto_id)
+            if produto is None or (produto.tenant_id is not None and produto.tenant_id != self.tenant_id):
+                raise BusinessRuleError("Produto não encontrado para este tenant.")
+            if produto.tenant_id is None:
+                raise BusinessRuleError(
+                    "Produtos padrão da plataforma devem ser adotados no seu catálogo antes de solicitar compra."
+                )
 
     async def _validar_origem(self, origem_tipo: str, origem_id: uuid.UUID | None) -> None:
         if origem_tipo not in ORIGENS_SOLICITACAO_COMPRA:
@@ -998,6 +1043,7 @@ class ComprasService:
                 "origem_id": str(solicitacao.origem_id) if solicitacao.origem_id else None,
                 "status_anterior": status_anterior,
                 "status_novo": solicitacao.status,
+                "motivo_recusa": solicitacao.motivo_recusa,
             },
         )
         await DomainEventOutboxService(self.session, self.tenant_id).enqueue(event, commit=False)
@@ -1206,8 +1252,13 @@ class ComprasService:
     async def _enriquecer_safra_solicitacoes(self, solicitacoes: list[SolicitacaoCompra]) -> None:
         await self._enriquecer_origem_solicitacoes(solicitacoes)
 
-    async def atualizar_status(self, solicitacao_id: uuid.UUID, novo_status: str) -> SolicitacaoCompra:
-        """Atualiza o status de uma solicitação de compra."""
+    async def atualizar_status(
+        self,
+        solicitacao_id: uuid.UUID,
+        novo_status: str,
+        motivo_recusa: str | None = None,
+    ) -> SolicitacaoCompra:
+        """Atualiza o status de uma solicitação de compra respeitando a máquina de estados."""
         from core.exceptions import BusinessRuleError
 
         stmt = select(SolicitacaoCompra).where(
@@ -1220,21 +1271,38 @@ class ComprasService:
         if not obj:
             return None
 
+        if novo_status != obj.status:
+            permitidos = TRANSICOES_MANUAIS_SOLICITACAO.get(obj.status, set())
+            if novo_status not in permitidos:
+                raise BusinessRuleError(
+                    f"Transição de '{obj.status}' para '{novo_status}' não é permitida."
+                )
+
+        if novo_status == "RECUSADA":
+            obj.motivo_recusa = motivo_recusa.strip() if motivo_recusa and motivo_recusa.strip() else None
+
         if novo_status == "CANCELADA":
             pedidos = (
                 await self.session.execute(
                     select(PedidoCompra).where(PedidoCompra.solicitacao_id == solicitacao_id)
                 )
             ).scalars().all()
-            if any(p.status == "RECEBIDO" for p in pedidos):
+            if any(p.status in ("RECEBIDO", "RECEBIDO_PARCIAL") for p in pedidos):
                 raise BusinessRuleError(
                     "Esta solicitação já tem pedido(s) recebido(s) — não é possível cancelar. "
                     "Trate a devolução pelo próprio pedido, se necessário."
                 )
+            pedidos_enviados: list[PedidoCompra] = []
             for pedido in pedidos:
                 if pedido.status != "CANCELADO":
+                    estava_enviado = pedido.status in ("ENVIADO", "CONFIRMADO")
                     pedido.status = "CANCELADO"
                     self.session.add(pedido)
+                    if estava_enviado:
+                        pedidos_enviados.append(pedido)
+
+            if pedidos_enviados:
+                await self._invalidar_confirmacoes_e_notificar_cancelamento(pedidos_enviados)
 
         await self._transicionar_status_solicitacao(obj, novo_status)
 
@@ -1260,8 +1328,9 @@ class ComprasService:
         obj = (await self.session.execute(stmt)).scalar_one_or_none()
         if not obj:
             raise EntityNotFoundError("Solicitação de compra não encontrada")
-        if obj.status in ("ENCERRADA", "CANCELADA"):
-            raise BusinessRuleError("Não é possível adicionar itens a uma solicitação encerrada ou cancelada")
+        if obj.status not in ("ABERTA", "EM_ANALISE"):
+            raise BusinessRuleError("Itens só podem ser alterados enquanto a solicitação estiver ABERTA ou EM_ANALISE.")
+        await self._validar_produtos_proprios([item.produto_id])
 
         self.session.add(SolicitacaoItem(
             solicitacao_id=obj.id,
@@ -1289,8 +1358,8 @@ class ComprasService:
         obj = (await self.session.execute(stmt)).scalar_one_or_none()
         if not obj:
             raise EntityNotFoundError("Solicitação de compra não encontrada")
-        if obj.status in ("ENCERRADA", "CANCELADA"):
-            raise BusinessRuleError("Não é possível alterar itens de uma solicitação encerrada ou cancelada.")
+        if obj.status not in ("ABERTA", "EM_ANALISE"):
+            raise BusinessRuleError("Itens só podem ser alterados enquanto a solicitação estiver ABERTA ou EM_ANALISE.")
 
         item = (await self.session.execute(
             select(SolicitacaoItem).where(
@@ -2195,7 +2264,7 @@ class ComprasService:
         self.session.add(recebimento)
         await self.session.flush()
 
-        if not existing_mov:
+        if not existing_mov or pedido.status == "RECEBIDO_PARCIAL":
             for item_data in recebimento_data.itens:
                 item_model = item_data if hasattr(item_data, "item_pedido_id") else type("ItemRecebimentoCompat", (), item_data)()
                 item_alvo = item_pedido
@@ -2238,14 +2307,62 @@ class ComprasService:
                 if movimento is not None:
                     logger.info(f"Entrada de estoque gerada para pedido {pedido.id}", movimento_id=str(movimento.id))
 
-        # 4. Atualizar pedido
-        pedido.status = "RECEBIDO"
+        # 4. Atualizar pedido (RECEBIDO apenas quando todos os itens estiverem completos)
+        itens_pedido = (
+            await self.session.execute(
+                select(ItemPedidoCompra).where(ItemPedidoCompra.pedido_id == pedido.id)
+            )
+        ).scalars().all()
+        if itens_pedido and all(i.status_item == "COMPLETO" for i in itens_pedido):
+            pedido.status = "RECEBIDO"
+        elif itens_pedido and any(float(i.quantidade_recebida or 0.0) > 0 for i in itens_pedido):
+            pedido.status = "RECEBIDO_PARCIAL"
+        else:
+            pedido.status = "RECEBIDO"
         self.session.add(pedido)
         await self.session.flush()
         await self._atualizar_situacao_solicitacao_por_recebimento(pedido.solicitacao_id)
         await self._garantir_despesa_financeira_compra(pedido, recebimento=recebimento)
 
         return await self._enriquecer_pedido(pedido)
+
+    async def _invalidar_confirmacoes_e_notificar_cancelamento(
+        self, pedidos_enviados: list[PedidoCompra]
+    ) -> None:
+        from events import DomainEvent, DomainEventOutboxService
+
+        pedido_ids = [p.id for p in pedidos_enviados]
+        confirmacoes = (
+            await self.session.execute(
+                select(PedidoConfirmacaoFornecedor).where(
+                    PedidoConfirmacaoFornecedor.pedido_id.in_(pedido_ids),
+                    PedidoConfirmacaoFornecedor.status == "PENDENTE",
+                )
+            )
+        ).scalars().all()
+        for conf in confirmacoes:
+            conf.status = "CANCELADO"
+            self.session.add(conf)
+
+        outbox = DomainEventOutboxService(self.session, self.tenant_id)
+        for pedido in pedidos_enviados:
+            await outbox.enqueue(
+                DomainEvent(
+                    tenant_id=self.tenant_id,
+                    domain="operacional",
+                    event_type="compras.pedido.cancelado_apos_envio",
+                    source_type="PedidoCompra",
+                    entity_type="PedidoCompra",
+                    entity_id=pedido.id,
+                    metadata={
+                        "numero": pedido.numero,
+                        "fornecedor_id": str(pedido.fornecedor_id) if pedido.fornecedor_id else None,
+                        "fornecedor_nome": pedido.fornecedor_nome,
+                        "solicitacao_id": str(pedido.solicitacao_id) if pedido.solicitacao_id else None,
+                    },
+                ),
+                commit=False,
+            )
 
     async def _atualizar_situacao_solicitacao_por_recebimento(self, solicitacao_id: uuid.UUID | None) -> None:
         if not solicitacao_id:

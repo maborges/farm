@@ -46,6 +46,16 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 
 interface Safra {
   id: string;
@@ -74,6 +84,7 @@ interface SolicitacaoSafra {
   quantidade_solicitada?: number | null;
   unidade?: string | null;
   status: string;
+  motivo_recusa?: string | null;
   created_at: string;
 }
 
@@ -117,6 +128,7 @@ export default function SafraComprasPage({ params }: { params: Promise<{ id: str
   const { id } = use(params);
   const queryClient = useQueryClient();
   const [dialogAberto, setDialogAberto] = useState(false);
+  const [cancelarAlvo, setCancelarAlvo] = useState<SolicitacaoSafra | null>(null);
 
   const { data: safra } = useQuery<Safra>({
     queryKey: ["safra", id],
@@ -130,7 +142,7 @@ export default function SafraComprasPage({ params }: { params: Promise<{ id: str
 
   const { data: produtos = [] } = useQuery<ProdutoItem[]>({
     queryKey: ["cadastros-produtos-safra-compras"],
-    queryFn: () => apiFetch("/cadastros/produtos?incluir_sistema=true"),
+    queryFn: () => apiFetch("/cadastros/produtos?ativo=true"),
     enabled: dialogAberto,
   });
 
@@ -188,6 +200,7 @@ export default function SafraComprasPage({ params }: { params: Promise<{ id: str
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["safra-solicitacoes-compra", id] });
       toast.success("Solicitação cancelada.");
+      setCancelarAlvo(null);
     },
     onError: (err: Error) => {
       toast.error(err.message || "Não foi possível cancelar a solicitação.");
@@ -269,14 +282,21 @@ export default function SafraComprasPage({ params }: { params: Promise<{ id: str
       header: "Situação",
       accessorKey: "status",
       sortable: true,
-      cell: (value) => {
+      cell: (value, row) => {
         const cfg = STATUS_CONFIG[String(value)] || { label: String(value), color: "", icon: Clock };
         const Icon = cfg.icon;
         return (
-          <Badge variant="outline" className={cn("h-5 rounded-sm border px-1.5 py-0 text-[9px] font-bold uppercase flex items-center gap-1 w-fit", cfg.color)}>
-            <Icon className="size-2.5" />
-            {cfg.label}
-          </Badge>
+          <div>
+            <Badge variant="outline" className={cn("h-5 rounded-sm border px-1.5 py-0 text-[9px] font-bold uppercase flex items-center gap-1 w-fit", cfg.color)}>
+              <Icon className="size-2.5" />
+              {cfg.label}
+            </Badge>
+            {row.status === "RECUSADA" && row.motivo_recusa && (
+              <span className="mt-1 block max-w-48 truncate text-[10px] text-red-700" title={row.motivo_recusa}>
+                Motivo: {row.motivo_recusa}
+              </span>
+            )}
+          </div>
         );
       },
     },
@@ -295,7 +315,7 @@ export default function SafraComprasPage({ params }: { params: Promise<{ id: str
               className="size-7 rounded-sm text-destructive hover:bg-destructive/10 hover:text-destructive"
               title="Cancelar solicitação"
               disabled={cancelarMutation.isPending}
-              onClick={() => cancelarMutation.mutate(row.id)}
+              onClick={() => setCancelarAlvo(row)}
             >
               <XCircle className="size-3.5" />
             </Button>
@@ -393,19 +413,11 @@ export default function SafraComprasPage({ params }: { params: Promise<{ id: str
                                 </SelectTrigger>
                               </FormControl>
                               <SelectContent className="rounded-sm">
-                                {produtos.map((p) => {
-                                  const isProprio = Boolean(p.tenant_id && p.tenant_id !== "null");
-                                  return (
-                                    <SelectItem key={p.id} value={p.id} className="text-xs">
-                                      <span className="flex items-center justify-between gap-2 w-full">
-                                        <span>{p.nome}</span>
-                                        <span className="text-[10px] text-muted-foreground">
-                                          · {isProprio ? "Próprio" : "Sistema"}
-                                        </span>
-                                      </span>
-                                    </SelectItem>
-                                  );
-                                })}
+                                {produtos.map((p) => (
+                                  <SelectItem key={p.id} value={p.id} className="text-xs">
+                                    {p.nome}
+                                  </SelectItem>
+                                ))}
                               </SelectContent>
                             </Select>
                             <FormMessage />
@@ -502,6 +514,26 @@ export default function SafraComprasPage({ params }: { params: Promise<{ id: str
           </Form>
         </DialogContent>
       </Dialog>
+
+      <AlertDialog open={!!cancelarAlvo} onOpenChange={(open) => !open && setCancelarAlvo(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Cancelar solicitação de compra?</AlertDialogTitle>
+            <AlertDialogDescription>
+              A solicitação {cancelarAlvo?.numero || ""} será cancelada (junto com eventuais pedidos vinculados ainda não recebidos).
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Voltar</AlertDialogCancel>
+            <AlertDialogAction
+              disabled={cancelarMutation.isPending}
+              onClick={() => cancelarAlvo && cancelarMutation.mutate(cancelarAlvo.id)}
+            >
+              Confirmar Cancelamento
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }

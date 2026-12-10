@@ -142,6 +142,9 @@ async def test_receber_pedido_usa_valor_do_pedido_como_custo_operacional(
         mock_result = MagicMock()
         mock_result.scalar_one_or_none.return_value = scalar_value
         exec_results.append(mock_result)
+    itens_result = MagicMock()
+    itens_result.scalars.return_value.all.return_value = [item_pedido]
+    exec_results.append(itens_result)
     mock_session.execute.side_effect = exec_results
 
     lote_mock = SimpleNamespace(id=uuid.uuid4(), quantidade_atual=0.0)

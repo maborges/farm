@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useForm, useWatch } from "react-hook-form";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { apiFetch } from "@/lib/api";
@@ -23,8 +23,9 @@ import {
 } from "@/components/ui/select";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import { Switch } from "@/components/ui/switch";
 import { Separator } from "@/components/ui/separator";
+import { Switch } from "@/components/ui/switch";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
   Form, FormField, FormItem, FormLabel, FormControl, FormMessage,
 } from "@/components/ui/form";
@@ -192,7 +193,11 @@ const formatPrecoMedio = (value: number) => (
     : "—"
 );
 
-const createProdutoColumns = (openEdit: (p: Produto) => void, confirmarExclusao: (p: Produto) => void): ColumnDef<Produto>[] => [
+const createProdutoColumns = (
+  openEdit: (p: Produto) => void,
+  openDuplicate: (p: Produto) => void,
+  confirmarExclusao: (p: Produto) => void,
+): ColumnDef<Produto>[] => [
   {
     id: "nome",
     header: "Nome / Marca · Modelo",
@@ -267,15 +272,103 @@ const createProdutoColumns = (openEdit: (p: Produto) => void, confirmarExclusao:
     ),
   },
   {
-    id: "origem",
-    header: "Origem",
-    accessorFn: (row) => (hasTenantOwnership(row.tenant_id) ? "Próprio" : "Sistema"),
+    id: "acoes",
+    header: "",
+    accessorKey: "id",
     sortable: false,
-    cell: (_value: string, row: Produto) => (
-      <Badge variant="outline" className="text-[11px]">
-        {hasTenantOwnership(row.tenant_id) ? "Próprio" : "Sistema"}
-      </Badge>
+    filterable: false,
+    exportable: false,
+    cell: (_id: string, row: Produto) => (
+      <div className="flex items-center gap-0 justify-end">
+        <Button
+          size="icon"
+          variant="ghost"
+          className="size-7 text-muted-foreground hover:text-primary"
+          title="Duplicar como base"
+          onClick={() => openDuplicate(row)}
+        >
+          <Copy className="size-3.5" />
+        </Button>
+        <Button
+          size="icon"
+          variant="ghost"
+          className="size-7 text-primary hover:text-primary"
+          title="Editar"
+          onClick={() => openEdit(row)}
+        >
+          <Pencil className="size-3.5" />
+        </Button>
+        <Button
+          size="icon"
+          variant="ghost"
+          className="size-7 text-destructive hover:text-destructive"
+          title="Excluir"
+          onClick={() => confirmarExclusao(row)}
+        >
+          <Trash2 className="size-3.5" />
+        </Button>
+      </div>
     ),
+  },
+];
+
+const createCatalogoBaseColumns = (
+  adotadosPorRefId: Set<string>,
+  onUsarComoBase: (p: Produto) => void,
+): ColumnDef<Produto>[] => [
+  {
+    id: "nome",
+    header: "Produto Padrão",
+    accessorFn: (row) => row.nome,
+    sortable: true,
+    filterable: true,
+    cell: (value: string, row: Produto) => (
+      <div>
+        <div className="font-medium text-sm">{value}</div>
+        {row.principio_ativo && (
+          <div className="text-[11px] text-muted-foreground">
+            Princípio ativo: {row.principio_ativo}
+          </div>
+        )}
+      </div>
+    ),
+  },
+  {
+    id: "categoria",
+    header: "Categoria",
+    accessorFn: (row) => row.categoria_nome || row.tipo,
+    sortable: true,
+    cell: (_value: string, row: Produto) =>
+      row.categoria_nome ? (
+        <span className="text-xs">{row.categoria_nome}</span>
+      ) : (
+        <Badge variant="outline" className="text-[11px]">
+          {row.tipo}
+        </Badge>
+      ),
+  },
+  {
+    id: "unidade_medida",
+    header: "Unidade",
+    accessorKey: "unidade_medida",
+    sortable: true,
+    cell: (value: string) => <span className="font-mono text-xs font-semibold">{value}</span>,
+  },
+  {
+    id: "adotado",
+    header: "Situação",
+    accessorFn: (row) => (adotadosPorRefId.has(row.id) ? "Já cadastrado" : "Disponível"),
+    sortable: true,
+    cell: (_value: string, row: Produto) =>
+      adotadosPorRefId.has(row.id) ? (
+        <Badge variant="outline" className="text-[11px] bg-emerald-50 text-emerald-700 border-emerald-200">
+          Já cadastrado
+        </Badge>
+      ) : (
+        <Badge variant="outline" className="text-[11px] text-muted-foreground">
+          Disponível
+        </Badge>
+      ),
   },
   {
     id: "acoes",
@@ -284,28 +377,17 @@ const createProdutoColumns = (openEdit: (p: Produto) => void, confirmarExclusao:
     sortable: false,
     filterable: false,
     exportable: false,
-    cell: (id: string, row: Produto) => (
+    cell: (_id: string, row: Produto) => (
       <div className="flex items-center gap-0 justify-end">
-        {row.tenant_id ? (
-          <>
-            <Button
-              size="icon"
-              variant="ghost"
-              className="size-7 text-primary hover:text-primary"
-              onClick={() => openEdit(row)}
-            >
-              <Pencil className="size-3.5" />
-            </Button>
-            <Button
-              size="icon"
-              variant="ghost"
-              className="size-7 text-destructive hover:text-destructive"
-              onClick={() => confirmarExclusao(row)}
-            >
-              <Trash2 className="size-3.5" />
-            </Button>
-          </>
-        ) : null}
+        <Button
+          size="sm"
+          variant="outline"
+          className="h-7 text-xs"
+          onClick={() => onUsarComoBase(row)}
+        >
+          <Copy className="size-3.5 mr-1.5" />
+          Usar como base
+        </Button>
       </div>
     ),
   },
@@ -329,37 +411,25 @@ export function ProdutosClient({
   const qc = useQueryClient();
   const [dialog, setDialog] = useState<{ open: boolean; produto?: Produto }>({ open: false });
   const [excluindo, setExcluindo] = useState<Produto | null>(null);
-  const [incluirProdutosSistema, setIncluirProdutosSistema] = useState(() => {
-    if (typeof window === "undefined") return true;
-    return window.localStorage.getItem(STORAGE_KEY_INCLUIR_PRODUTOS_SISTEMA) !== "false";
-  });
   const formMethods = useForm<FormState>({
     defaultValues: emptyForm(),
   });
 
-  useEffect(() => {
-    if (typeof window === "undefined") return;
-    window.localStorage.setItem(
-      STORAGE_KEY_INCLUIR_PRODUTOS_SISTEMA,
-      incluirProdutosSistema ? "true" : "false",
-    );
-  }, [incluirProdutosSistema]);
-
   // Queries
   const { data: produtos = [], isLoading } = useQuery<Produto[]>({
-    queryKey: ["cadastros-produtos", incluirProdutosSistema],
+    queryKey: ["cadastros-produtos"],
     queryFn: () => apiFetch("/cadastros/produtos", {
       params: {
-        incluir_sistema: incluirProdutosSistema,
         ativo: true,
       },
     }),
-    initialData: initialProdutos,
+    initialData: initialProdutos?.filter((p) => hasTenantOwnership(p.tenant_id)),
   });
 
-  const produtosVisiveis = incluirProdutosSistema
-    ? produtos
-    : produtos.filter((produto) => hasTenantOwnership(produto.tenant_id));
+  const produtosProprios = produtos.filter((produto) => hasTenantOwnership(produto.tenant_id));
+  const adotadosPorRefId = new Set(
+    produtosProprios.map((p) => p.produto_referencia_id).filter((id): id is string => Boolean(id)),
+  );
 
   // Catálogo de produtos padrão (tenant_id NULL) para o fluxo "criar a partir de padrão".
   const { data: produtosSistema = [] } = useQuery<Produto[]>({
@@ -427,6 +497,29 @@ export function ProdutosClient({
     formMethods.reset(emptyForm());
     setDialog({ open: true });
   };
+  const openDuplicate = (base: Produto) => {
+    formMethods.reset({
+      ...emptyForm(),
+      nome: `${base.nome} (Cópia)`,
+      unidade_medida: base.unidade_medida,
+      descricao: base.descricao ?? "",
+      categoria_id: base.categoria_id,
+      marca_id: base.marca_id,
+      modelo_id: base.modelo_id,
+      marca: base.marca ?? "",
+      fabricante: base.fabricante ?? "",
+      referencia_fabricante: base.referencia_fabricante ?? "",
+      qtd_conteudo: base.qtd_conteudo,
+      unidade_conteudo: base.unidade_conteudo,
+      principio_ativo: base.principio_ativo ?? base.detalhe_agricola?.principio_ativo ?? "",
+      produto_referencia_id: undefined,
+    });
+    setDialog({ open: true });
+  };
+  const openFromTemplate = (base: Produto) => {
+    aplicarProdutoReferencia(base.id);
+    setDialog({ open: true });
+  };
   const aplicarProdutoReferencia = (referenciaId: string) => {
     if (referenciaId === "none") {
       formMethods.reset(emptyForm());
@@ -491,43 +584,53 @@ export function ProdutosClient({
         icon={<Package className="text-primary" size={22} />}
         breadcrumbs={[{ label: "Cadastros", href: "/cadastros" }, { label: "Produtos" }]}
         actions={
-          <div className="flex items-center gap-3">
-            <div className="flex items-center gap-2 rounded-sm border border-border bg-muted/20 px-3 py-1.5">
-              <Switch
-                checked={incluirProdutosSistema}
-                onCheckedChange={(checked) => setIncluirProdutosSistema(checked === true)}
-              />
-              <div className="flex flex-col leading-none">
-                <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
-                  Produtos padrão
-                </span>
-                <span className="text-xs text-foreground">Listar itens do sistema</span>
-              </div>
-            </div>
-            <Button size="sm" onClick={openCreate}>
-              <Plus className="size-4 mr-2" /> Novo Produto
-            </Button>
-          </div>
+          <Button variant="outline" size="sm" onClick={openCreate}>
+            <Plus className="size-4 mr-2" /> Novo Produto
+          </Button>
         }
       />
       </div>
 
-      {/* DataTable */}
-      {isLoading ? (
-        <div className="text-center py-12 text-muted-foreground flex-1 min-h-0 flex items-center justify-center">Carregando...</div>
-      ) : (
-        <DataTable
-          className="flex-1 min-h-0"
-          key={incluirProdutosSistema ? "produtos-com-sistema" : "produtos-sem-sistema"}
-          data={produtosVisiveis}
-          columns={createProdutoColumns(openEdit, setExcluindo)}
-          searchable={true}
-          searchPlaceholder="Buscar por nome, código, marca..."
-          exportable={true}
-          exportFileName="produtos-catalogo"
-          emptyMessage="Nenhum produto encontrado"
-        />
-      )}
+      {/* Abas: Meus Produtos vs Catálogo Base da Plataforma */}
+      <Tabs defaultValue="meus-produtos" className="flex-1 min-h-0 flex flex-col">
+        <TabsList className="w-fit shrink-0">
+          <TabsTrigger value="meus-produtos">
+            Meus Produtos ({produtosProprios.length})
+          </TabsTrigger>
+          <TabsTrigger value="catalogo-base">
+            Catálogo Base da Plataforma ({produtosSistema.length})
+          </TabsTrigger>
+        </TabsList>
+
+        <TabsContent value="meus-produtos" className="flex-1 min-h-0 mt-3">
+          {isLoading ? (
+            <div className="text-center py-12 text-muted-foreground h-full flex items-center justify-center">Carregando...</div>
+          ) : (
+            <DataTable
+              className="h-full min-h-0"
+              data={produtosProprios}
+              columns={createProdutoColumns(openEdit, openDuplicate, setExcluindo)}
+              searchable={true}
+              searchPlaceholder="Buscar por nome, código, marca..."
+              exportable={true}
+              exportFileName="meus-produtos-catalogo"
+              emptyMessage="Nenhum produto próprio cadastrado. Use a aba 'Catálogo Base da Plataforma' ou clique em 'Novo Produto'."
+            />
+          )}
+        </TabsContent>
+
+        <TabsContent value="catalogo-base" className="flex-1 min-h-0 mt-3">
+          <DataTable
+            className="h-full min-h-0"
+            data={produtosSistema}
+            columns={createCatalogoBaseColumns(adotadosPorRefId, openFromTemplate)}
+            searchable={true}
+            searchPlaceholder="Buscar modelo padrão por nome ou princípio ativo..."
+            exportable={false}
+            emptyMessage="Nenhum produto padrão disponível"
+          />
+        </TabsContent>
+      </Tabs>
 
       {/* Dialog Criar / Editar */}
       <Dialog open={dialog.open} onOpenChange={(o) => {

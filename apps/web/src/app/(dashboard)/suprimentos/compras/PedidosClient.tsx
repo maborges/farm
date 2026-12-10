@@ -69,7 +69,7 @@ interface Pedido {
   unidade?: string | null;
   valor_total: number;
   valor_unitario: number | null;
-  status: "ABERTO" | "ENVIADO" | "CONFIRMADO" | "RECUSADO_FORNECEDOR" | "RECEBIDO" | "CANCELADO";
+  status: "ABERTO" | "ENVIADO" | "CONFIRMADO" | "RECUSADO_FORNECEDOR" | "RECEBIDO_PARCIAL" | "RECEBIDO" | "CANCELADO";
   created_at: string;
   itens: ItemPedido[];
   peso_liquido_kg?: number | null;
@@ -114,6 +114,7 @@ const statusConfig = {
   ENVIADO: { label: "Aguardando Confirmação", color: "bg-purple-100 text-purple-700 border-purple-200", icon: Truck },
   CONFIRMADO: { label: "Confirmado pelo Fornecedor", color: "bg-teal-100 text-teal-700 border-teal-200", icon: ShieldCheck },
   RECUSADO_FORNECEDOR: { label: "Recusado pelo Fornecedor", color: "bg-orange-100 text-orange-700 border-orange-200", icon: Ban },
+  RECEBIDO_PARCIAL: { label: "Recebido Parcial", color: "bg-amber-100 text-amber-700 border-amber-200", icon: Package },
   RECEBIDO: { label: "Recebido", color: "bg-emerald-100 text-emerald-700 border-emerald-200", icon: CheckCircle2 },
   CANCELADO: { label: "Cancelado", color: "bg-red-100 text-red-700 border-red-200", icon: XCircle },
 };

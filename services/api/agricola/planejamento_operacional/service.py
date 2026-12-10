@@ -345,13 +345,14 @@ class PlanoOperacionalService(BaseService[PlanoOperacional]):
             )
 
     async def _validar_produto(self, produto_id: uuid.UUID) -> Produto:
-        stmt = select(Produto).where(
-            Produto.id == produto_id,
-            or_(Produto.tenant_id.is_(None), Produto.tenant_id == self.tenant_id),
-        )
+        stmt = select(Produto).where(Produto.id == produto_id)
         produto = (await self.session.execute(stmt)).scalars().first()
-        if not produto:
+        if not produto or (produto.tenant_id is not None and produto.tenant_id != self.tenant_id):
             raise EntityNotFoundError(f"Produto {produto_id} não encontrado.")
+        if produto.tenant_id is None:
+            raise BusinessRuleError(
+                "Produtos padrão da plataforma devem ser adotados no seu catálogo antes de usar no planejamento."
+            )
         return produto
 
     async def _calcular_disponibilidade(

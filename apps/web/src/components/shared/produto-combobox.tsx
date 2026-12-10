@@ -44,7 +44,7 @@ export function ProdutoCombobox({ value, onChange, onSelectProduto, className }:
 
   const { data: produtos = [], isFetching } = useQuery<ProdutoComboboxItem[]>({
     queryKey: ["produtos-busca", termo],
-    queryFn: () => apiFetch(`/cadastros/produtos?q=${encodeURIComponent(termo)}&incluir_sistema=true`),
+    queryFn: () => apiFetch(`/cadastros/produtos?q=${encodeURIComponent(termo)}`),
     enabled: aberto,
     staleTime: 30_000,
   });

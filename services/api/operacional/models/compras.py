@@ -299,6 +299,7 @@ class SolicitacaoCompra(Base):
     # ABERTA, EM_ANALISE, APROVADA, EM_COTACAO, PEDIDO_EMITIDO,
     # PARCIALMENTE_ATENDIDA, ATENDIDA, ENCERRADA, CANCELADA, RECUSADA
     status: Mapped[str] = mapped_column(String(30), default="ABERTA", index=True)
+    motivo_recusa: Mapped[str | None] = mapped_column(String(500), nullable=True)
 
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
     updated_at: Mapped[datetime] = mapped_column(

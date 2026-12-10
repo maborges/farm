@@ -103,6 +103,10 @@ class EstoqueService(BaseService[SaldoEstoque]):
                 produto_id=str(produto_id),
             )
             raise BusinessRuleError("Produto não localizado ou inacessível para o tenant.")
+        if produto.tenant_id is None:
+            raise BusinessRuleError(
+                "Produtos padrão da plataforma devem ser adotados no seu catálogo antes de movimentar estoque."
+            )
         return produto
 
     async def _validar_receituario_obrigatorio(

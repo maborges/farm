@@ -726,7 +726,7 @@ function PlanoItemPanel({
 
     const { data: produtos = [] } = useQuery<ProdutoResumo[]>({
         queryKey: ["cadastros-produtos-nomes"],
-        queryFn: () => apiFetch(`/cadastros/produtos?incluir_sistema=true`),
+        queryFn: () => apiFetch(`/cadastros/produtos`),
         enabled: insumos.length > 0,
     });
 
@@ -1433,7 +1433,7 @@ function ConsolidarComprasDialog({
 
     const { data: produtos = [] } = useQuery<{ id: string; nome: string }[]>({
         queryKey: ["cadastros-produtos-nomes"],
-        queryFn: () => apiFetch(`/cadastros/produtos?incluir_sistema=true`),
+        queryFn: () => apiFetch(`/cadastros/produtos`),
         enabled: open,
     });
     const nomeProduto = (id: string) => produtos.find((p) => p.id === id)?.nome ?? id;
