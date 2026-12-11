@@ -12,6 +12,7 @@ import {
   Clock,
   History,
   Leaf,
+  Lock,
   MinusCircle,
   RotateCcw,
   Satellite,
@@ -269,8 +270,10 @@ export function SafraMacroJourney({
     }),
   );
 
-  const activeStage =
+  const candidateStage =
     MACRO_STAGES.find((s) => s.key === selectedKey) ?? currentMacro;
+  const activeStage =
+    candidateStage.order > currentMacro.order ? currentMacro : candidateStage;
   const activeStageData = stageSummaryMap.get(activeStage.key)!;
 
   const firstPendingIndex = activeStageData.statuses.findIndex(
@@ -312,6 +315,7 @@ export function SafraMacroJourney({
         {MACRO_STAGES.map((stage) => {
           const isCompletedStage = stage.order < currentMacro.order;
           const isCurrent = stage.order === currentMacro.order;
+          const isLocked = stage.order > currentMacro.order;
           const isSelected = stage.key === activeStage.key;
           const summary = stageSummaryMap.get(stage.key)!;
           const allStepsResolved = summary.pendingCount === 0;
@@ -322,12 +326,16 @@ export function SafraMacroJourney({
               type="button"
               role="tab"
               aria-selected={isSelected}
-              onClick={() => setManualKey(stage.key)}
+              disabled={isLocked}
+              title={isLocked ? "Avance a fase da safra para desbloquear esta etapa" : undefined}
+              onClick={() => !isLocked && setManualKey(stage.key)}
               className={cn(
                 "flex items-center gap-2.5 px-4 py-3 text-left transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                isSelected
-                  ? "bg-card text-foreground border-b-2 border-b-emerald-600"
-                  : "text-muted-foreground hover:bg-muted/50 hover:text-foreground",
+                isLocked
+                  ? "cursor-not-allowed opacity-50 text-muted-foreground"
+                  : isSelected
+                    ? "bg-card text-foreground border-b-2 border-b-emerald-600"
+                    : "text-muted-foreground hover:bg-muted/50 hover:text-foreground",
               )}
             >
               <span
@@ -335,12 +343,14 @@ export function SafraMacroJourney({
                   "flex size-6 shrink-0 items-center justify-center rounded-sm text-[13px] font-semibold tabular-nums",
                   isCurrent
                     ? "bg-emerald-600 text-white"
-                    : isCompletedStage || allStepsResolved
+                    : !isLocked && (isCompletedStage || allStepsResolved)
                       ? "bg-emerald-500/20 text-emerald-700 dark:text-emerald-300"
                       : "bg-muted text-muted-foreground",
                 )}
               >
-                {isCompletedStage || allStepsResolved ? (
+                {isLocked ? (
+                  <Lock className="size-3" />
+                ) : isCompletedStage || allStepsResolved ? (
                   <Check className="size-3.5" />
                 ) : (
                   stage.order
@@ -351,17 +361,20 @@ export function SafraMacroJourney({
                 <p
                   className={cn(
                     "text-[12px] truncate tabular-nums",
-                    allStepsResolved
+                    !isLocked && allStepsResolved
                       ? "text-emerald-700 dark:text-emerald-400"
                       : isCurrent
                         ? "text-amber-700 dark:text-amber-400"
                         : "text-muted-foreground",
                   )}
                 >
-                  {summary.resolvedCount}/{stage.microSteps.length}{" "}
-                  {summary.pendingCount > 0
-                    ? `· ${summary.pendingCount} pendente(s)`
-                    : "· concluída"}
+                  {isLocked
+                    ? "Aguardando fase"
+                    : `${summary.resolvedCount}/${stage.microSteps.length} ${
+                        summary.pendingCount > 0
+                          ? `· ${summary.pendingCount} pendente(s)`
+                          : "· concluída"
+                      }`}
                 </p>
               </div>
             </button>

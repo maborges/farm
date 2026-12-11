@@ -13,7 +13,6 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogB
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { ScrollArea } from "@/components/ui/scroll-area";
 import { cn } from "@/lib/utils";
 import { Plus, Pencil, Trash2, TrendingUp, TrendingDown, AlertTriangle, DollarSign, XCircle, Save } from "lucide-react";
 import { toast } from "sonner";
@@ -227,7 +226,8 @@ function ItemModal({
 
     const qtt = useWatch({ control, name: "quantidade" }) || 0;
     const custoManual = useWatch({ control, name: "custo_unitario" }) || 0;
-    const unit = isManual ? custoManual : item?.custo_unitario_efetivo ?? 0;
+    const editaCustoNaCriacao = !item && origemTipo === "PRODUTO";
+    const unit = isManual || editaCustoNaCriacao ? custoManual : item?.custo_unitario_efetivo ?? 0;
     const total = qtt * unit;
 
     const save = useMutation({
@@ -235,6 +235,12 @@ function ItemModal({
             const payload: ItemOrcamentoCreate = {
                 ...data,
                 cultivo_id: data.cultivo_id ?? (cultivos.length === 1 ? cultivos[0].id : null),
+                // A API captura o custo original do cadastro; o campo editável
+                // da tela é persistido como ajuste sobre esse snapshot.
+                custo_unitario: data.origem_tipo === "MANUAL" ? data.custo_unitario : null,
+                custo_unitario_ajustado: data.origem_tipo === "MANUAL"
+                    ? null
+                    : data.custo_unitario ?? null,
             };
             return item
                 ? apiFetch(`/agricola/planejamento/safras/${safraId}/itens/${item.id}`, {
@@ -260,15 +266,16 @@ function ItemModal({
         (data) => save.mutate(data),
         (errors) => {
             console.error("Erros de validação:", JSON.stringify(errors, null, 2));
-            toast.error("Preencha todos os campos obrigatórios corretamente.");
+            const primeiroErro = Object.values(errors).find((erro) => erro?.message)?.message;
+            toast.error(typeof primeiroErro === "string" ? primeiroErro : "Revise os campos destacados antes de salvar.");
         }
     );
 
     return (
         <Dialog open={open} onOpenChange={onClose}>
-            <DialogContent className="max-w-lg p-0 gap-0">
-                <form onSubmit={onSubmit} className="flex flex-col min-h-0">
-                    <DialogHeader className="px-6 py-6 border-b">
+            <DialogContent className="max-w-lg">
+                <form onSubmit={onSubmit} className="flex min-h-0 flex-1 flex-col gap-6">
+                    <DialogHeader>
                         <div className="flex items-center gap-2.5">
                             <div className="size-8 rounded-sm bg-primary/10 flex items-center justify-center">
                                 <DollarSign className="size-4 text-primary" />
@@ -281,8 +288,7 @@ function ItemModal({
                             </div>
                         </div>
                     </DialogHeader>
-                    <ScrollArea className="flex-1 max-h-[65vh]">
-                        <DialogBody className="flex flex-col gap-4 py-6">
+                    <DialogBody className="flex flex-col gap-4">
                             <div className="grid gap-1.5">
                             <Label className="text-xs font-medium">Categoria</Label>
                             <Controller
@@ -337,7 +343,7 @@ function ItemModal({
                         {cultivos.length === 1 && (
                             <div className="grid gap-1.5">
                                 <Label className="text-xs font-medium">Cultivo</Label>
-                                <div className="h-9 rounded-sm border bg-muted/40 px-3 text-xs flex items-center text-muted-foreground">
+                                <div className="h-8 rounded-sm border bg-muted/40 px-3 text-xs flex items-center text-muted-foreground">
                                     {cultivos[0].cultura}{cultivos[0].cultivar_nome ? ` · ${cultivos[0].cultivar_nome}` : ""}
                                 </div>
                                 <input type="hidden" {...register("cultivo_id")} />
@@ -363,9 +369,9 @@ function ItemModal({
                                             // usuário (Select fica disabled em modo de edição).
                                             if (value === "MANUAL") {
                                                 setValue("origem_id", null);
-                                            } else {
-                                                setValue("custo_unitario", null);
                                             }
+                                            setValue("custo_unitario", null);
+                                            setValue("custo_unitario_ajustado", null);
                                         }}
                                         disabled={!!item}
                                     >
@@ -405,7 +411,15 @@ function ItemModal({
                                             return (
                                                 <ProdutoCombobox
                                                     value={field.value ?? ""}
-                                                    onChange={(val) => field.onChange(val || null)}
+                                                    onChange={(val) => {
+                                                        field.onChange(val || null);
+                                                        setValue("custo_unitario", null);
+                                                    }}
+                                                    onSelectProduto={(produto) => setValue(
+                                                        "custo_unitario",
+                                                        produto.preco_medio == null ? null : Number(produto.preco_medio),
+                                                        { shouldValidate: true },
+                                                    )}
                                                 />
                                             );
                                         }
@@ -461,27 +475,30 @@ function ItemModal({
                                         />
                                     )}
                                 />
-                                <Input {...register("unidade")} placeholder="kg, sc, L" className="h-9 text-sm text-center" />
+                                <Input {...register("unidade")} placeholder="kg, sc, L" className="text-center" />
                             </div>
                             {errors.unidade && <p className="text-destructive text-[10px]">{errors.unidade.message as string}</p>}
                         </div>
                         <div className="grid grid-cols-2 gap-3 items-start">
                             <div className="grid gap-1.5">
                                 <Label className="text-xs font-medium">Qtd.</Label>
-                                <Input type="number" step="0.01" className="tabular-nums" {...register("quantidade", { setValueAs: (v) => v === "" || isNaN(Number(v)) ? null : Number(v) })} placeholder="0" />
+                                <Input type="number" min="0.01" step="0.01" className="tabular-nums" {...register("quantidade", { setValueAs: (v) => v === "" || isNaN(Number(v)) ? null : Number(v) })} placeholder="0" />
                                 {errors.quantidade && <p className="text-destructive text-[10px]">{errors.quantidade.message as string}</p>}
                             </div>
                             <div className="grid gap-1.5">
-                                {isManual ? (
+                                {isManual || editaCustoNaCriacao ? (
                                     <>
-                                        <Label className="text-xs font-medium">Custo Unit. (R$)</Label>
-                                        <Input type="number" step="0.01" className="tabular-nums" {...register("custo_unitario", { setValueAs: (v) => v === "" || isNaN(Number(v)) ? null : Number(v) })} placeholder="0,00" />
+                                        <Label className="text-xs font-medium">Custo unitário (R$)</Label>
+                                        <Input type="number" min="0.01" step="0.01" className="tabular-nums" {...register("custo_unitario", { setValueAs: (v) => v === "" || isNaN(Number(v)) ? null : Number(v) })} placeholder="0,00" />
                                         {errors.custo_unitario && <p className="text-destructive text-[10px]">{errors.custo_unitario.message as string}</p>}
+                                        {editaCustoNaCriacao && !errors.custo_unitario && (
+                                            <p className="text-[10px] text-muted-foreground">Preenchido com o preço médio do produto; você pode alterá-lo.</p>
+                                        )}
                                     </>
                                 ) : (
                                     <>
                                         <Label className="text-xs font-medium">Custo capturado (R$)</Label>
-                                        <div className="h-9 rounded-sm border bg-muted/40 px-3 text-xs flex items-center text-muted-foreground tabular-nums">
+                                        <div className="h-8 rounded-sm border bg-muted/40 px-3 text-xs flex items-center text-muted-foreground tabular-nums">
                                             {item ? brl(item.custo_unitario_snapshot ?? 0) : "capturado ao salvar"}
                                         </div>
                                     </>
@@ -493,6 +510,7 @@ function ItemModal({
                                 <Label className="text-xs font-medium">Ajuste manual (R$) <span className="text-[10px] text-muted-foreground">(opcional, não altera o cadastro mestre)</span></Label>
                                 <Input
                                     type="number"
+                                    min="0.01"
                                     step="0.01"
                                     {...register("custo_unitario_ajustado", { setValueAs: (v) => v === "" || isNaN(Number(v)) ? null : Number(v) })}
                                     placeholder={`Padrão: ${brl(item.custo_unitario_snapshot ?? 0)}`}
@@ -510,13 +528,12 @@ function ItemModal({
                             <Textarea {...register("observacoes")} rows={2} />
                         </div>
                     </DialogBody>
-                    </ScrollArea>
-                    <DialogFooter className="px-6 py-4 border-t bg-muted/50">
+                    <DialogFooter>
                         <Button variant="outline" size="sm" onClick={onClose} type="button">
                             <XCircle className="size-3.5 mr-1.5" />
                             Cancelar
                         </Button>
-                        <Button size="sm" type="submit" disabled={save.isPending}>
+                        <Button variant="outline" size="sm" type="submit" disabled={save.isPending}>
                             <Save className="size-3.5 mr-1.5" />
                             {save.isPending ? "Salvando…" : "Salvar"}
                         </Button>

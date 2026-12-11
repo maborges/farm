@@ -1,0 +1,81 @@
+{
+  "title": "05.9 - Na Prática (Fase 2): Plantar e Comprar",
+  "voice": "pt-BR-ThalitaMultilingualNeural",
+  "intro_seconds": 4.0,
+  "outro_seconds": 4.0,
+  "total_duration": 110.616,
+  "scenes": [
+    {
+      "id": "cena-01-saudacao",
+      "audio": "audio/cena-01-saudacao.mp3",
+      "duration": 13.152,
+      "pause_after": 0.6,
+      "start": 4.0,
+      "end": 17.152,
+      "text": "Bem-vindo à plataforma DeepFarms! Antes de entrar no Preparo do Solo e no Plantio, vamos ver a rotina diária da fazenda: como transformar o planejamento em Ordem de Serviço, enviar para o pessoal no campo e acompanhar tudo."
+    },
+    {
+      "id": "cena-02-tarefas-safra",
+      "audio": "audio/cena-02-tarefas-safra.mp3",
+      "duration": 14.784,
+      "pause_after": 0.6,
+      "start": 17.752,
+      "end": 32.536,
+      "text": "Dentro da safra, acessamos Tarefas da Safra. Aqui ficam as atividades criadas manualmente ou pelo Planejamento Operacional. Você pode criar uma Nova Tarefa para o dia, aprovar o que está pendente e clicar em Gerar Ordem de Serviço."
+    },
+    {
+      "id": "cena-03-nova-tarefa-os",
+      "audio": "audio/cena-03-nova-tarefa-os.mp3",
+      "duration": 8.76,
+      "pause_after": 0.6,
+      "start": 33.136,
+      "end": 41.896,
+      "text": "Ao criar a tarefa e gerar a Ordem de Serviço, ela muda para Em Execução e fica vinculada ao talhão e à safra, pronta para ir para a equipe de campo."
+    },
+    {
+      "id": "cena-04-campo-dispositivos",
+      "audio": "audio/cena-04-campo-dispositivos.mp3",
+      "duration": 14.088,
+      "pause_after": 0.6,
+      "start": 42.496,
+      "end": 56.584,
+      "text": "No Módulo Campo, em Dispositivos de Campo, você cadastra o celular ou tablet de cada operador e gera um código de ativação. Assim, o operador trabalha no talhão mesmo sem internet e sincroniza os dados quando voltar a ter sinal."
+    },
+    {
+      "id": "cena-05-campo-tarefas",
+      "audio": "audio/cena-05-campo-tarefas.mp3",
+      "duration": 12.576,
+      "pause_after": 0.6,
+      "start": 57.184,
+      "end": 69.76,
+      "text": "Já em Tarefas de Campo, o gerente ou encarregado acompanha todas as Ordens de Serviço da fazenda em um só painel, filtrando por safra, talhão, fase e status: Pendente, Em Execução ou Concluída."
+    },
+    {
+      "id": "cena-06-programar-operador",
+      "audio": "audio/cena-06-programar-operador.mp3",
+      "duration": 11.088,
+      "pause_after": 0.6,
+      "start": 70.36,
+      "end": 81.448,
+      "text": "Clicando em Nova Tarefa de Campo, você programa o serviço do dia, escolhe o talhão, define a data e atribui diretamente ao Operador responsável — garantindo clareza do que fazer no campo."
+    },
+    {
+      "id": "cena-07-retorno-safra",
+      "audio": "audio/cena-07-retorno-safra.mp3",
+      "duration": 11.64,
+      "pause_after": 0.6,
+      "start": 82.048,
+      "end": 93.688,
+      "text": "Quando o operador conclui o trabalho no campo, o apontamento retorna para Operações da Safra. Aí basta clicar em Concluir para conferir os lotes do estoque e apropriar o custo automaticamente."
+    },
+    {
+      "id": "cena-08-encerramento",
+      "audio": "audio/cena-08-encerramento.mp3",
+      "duration": 11.928,
+      "pause_after": 0.4,
+      "start": 94.288,
+      "end": 106.216,
+      "text": "Com essa rotina diária clara, você controla sua produção do escritório ao talhão sem papel e sem retrabalho. Nos próximos vídeos, vamos usar esse fluxo em cada fase da safra. Até lá!"
+    }
+  ]
+}

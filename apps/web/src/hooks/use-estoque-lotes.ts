@@ -26,40 +26,18 @@ export interface EstoqueLotesResponse {
   lotes: LoteItem[];
 }
 
-function createEmptyResponse(safraId: string): EstoqueLotesResponse {
-  return {
-    safra_id: safraId,
-    total_lotes: 0,
-    lotes: [],
-  };
-}
-
-function isNotFoundError(error: unknown) {
-  if (!(error instanceof Error)) return false;
-  return error.message.includes('Not Found') || error.message.includes('404');
-}
-
 export function useEstoqueLotes(safraId: string, depositoId?: string) {
   return useQuery({
-    queryKey: ['estoque-lotes', safraId, depositoId],
+    queryKey: ['estoque-lotes-safra-v2', safraId, depositoId],
     queryFn: async () => {
       const params = new URLSearchParams();
       if (depositoId) params.append('deposito_id', depositoId);
 
       const queryString = params.toString();
       const url = queryString
-        ? `/agricola/safras/${safraId}/estoque/lotes?${queryString}`
-        : `/agricola/safras/${safraId}/estoque/lotes`;
-
-      try {
-        const data = await apiFetch(url, { suppressErrorLog: true });
-        return data as EstoqueLotesResponse;
-      } catch (error) {
-        if (isNotFoundError(error)) {
-          return createEmptyResponse(safraId);
-        }
-        throw error;
-      }
+        ? `/safras/${safraId}/estoque/lotes?${queryString}`
+        : `/safras/${safraId}/estoque/lotes`;
+      return apiFetch<EstoqueLotesResponse>(url);
     },
     enabled: !!safraId,
     retry: false,

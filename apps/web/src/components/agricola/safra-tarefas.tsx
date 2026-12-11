@@ -193,7 +193,9 @@ export function SafraTarefas({
 
     const { register, handleSubmit, reset, control } = useForm({
         defaultValues: {
-            tipo: "MANUAL",
+            // `tipo` descreve a operação agronômica; a origem manual é enviada
+            // separadamente em `origem` pelo backend.
+            tipo: "OUTRO",
             prioridade: "MEDIA",
             criticidade: "NORMAL",
             descricao: "",

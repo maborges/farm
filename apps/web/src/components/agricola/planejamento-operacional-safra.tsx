@@ -56,6 +56,7 @@ interface PlanoItem {
 interface Insumo {
     id: string;
     produto_id: string;
+    deposito_id: string | null;
     unidade_dose: string;
     quantidade_planejada: number;
     quantidade_disponivel_snapshot: number | null;
@@ -730,6 +731,12 @@ function PlanoItemPanel({
         enabled: insumos.length > 0,
     });
 
+    const { data: depositos = [] } = useQuery<Deposito[]>({
+        queryKey: ["estoque-depositos"],
+        queryFn: () => apiFetch("/estoque/depositos"),
+        enabled: insumos.length > 0,
+    });
+
     const { data: maoObra = [] } = useQuery<MaoObra[]>({
         queryKey: ["plano-mao-obra", item.id],
         queryFn: () => apiFetch(`/agricola/planejamento-operacional/${planoId}/tarefas/${item.id}/mao-obra`),
@@ -775,6 +782,16 @@ function PlanoItemPanel({
             apiFetch(`/agricola/planejamento-operacional/${planoId}/tarefas/${item.id}/insumos/${insumoId}/solicitar-compra`, { method: "POST" }),
         onSuccess: () => qc.invalidateQueries({ queryKey: ["plano-insumos", item.id] }),
         onError: (err: Error) => toast.error(err.message),
+    });
+
+    const definirDeposito = useMutation({
+        mutationFn: ({ insumoId, depositoId }: { insumoId: string; depositoId: string }) =>
+            apiFetch(`/agricola/planejamento-operacional/${planoId}/tarefas/${item.id}/insumos/${insumoId}`, {
+                method: "PATCH",
+                body: JSON.stringify({ deposito_id: depositoId }),
+            }),
+        onSuccess: () => qc.invalidateQueries({ queryKey: ["plano-insumos", item.id] }),
+        onError: (err: Error) => toast.error("Não foi possível definir o depósito.", { description: err.message }),
     });
 
     const removerInsumo = useMutation({
@@ -878,6 +895,7 @@ function PlanoItemPanel({
                                             <TableHead>Qtd.</TableHead>
                                             <TableHead>Disponível</TableHead>
                                             <TableHead>Faltante</TableHead>
+                                            <TableHead>Depósito para compra</TableHead>
                                             <TableHead className="text-right">Custo total</TableHead>
                                             {!somenteLeitura && !itemBloqueado && <TableHead className="text-right w-32">Ações</TableHead>}
                                         </TableRow>
@@ -892,6 +910,28 @@ function PlanoItemPanel({
                                                 </TableCell>
                                                 <TableCell className={cn((i.quantidade_faltante ?? 0) > 0 && "text-destructive")}>
                                                     {i.quantidade_faltante ?? 0}
+                                                </TableCell>
+                                                <TableCell className="min-w-48">
+                                                    {(i.quantidade_faltante ?? 0) > 0 && !somenteLeitura && !itemBloqueado ? (
+                                                        <Select
+                                                            value={i.deposito_id ?? ""}
+                                                            onValueChange={(depositoId) => definirDeposito.mutate({ insumoId: i.id, depositoId })}
+                                                            disabled={definirDeposito.isPending || solicitarCompra.isPending}
+                                                        >
+                                                            <SelectTrigger className="h-8 text-xs">
+                                                                <SelectValue placeholder="Selecione o depósito" />
+                                                            </SelectTrigger>
+                                                            <SelectContent>
+                                                                {depositos.map((deposito) => (
+                                                                    <SelectItem key={deposito.id} value={deposito.id}>{deposito.nome}</SelectItem>
+                                                                ))}
+                                                            </SelectContent>
+                                                        </Select>
+                                                    ) : (
+                                                        <span className="text-xs text-muted-foreground">
+                                                            {depositos.find((deposito) => deposito.id === i.deposito_id)?.nome ?? "—"}
+                                                        </span>
+                                                    )}
                                                 </TableCell>
                                                 <TableCell className="text-right">
                                                     {brl(i.custo_total_estimado)}
@@ -955,11 +995,16 @@ function PlanoItemPanel({
                                                                                 size="icon" variant="ghost" className="size-7"
                                                                                 aria-label="Solicitar compra da falta"
                                                                                 onClick={() => solicitarCompra.mutate(i.id)}
+                                                                            disabled={!i.deposito_id || solicitarCompra.isPending}
                                                                             >
                                                                                 <ShoppingCart className="size-3.5" />
                                                                             </Button>
                                                                         </TooltipTrigger>
-                                                                        <TooltipContent>Solicitar compra da quantidade que falta em estoque para este insumo.</TooltipContent>
+                                                                        <TooltipContent>
+                                                                            {i.deposito_id
+                                                                                ? "Solicitar compra da quantidade que falta em estoque para este insumo."
+                                                                                : "Selecione o depósito de destino antes de solicitar a compra."}
+                                                                        </TooltipContent>
                                                                     </Tooltip>
                                                                 </TooltipProvider>
                                                             )}

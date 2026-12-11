@@ -40,6 +40,8 @@ TAREFA_TIPO_PARA_OPERACAO_TIPO: dict[str, str] = {
     "PULVERIZACAO": "PULVERIZAÇÃO",
     "IRRIGACAO": "IRRIGAÇÃO",
     "COLHEITA": "COLHEITA",
+    # Tarefas manuais podem usar MANUAL como tipo; a OS exige um tipo canônico.
+    "MANUAL": "OUTROS",
     "OUTRO": "OUTROS",
     # Tipo consolidado gerado por analises_solo/service.py quando a tarefa junta
     # mais de uma necessidade (ex.: calagem + adubação fosfatada/potássica/
@@ -120,11 +122,7 @@ class TarefaService:
 
     async def criar(self, safra_id: uuid.UUID, dados: TarefaCreate, user_id: uuid.UUID | None = None) -> SafraTarefa:
         if dados.talhao_id is None:
-            raise BusinessRuleError(
-                "Tarefa sem talhão definido não pode ser criada por este endpoint. "
-                "Use talhoes_ids (fan-out multi-talhão) via POST /agricola/tarefas/{safra_id}/multi-talhao "
-                "ou informe um talhao_id único."
-            )
+            raise BusinessRuleError("Escolha um talhão para esta tarefa antes de salvar.")
         # Idempotência: para tarefas originadas de análise de solo, evita duplicar
         # a mesma recomendação (tenant + analise_solo_id + safra + talhão + tipo)
         # quando já existe uma tarefa ativa equivalente.

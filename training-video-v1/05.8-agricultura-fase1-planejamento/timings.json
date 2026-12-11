@@ -1,0 +1,108 @@
+{
+  "title": "05.8 - Na Prática (Fase 1): Planejar e Orçar",
+  "voice": "pt-BR-ThalitaMultilingualNeural",
+  "intro_seconds": 4.0,
+  "outro_seconds": 4.0,
+  "total_duration": 173.424,
+  "scenes": [
+    {
+      "id": "cena-01-saudacao",
+      "audio": "audio/cena-01-saudacao.mp3",
+      "duration": 12.432,
+      "pause_after": 0.6,
+      "start": 4.0,
+      "end": 16.432,
+      "text": "Bem-vindo de volta à plataforma DeepFarms! Nesta aula da Fase 1, Planejar e Orçar, vamos percorrer a Sequência Operacional da safra e detalhar cada página, o que é obrigatório e o que é opcional."
+    },
+    {
+      "id": "cena-02-visao-etapa1",
+      "audio": "audio/cena-02-visao-etapa1.mp3",
+      "duration": 19.224,
+      "pause_after": 0.6,
+      "start": 17.032,
+      "end": 36.256,
+      "text": "Na aba Planejar, o passo 1 ponto 1, Confirmar talhões e meta de colheita, é obrigatório. Já os passos 1 ponto 2, 1 ponto 3 e 1 ponto 4 são opcionais — você pode preencher ou clicar em Dispensar. Observe que as próximas etapas ficam bloqueadas com cadeado até você avançar a fase da safra."
+    },
+    {
+      "id": "cena-03-revisar-cultivos",
+      "audio": "audio/cena-03-revisar-cultivos.mp3",
+      "duration": 14.976,
+      "pause_after": 0.6,
+      "start": 36.856,
+      "end": 51.832,
+      "text": "Clicamos em Revisar cultivos e áreas. Veja que os dois talhões de Café que escolhemos na criação da safra já aparecem aqui com sua área e participação. Se precisar ajustar hectares ou adicionar outro talhão, é só editar nesta tela."
+    },
+    {
+      "id": "cena-04-analise-solo",
+      "audio": "audio/cena-04-analise-solo.mp3",
+      "duration": 13.224,
+      "pause_after": 0.6,
+      "start": 52.432,
+      "end": 65.656,
+      "text": "Voltando ao Painel, clicamos em Ver análises de solo. Aqui ficam os laudos dos talhões da safra, com pH e saturação por bases, para você clicar em Nova Análise ou consultar o módulo completo antes de adubar."
+    },
+    {
+      "id": "cena-05-orcamento",
+      "audio": "audio/cena-05-orcamento.mp3",
+      "duration": 12.192,
+      "pause_after": 0.6,
+      "start": 66.256,
+      "end": 78.448,
+      "text": "Em seguida abrimos o Orçamento da Safra. No topo ficam os indicadores de custo previsto, realizado, desvio e receita esperada, seguidos pelo resumo por categoria e pela lista de itens."
+    },
+    {
+      "id": "cena-06-orcamento-dialog",
+      "audio": "audio/cena-06-orcamento-dialog.mp3",
+      "duration": 15.552,
+      "pause_after": 0.6,
+      "start": 79.048,
+      "end": 94.6,
+      "text": "Ao clicar em Adicionar item, você escolhe a categoria, o cultivo, a descrição e a origem do custo — que pode ser manual ou puxar direto de produto, máquina, pessoa ou serviço — além de unidade, quantidade e custo unitário para compor sua meta financeira."
+    },
+    {
+      "id": "cena-07-planejamento-op",
+      "audio": "audio/cena-07-planejamento-op.mp3",
+      "duration": 12.792,
+      "pause_after": 0.6,
+      "start": 95.2,
+      "end": 107.992,
+      "text": "Agora abrimos o Planejamento operacional, onde você agrupa tarefas aprovadas para prever insumos, mão de obra e compras em lote. Em Novo plano, você define nome, datas previstas e observações."
+    },
+    {
+      "id": "cena-08-planejamento-detalhes",
+      "audio": "audio/cena-08-planejamento-detalhes.mp3",
+      "duration": 17.136,
+      "pause_after": 0.6,
+      "start": 108.592,
+      "end": 125.728,
+      "text": "Abrindo um plano existente, você clica em Adicionar tarefa para vincular as tarefas aprovadas da safra. O Planejamento Operacional é a fonte única para reservar saldo disponível em estoque, consolidar o que falta em Solicitações de Compra e gerar as Ordens de Serviço que vão para o campo."
+    },
+    {
+      "id": "cena-09-precisa-atencao",
+      "audio": "audio/cena-09-precisa-atencao.mp3",
+      "duration": 16.128,
+      "pause_after": 0.6,
+      "start": 126.328,
+      "end": 142.456,
+      "text": "Por fim, no final da página fica o bloco Precisa de atenção, com o checklist da fase atual. Ele mostra os itens obrigatórios para liberar o avanço da safra, e o botão Assumir permite que você se torne o responsável pela pendência para resolvê-la e destravar a próxima etapa."
+    },
+    {
+      "id": "cena-10-bloqueio-avanco",
+      "audio": "audio/cena-10-bloqueio-avanco.mp3",
+      "duration": 14.712,
+      "pause_after": 0.6,
+      "start": 143.056,
+      "end": 157.768,
+      "text": "Se você tentar clicar em Próxima Fase sem concluir os itens obrigatórios, o sistema exibe o aviso de Avanço Bloqueado. Você pode voltar e resolver o checklist ou marcar Forçar avanço, informando uma justificativa obrigatória para auditoria."
+    },
+    {
+      "id": "cena-11-encerramento",
+      "audio": "audio/cena-11-encerramento.mp3",
+      "duration": 10.656,
+      "pause_after": 0.4,
+      "start": 158.368,
+      "end": 169.024,
+      "text": "Com o planejamento revisado, avançamos para a Fase 2 na Linha do Tempo da Safra. Nos vemos no próximo vídeo, sobre a Fase 2: Preparo do Solo. Até lá!"
+    }
+  ]
+}

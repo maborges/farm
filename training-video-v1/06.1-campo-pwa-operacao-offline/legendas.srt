@@ -1,0 +1,99 @@
+1
+00:00:04,000 --> 00:00:06,820
+Bem-vindo ao Aplicativo de Campo DeepFarms!
+
+2
+00:00:06,820 --> 00:00:10,427
+Este é o aplicativo offline para celular e tablet que o
+
+3
+00:00:10,427 --> 00:00:14,296
+operador usa direto no talhão, mesmo sem sinal de internet.
+
+4
+00:00:14,896 --> 00:00:18,213
+Para ativar o aparelho, o operador digita o código gerado
+
+5
+00:00:18,213 --> 00:00:21,589
+no módulo Campo da retaguarda, cria um PIN pessoal de seis
+
+6
+00:00:21,589 --> 00:00:24,208
+dígitos e conclui o pareamento com segurança.
+
+7
+00:00:24,808 --> 00:00:28,710
+Na tela inicial, o operador acompanha o progresso do dia,
+
+8
+00:00:28,710 --> 00:00:32,544
+as pendências e acessa rapidamente Tarefas, Agricultura,
+
+9
+00:00:32,544 --> 00:00:35,488
+Pecuária, Caderno de Campo e Sincronização.
+
+10
+00:00:36,088 --> 00:00:39,836
+Em Tarefas, chegam todas as Ordens de Serviço da safra.
+
+11
+00:00:39,836 --> 00:00:43,516
+O operador confere o talhão, a máquina e os insumos, e
+
+12
+00:00:43,516 --> 00:00:47,128
+aponta início e conclusão mesmo estando sem internet.
+
+13
+00:00:47,728 --> 00:00:50,928
+Nos menus Agricultura e Caderno, a equipe consulta
+
+14
+00:00:50,928 --> 00:00:54,448
+talhões, registra ocorrências de pragas ou vistorias no
+
+15
+00:00:54,448 --> 00:00:57,136
+campo e confere as recomendações técnicas.
+
+16
+00:00:57,736 --> 00:01:01,196
+Tudo que é apontado offline fica guardado no celular.
+
+17
+00:01:01,196 --> 00:01:04,656
+Na tela de Sincronização, assim que o sinal volta, os
+
+18
+00:01:04,656 --> 00:01:08,704
+dados sobem automaticamente e atualizam a safra na retaguarda.
+
+19
+00:01:09,304 --> 00:01:12,349
+E no tablet, ideal para a cabine do trator ou da
+
+20
+00:01:12,349 --> 00:01:15,648
+colheitadeira, o aplicativo se adapta à tela maior —
+
+21
+00:01:15,648 --> 00:01:19,137
+mantendo Home, Tarefas, Agricultura e Sincronização com
+
+22
+00:01:19,137 --> 00:01:21,040
+leitura ampla para o operador.
+
+23
+00:01:21,640 --> 00:01:25,230
+Com o Aplicativo de Campo conectado à gestão da fazenda,
+
+24
+00:01:25,230 --> 00:01:28,564
+você elimina papel, retrabalho e atrasos no estoque.
+
+25
+00:01:28,564 --> 00:01:31,000
+Bom trabalho no campo e até a próxima!

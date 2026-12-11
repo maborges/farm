@@ -1,0 +1,63 @@
+1
+00:00:04,000 --> 00:00:06,954
+Bem-vindo de volta à plataforma DeepFarms!
+
+2
+00:00:06,954 --> 00:00:10,753
+Nesta aula da Fase 7, Encerrada, concluímos a safra na
+
+3
+00:00:10,753 --> 00:00:14,341
+etapa cinco, Fechar e Lucro, analisando o resultado
+
+4
+00:00:14,341 --> 00:00:16,240
+econômico real da operação.
+
+5
+00:00:16,840 --> 00:00:20,525
+Em Ver financeiro e DRE, comparamos o orçamento previsto
+
+6
+00:00:20,525 --> 00:00:22,894
+com tudo que foi realizado em campo:
+
+7
+00:00:22,894 --> 00:00:26,382
+insumos, operações, colheita e receitas, enxergando o
+
+8
+00:00:26,382 --> 00:00:28,816
+lucro líquido por hectare e por saca.
+
+9
+00:00:29,416 --> 00:00:32,479
+Também podemos abrir Cenários da Safra para simular
+
+10
+00:00:32,479 --> 00:00:35,603
+variações de produtividade e preço de venda, gerando
+
+11
+00:00:35,603 --> 00:00:38,967
+aprendizados concretos para planejar a próxima safra com
+
+12
+00:00:38,967 --> 00:00:40,048
+ainda mais margem.
+
+13
+00:00:40,648 --> 00:00:44,254
+Com a Linha do Tempo concluída em Encerrada, você domina
+
+14
+00:00:44,254 --> 00:00:47,796
+todo o ciclo da Agricultura — do planejamento ao lucro.
+
+15
+00:00:47,796 --> 00:00:51,402
+Nos vemos na próxima trilha, sobre o Aplicativo de Campo
+
+16
+00:00:51,402 --> 00:00:52,432
+offline. Até lá!

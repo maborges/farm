@@ -1,0 +1,99 @@
+{
+  "title": "05.9 - Na Prática (Fase 2): Plantar e Comprar",
+  "voice": "pt-BR-ThalitaMultilingualNeural",
+  "intro_seconds": 4.0,
+  "outro_seconds": 4.0,
+  "total_duration": 151.224,
+  "scenes": [
+    {
+      "id": "cena-01-saudacao",
+      "audio": "audio/cena-01-saudacao.mp3",
+      "duration": 13.536,
+      "pause_after": 0.6,
+      "start": 4.0,
+      "end": 17.536,
+      "text": "Bem-vindo de volta à plataforma DeepFarms! Nesta aula da Fase 2, Preparo do Solo, estamos na etapa Plantar e Comprar da Sequência Operacional, onde preparamos a área, compramos insumos e acompanhamos o custo real."
+    },
+    {
+      "id": "cena-02-visao-etapa2",
+      "audio": "audio/cena-02-visao-etapa2.mp3",
+      "duration": 14.544,
+      "pause_after": 0.6,
+      "start": 18.136,
+      "end": 32.68,
+      "text": "Observe na Linha do Tempo que a etapa Plantar e Comprar atende duas fases: Preparo do Solo e Plantio. Aqui ficam três passos principais: solicitar compras para a safra, lançar operações de campo e conferir as saídas de estoque."
+    },
+    {
+      "id": "cena-03-compras-safra",
+      "audio": "audio/cena-03-compras-safra.mp3",
+      "duration": 13.032,
+      "pause_after": 0.6,
+      "start": 33.28,
+      "end": 46.312,
+      "text": "Clicamos em Solicitar compra para a safra. Nesta tela acompanhamos todas as requisições vinculadas à safra, com situação Aberta, Atendida ou Cancelada, além do depósito de destino e histórico completo."
+    },
+    {
+      "id": "cena-04-compras-dialog",
+      "audio": "audio/cena-04-compras-dialog.mp3",
+      "duration": 14.304,
+      "pause_after": 0.6,
+      "start": 46.912,
+      "end": 61.216,
+      "text": "Ao clicar em Nova Solicitação, você escolhe o produto, o depósito de destino, a quantidade e a observação. Essa solicitação vai para o setor de compras e estoque, e quando atendida disponibiliza o insumo no almoxarifado da safra."
+    },
+    {
+      "id": "cena-04b-os-campo",
+      "audio": "audio/cena-04b-os-campo.mp3",
+      "duration": 13.056,
+      "pause_after": 0.6,
+      "start": 61.816,
+      "end": 74.872,
+      "text": "Com os insumos prontos, você gera a Ordem de Serviço em Tarefas da Safra e envia para o Módulo Campo. Em Tarefas de Campo, o operador recebe o serviço do dia no celular ou tablet e aponta a execução direto no talhão."
+    },
+    {
+      "id": "cena-05-operacao-plantio",
+      "audio": "audio/cena-05-operacao-plantio.mp3",
+      "duration": 18.456,
+      "pause_after": 0.6,
+      "start": 75.472,
+      "end": 93.928,
+      "text": "Voltando ao Painel, clicamos em Lançar operação. Em Execução por Fase vemos o custo total e as operações por fase. Em Nova Operação Executada desta Safra, você aponta o que já foi realizado em campo e clica em Conferir impacto e registrar para validar os lotes do estoque e o custo antes de confirmar."
+    },
+    {
+      "id": "cena-06-operacao-resultado",
+      "audio": "audio/cena-06-operacao-resultado.mp3",
+      "duration": 16.584,
+      "pause_after": 0.6,
+      "start": 94.528,
+      "end": 111.112,
+      "text": "Já as Ordens de Serviço vindas do Planejamento Operacional ficam como Planejadas e são efetivadas pelo botão Concluir na tabela. Após realizada, a operação bloqueia edição de valores e estoque — qualquer correção é feita via Estornar Execução com motivo obrigatório."
+    },
+    {
+      "id": "cena-07-estoque-safra",
+      "audio": "audio/cena-07-estoque-safra.mp3",
+      "duration": 13.344,
+      "pause_after": 0.6,
+      "start": 111.712,
+      "end": 125.056,
+      "text": "Por fim, em Ver estoque da safra, conferimos o saldo atual por depósito e os lotes consumidos, com número da nota fiscal, custo unitário e quantidade restante — garantindo rastreabilidade total do insumo até o talhão."
+    },
+    {
+      "id": "cena-08-precisa-atencao",
+      "audio": "audio/cena-08-precisa-atencao.mp3",
+      "duration": 8.688,
+      "pause_after": 0.6,
+      "start": 125.656,
+      "end": 134.344,
+      "text": "No final da página, o bloco Precisa de atenção traz o checklist de Preparo do Solo com os itens obrigatórios para liberar o avanço na Linha do Tempo."
+    },
+    {
+      "id": "cena-09-encerramento",
+      "audio": "audio/cena-09-encerramento.mp3",
+      "duration": 11.88,
+      "pause_after": 0.4,
+      "start": 134.944,
+      "end": 146.824,
+      "text": "Com as compras atendidas, o preparo do solo registrado e o estoque conferido, avançamos para o próximo passo. Nos vemos no próximo vídeo, sobre a Fase 3: Plantio. Até lá!"
+    }
+  ]
+}

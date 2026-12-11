@@ -1,0 +1,131 @@
+1
+00:00:04,000 --> 00:00:06,682
+Bem-vindo de volta à plataforma DeepFarms!
+
+2
+00:00:06,682 --> 00:00:09,938
+Nesta aula da Fase 3, Plantio, continuamos na etapa
+
+3
+00:00:09,938 --> 00:00:13,577
+Plantar e Comprar da Sequência Operacional para registrar
+
+4
+00:00:13,577 --> 00:00:17,536
+o plantio nos talhões e consolidar o custo inicial da lavoura.
+
+5
+00:00:18,136 --> 00:00:21,850
+Na Linha do Tempo estamos na fase Plantio, com a aba dois,
+
+6
+00:00:21,850 --> 00:00:25,500
+Plantar, ativa. Caso precise de sementes ou fertilizantes
+
+7
+00:00:25,500 --> 00:00:28,510
+extras, você usa Solicitar compra para a safra;
+
+8
+00:00:28,510 --> 00:00:32,416
+em seguida lança as operações de plantio e confere o estoque.
+
+9
+00:00:33,016 --> 00:00:36,365
+Antes de registrar a baixa, lembre-se do controle diário:
+
+10
+00:00:36,365 --> 00:00:39,597
+em Tarefas de Campo, a Ordem de Serviço de plantio fica
+
+11
+00:00:39,597 --> 00:00:42,887
+atribuída ao operador responsável para que ele execute e
+
+12
+00:00:42,887 --> 00:00:44,944
+aponte no talhão pelo Módulo Campo.
+
+13
+00:00:45,544 --> 00:00:47,365
+Clicamos em Lançar operação.
+
+14
+00:00:47,365 --> 00:00:51,072
+Em Execução por Fase vemos o acumulado de Preparo do Solo
+
+15
+00:00:51,072 --> 00:00:54,714
+e a aba Plantio. Ao clicar em Nova Operação desta Safra,
+
+16
+00:00:54,714 --> 00:00:58,421
+você aponta o plantio executado e confere os lotes FIFO e
+
+17
+00:00:58,421 --> 00:01:01,024
+o custo total antes de baixar o estoque.
+
+18
+00:01:01,624 --> 00:01:05,158
+Se o plantio veio de uma Ordem de Serviço do Planejamento
+
+19
+00:01:05,158 --> 00:01:08,382
+Operacional, basta clicar em Concluir na tabela para
+
+20
+00:01:08,382 --> 00:01:11,854
+efetivar a baixa. Operações realizadas protegem os dados
+
+21
+00:01:11,854 --> 00:01:14,954
+econômicos contra edição direta, exigindo Estornar
+
+22
+00:01:14,954 --> 00:01:17,560
+Execução com motivo caso precise corrigir.
+
+23
+00:01:18,160 --> 00:01:21,239
+Em Ver estoque da safra, confirmamos as novas baixas
+
+24
+00:01:21,239 --> 00:01:24,259
+aplicadas pelo plantio e o saldo atualizado de cada
+
+25
+00:01:24,259 --> 00:01:27,575
+depósito e lote, garantindo controle completo do que foi
+
+26
+00:01:27,575 --> 00:01:29,056
+comprado versus aplicado.
+
+27
+00:01:29,656 --> 00:01:32,792
+No final do painel, o bloco Precisa de atenção exibe o
+
+28
+00:01:32,792 --> 00:01:35,928
+checklist específico da fase de Plantio — com os itens
+
+29
+00:01:35,928 --> 00:01:39,296
+obrigatórios para liberar o avanço para Desenvolvimento na
+
+30
+00:01:39,296 --> 00:01:40,168
+Linha do Tempo.
+
+31
+00:01:40,768 --> 00:01:44,992
+Com o plantio registrado e conferido, sua lavoura entra em
+
+32
+00:01:44,992 --> 00:01:48,925
+formação no campo. Nos vemos no próximo vídeo, sobre a
+
+33
+00:01:48,925 --> 00:01:51,256
+Fase 4: Desenvolvimento. Até lá!

@@ -66,48 +66,11 @@ export interface MovimentacaoFilters {
   offset?: number;
 }
 
-function createEmptySaldoResponse(safraId: string): EstoqueResumoResponse {
-  return {
-    safra_id: safraId,
-    total_produtos_ativos: 0,
-    total_depositos: 0,
-    depositos: [],
-  };
-}
-
-function createEmptyMovimentacaoResponse(safraId: string): MovimentacaoResponse {
-  return {
-    safra_id: safraId,
-    movimentacoes: [],
-    total: 0,
-    limit: 100,
-    offset: 0,
-  };
-}
-
-function isNotFoundError(error: unknown) {
-  if (!(error instanceof Error)) return false;
-  return error.message.includes('Not Found') || error.message.includes('404');
-}
-
 // Hook for saldo
 export function useEstoqueSaldo(safraId: string) {
   return useQuery({
-    queryKey: ['estoque-saldo', safraId],
-    queryFn: async () => {
-      try {
-        const data = await apiFetch(
-          `/agricola/safras/${safraId}/estoque/saldo`,
-          { suppressErrorLog: true }
-        );
-        return data as EstoqueResumoResponse;
-      } catch (error) {
-        if (isNotFoundError(error)) {
-          return createEmptySaldoResponse(safraId);
-        }
-        throw error;
-      }
-    },
+    queryKey: ['estoque-saldo-safra-v2', safraId],
+    queryFn: () => apiFetch<EstoqueResumoResponse>(`/safras/${safraId}/estoque/saldo`),
     enabled: !!safraId,
     retry: false,
     staleTime: 5 * 60 * 1000, // 5 minutes
@@ -122,7 +85,7 @@ export function useEstoqueMovimentacoes(
   const queryClient = useQueryClient();
 
   const query = useQuery({
-    queryKey: ['estoque-movimentacoes', safraId, filters],
+    queryKey: ['estoque-movimentacoes-safra-v2', safraId, filters],
     queryFn: async () => {
       const params = new URLSearchParams();
 
@@ -136,18 +99,9 @@ export function useEstoqueMovimentacoes(
 
       const queryString = params.toString();
       const url = queryString
-        ? `/agricola/safras/${safraId}/estoque/movimentacoes?${queryString}`
-        : `/agricola/safras/${safraId}/estoque/movimentacoes`;
-
-      try {
-        const data = await apiFetch(url, { suppressErrorLog: true });
-        return data as MovimentacaoResponse;
-      } catch (error) {
-        if (isNotFoundError(error)) {
-          return createEmptyMovimentacaoResponse(safraId);
-        }
-        throw error;
-      }
+        ? `/safras/${safraId}/estoque/movimentacoes?${queryString}`
+        : `/safras/${safraId}/estoque/movimentacoes`;
+      return apiFetch<MovimentacaoResponse>(url);
     },
     enabled: !!safraId,
     retry: false,
@@ -156,7 +110,7 @@ export function useEstoqueMovimentacoes(
 
   const refetch = useCallback(() => {
     queryClient.invalidateQueries({
-      queryKey: ['estoque-movimentacoes', safraId],
+      queryKey: ['estoque-movimentacoes-safra-v2', safraId],
     });
   }, [queryClient, safraId]);
 

@@ -1,0 +1,171 @@
+1
+00:00:04,000 --> 00:00:06,707
+Bem-vindo de volta à plataforma DeepFarms!
+
+2
+00:00:06,707 --> 00:00:10,252
+Nesta aula da Fase 2, Preparo do Solo, estamos na etapa
+
+3
+00:00:10,252 --> 00:00:13,346
+Plantar e Comprar da Sequência Operacional, onde
+
+4
+00:00:13,346 --> 00:00:17,536
+preparamos a área, compramos insumos e acompanhamos o custo real.
+
+5
+00:00:18,136 --> 00:00:21,723
+Observe na Linha do Tempo que a etapa Plantar e Comprar
+
+6
+00:00:21,723 --> 00:00:24,658
+atende duas fases: Preparo do Solo e Plantio.
+
+7
+00:00:24,658 --> 00:00:26,875
+Aqui ficam três passos principais:
+
+8
+00:00:26,875 --> 00:00:30,593
+solicitar compras para a safra, lançar operações de campo
+
+9
+00:00:30,593 --> 00:00:32,680
+e conferir as saídas de estoque.
+
+10
+00:00:33,280 --> 00:00:36,044
+Clicamos em Solicitar compra para a safra.
+
+11
+00:00:36,044 --> 00:00:39,796
+Nesta tela acompanhamos todas as requisições vinculadas à
+
+12
+00:00:39,796 --> 00:00:43,613
+safra, com situação Aberta, Atendida ou Cancelada, além do
+
+13
+00:00:43,613 --> 00:00:46,312
+depósito de destino e histórico completo.
+
+14
+00:00:46,912 --> 00:00:50,456
+Ao clicar em Nova Solicitação, você escolhe o produto, o
+
+15
+00:00:50,456 --> 00:00:53,557
+depósito de destino, a quantidade e a observação.
+
+16
+00:00:53,557 --> 00:00:57,165
+Essa solicitação vai para o setor de compras e estoque, e
+
+17
+00:00:57,165 --> 00:01:01,216
+quando atendida disponibiliza o insumo no almoxarifado da safra.
+
+18
+00:01:01,816 --> 00:01:05,187
+Com os insumos prontos, você gera a Ordem de Serviço em
+
+19
+00:01:05,187 --> 00:01:07,945
+Tarefas da Safra e envia para o Módulo Campo.
+
+20
+00:01:07,945 --> 00:01:11,500
+Em Tarefas de Campo, o operador recebe o serviço do dia no
+
+21
+00:01:11,500 --> 00:01:14,872
+celular ou tablet e aponta a execução direto no talhão.
+
+22
+00:01:15,472 --> 00:01:18,465
+Voltando ao Painel, clicamos em Lançar operação.
+
+23
+00:01:18,465 --> 00:01:21,894
+Em Execução por Fase vemos o custo total e as operações
+
+24
+00:01:21,894 --> 00:01:25,261
+por fase. Em Nova Operação Executada desta Safra, você
+
+25
+00:01:25,261 --> 00:01:28,877
+aponta o que já foi realizado em campo e clica em Conferir
+
+26
+00:01:28,877 --> 00:01:32,369
+impacto e registrar para validar os lotes do estoque e o
+
+27
+00:01:32,369 --> 00:01:33,928
+custo antes de confirmar.
+
+28
+00:01:34,528 --> 00:01:38,199
+Já as Ordens de Serviço vindas do Planejamento Operacional
+
+29
+00:01:38,199 --> 00:01:41,870
+ficam como Planejadas e são efetivadas pelo botão Concluir
+
+30
+00:01:41,870 --> 00:01:45,415
+na tabela. Após realizada, a operação bloqueia edição de
+
+31
+00:01:45,415 --> 00:01:49,086
+valores e estoque — qualquer correção é feita via Estornar
+
+32
+00:01:49,086 --> 00:01:51,112
+Execução com motivo obrigatório.
+
+33
+00:01:51,712 --> 00:01:55,329
+Por fim, em Ver estoque da safra, conferimos o saldo atual
+
+34
+00:01:55,329 --> 00:01:58,696
+por depósito e os lotes consumidos, com número da nota
+
+35
+00:01:58,696 --> 00:02:02,250
+fiscal, custo unitário e quantidade restante — garantindo
+
+36
+00:02:02,250 --> 00:02:05,056
+rastreabilidade total do insumo até o talhão.
+
+37
+00:02:05,656 --> 00:02:08,788
+No final da página, o bloco Precisa de atenção traz o
+
+38
+00:02:08,788 --> 00:02:11,980
+checklist de Preparo do Solo com os itens obrigatórios
+
+39
+00:02:11,980 --> 00:02:14,344
+para liberar o avanço na Linha do Tempo.
+
+40
+00:02:14,944 --> 00:02:19,070
+Com as compras atendidas, o preparo do solo registrado e o
+
+41
+00:02:19,070 --> 00:02:22,627
+estoque conferido, avançamos para o próximo passo.
+
+42
+00:02:22,627 --> 00:02:25,686
+Nos vemos no próximo vídeo, sobre a Fase 3:
+
+43
+00:02:25,686 --> 00:02:26,824
+Plantio. Até lá!

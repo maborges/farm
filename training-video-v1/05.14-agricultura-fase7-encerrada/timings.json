@@ -1,0 +1,45 @@
+{
+  "title": "05.11 - Na Prática (Fases 4 e 5): Colher e Fechar",
+  "voice": "pt-BR-ThalitaMultilingualNeural",
+  "intro_seconds": 4.0,
+  "outro_seconds": 4.0,
+  "total_duration": 56.832,
+  "scenes": [
+    {
+      "id": "cena-01-saudacao",
+      "audio": "audio/cena-01-saudacao.mp3",
+      "duration": 12.24,
+      "pause_after": 0.6,
+      "start": 4.0,
+      "end": 16.24,
+      "text": "Bem-vindo de volta à plataforma DeepFarms! Nesta aula da Fase 7, Encerrada, concluímos a safra na etapa cinco, Fechar e Lucro, analisando o resultado econômico real da operação."
+    },
+    {
+      "id": "cena-02-financeiro-dre",
+      "audio": "audio/cena-02-financeiro-dre.mp3",
+      "duration": 11.976,
+      "pause_after": 0.6,
+      "start": 16.84,
+      "end": 28.816,
+      "text": "Em Ver financeiro e DRE, comparamos o orçamento previsto com tudo que foi realizado em campo: insumos, operações, colheita e receitas, enxergando o lucro líquido por hectare e por saca."
+    },
+    {
+      "id": "cena-03-cenarios",
+      "audio": "audio/cena-03-cenarios.mp3",
+      "duration": 10.632,
+      "pause_after": 0.6,
+      "start": 29.416,
+      "end": 40.048,
+      "text": "Também podemos abrir Cenários da Safra para simular variações de produtividade e preço de venda, gerando aprendizados concretos para planejar a próxima safra com ainda mais margem."
+    },
+    {
+      "id": "cena-04-encerramento",
+      "audio": "audio/cena-04-encerramento.mp3",
+      "duration": 11.784,
+      "pause_after": 0.4,
+      "start": 40.648,
+      "end": 52.432,
+      "text": "Com a Linha do Tempo concluída em Encerrada, você domina todo o ciclo da Agricultura — do planejamento ao lucro. Nos vemos na próxima trilha, sobre o Aplicativo de Campo offline. Até lá!"
+    }
+  ]
+}

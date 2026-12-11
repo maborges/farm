@@ -13,12 +13,19 @@ from agricola.operacoes.schemas import (
     InsumoOperacaoCreate,
     OperacaoAgricolaCreate,
     OperacaoAgricolaUpdate,
+    OperacaoConcluirRequest,
     OperacaoPorFaseKPI,
+    OperacaoPreviewInsumoResponse,
+    OperacaoPreviewLoteResponse,
+    OperacaoPreviewRequest,
+    OperacaoPreviewResponse,
     OperacaoTipoFaseCreate,
     OperacaoTipoFaseUpdate,
     SafraOperacoesPorFaseResponse,
 )
 from agricola.production_units.models import ProductionUnit
+from agricola.production_units.service import ProductionUnitService
+from agricola.cultivos.models import Cultivo, CultivoArea
 from agricola.safras.models import SAFRA_FASES_ORDEM
 from core.cadastros.propriedades.models import AreaRural
 from agricola.safras.models import Safra
@@ -252,15 +259,25 @@ class OperacaoService(BaseService[OperacaoAgricola]):
         return area_aplicada
 
     MENSAGEM_PRODUCTION_UNIT_AUSENTE = (
-        "Não é possível concluir a operação com custo sem uma unidade produtiva "
-        "econômica válida. Cadastre ou vincule a ProductionUnit da safra e do talhão."
+        "Não encontrei uma unidade produtiva compatível com a safra e o talhão desta operação. "
+        "Confira os vínculos do cultivo e do talhão."
     )
     MENSAGEM_PRODUCTION_UNIT_AMBIGUA = (
-        "Existem múltiplas ProductionUnit válidas para esta safra/talhão/cultivo. "
-        "Informe explicitamente a production_unit_id para evitar ambiguidade."
+        "Encontrei mais de uma unidade produtiva compatível com esta operação. "
+        "Revise os vínculos do cultivo e do talhão para identificar a unidade correta."
     )
 
-    async def _resolve_production_unit_id(self, dados: OperacaoAgricolaCreate) -> UUID | None:
+    async def _resolve_production_unit_id(
+        self,
+        *,
+        production_unit_id: UUID | None,
+        safra_id: UUID,
+        talhao_id: UUID,
+        cultivo_id: UUID | None,
+        status: str | None,
+        custo_total: float | None,
+        exigir_unidade: bool = False,
+    ) -> UUID | None:
         """Resolve deterministicamente a ProductionUnit para a safra/talhão/cultivo atual.
 
         Legacy `AreaRural.unidade_produtiva_id` points to `unidades_produtivas`,
@@ -277,38 +294,65 @@ class OperacaoService(BaseService[OperacaoAgricola]):
         nenhuma candidata (ou mais de uma candidata ambígua) for encontrada, lança
         `BusinessRuleError` — não persiste com NULL nesse cenário.
         """
-        cultivo_id = getattr(dados, "cultivo_id", None)
-        status_final = getattr(dados, "status", None)
-        custo = float(getattr(dados, "custo_total", None) or 0.0)
-        exige_bloqueio = status_final == "REALIZADA" and custo > 0
+        custo = float(custo_total or 0.0)
+        exige_bloqueio = exigir_unidade or (status == "REALIZADA" and custo > 0)
 
-        if dados.production_unit_id:
+        if production_unit_id:
             pu = await validate_production_unit_context(
                 self.session,
                 tenant_id=self.tenant_id,
-                production_unit_id=dados.production_unit_id,
-                safra_id=dados.safra_id,
-                area_id=dados.talhao_id,
+                production_unit_id=production_unit_id,
+                safra_id=safra_id,
+                area_id=talhao_id,
                 cultivo_id=cultivo_id,
             )
             return pu.id
 
         stmt = select(ProductionUnit.id, ProductionUnit.status).where(
             ProductionUnit.tenant_id == self.tenant_id,
-            ProductionUnit.safra_id == dados.safra_id,
-            ProductionUnit.area_id == dados.talhao_id,
+            ProductionUnit.safra_id == safra_id,
+            ProductionUnit.area_id == talhao_id,
         )
         if cultivo_id:
             stmt = stmt.where(ProductionUnit.cultivo_id == cultivo_id)
         candidatos = (await self.session.execute(stmt)).all()
+
+        # Safras legadas podem ter o vínculo cultivo × talhão gravado em
+        # CultivoArea sem a ProductionUnit operacional correspondente. Materialize
+        # somente os vínculos que correspondem ao contexto desta operação.
+        if not candidatos:
+            cultivo_area_stmt = (
+                select(CultivoArea)
+                .join(Cultivo, Cultivo.id == CultivoArea.cultivo_id)
+                .where(
+                    CultivoArea.tenant_id == self.tenant_id,
+                    Cultivo.tenant_id == self.tenant_id,
+                    Cultivo.safra_id == safra_id,
+                    CultivoArea.area_id == talhao_id,
+                )
+            )
+            if cultivo_id:
+                cultivo_area_stmt = cultivo_area_stmt.where(
+                    CultivoArea.cultivo_id == cultivo_id
+                )
+            cultivo_areas = (
+                await self.session.execute(cultivo_area_stmt)
+            ).scalars().all()
+            if cultivo_areas:
+                pu_service = ProductionUnitService(self.session, self.tenant_id)
+                for cultivo_area in cultivo_areas:
+                    await pu_service.sincronizar_de_cultivo_area(
+                        cultivo_area, safra_id=safra_id
+                    )
+                candidatos = (await self.session.execute(stmt)).all()
 
         if not candidatos:
             if exige_bloqueio:
                 raise BusinessRuleError(self.MENSAGEM_PRODUCTION_UNIT_AUSENTE)
             logger.warning(
                 "No production_unit found for operacao; persisting with NULL",
-                safra_id=str(dados.safra_id),
-                talhao_id=str(dados.talhao_id),
+                safra_id=str(safra_id),
+                talhao_id=str(talhao_id),
                 tenant_id=str(self.tenant_id),
             )
             return None
@@ -326,8 +370,8 @@ class OperacaoService(BaseService[OperacaoAgricola]):
             raise BusinessRuleError(self.MENSAGEM_PRODUCTION_UNIT_AMBIGUA)
         logger.warning(
             "Ambiguous production_unit candidates for operacao; persisting with NULL",
-            safra_id=str(dados.safra_id),
-            talhao_id=str(dados.talhao_id),
+            safra_id=str(safra_id),
+            talhao_id=str(talhao_id),
             tenant_id=str(self.tenant_id),
             candidatos=len(candidatos),
         )
@@ -575,7 +619,10 @@ class OperacaoService(BaseService[OperacaoAgricola]):
                     tenant_id=str(self.tenant_id),
                     produto_id=str(insumo.produto_id),
                 )
-                raise EntityNotFoundError("Produto/Insumo", insumo.produto_id)
+                raise EntityNotFoundError(
+                    "O produto selecionado não está disponível para esta operação. "
+                    "Atualize a lista de produtos e selecione-o novamente."
+                )
 
             ja_baixado_via_requisicao = (
                 requisicao_entregue is not None and insumo.produto_id in itens_requisicao_por_produto
@@ -1133,7 +1180,14 @@ class OperacaoService(BaseService[OperacaoAgricola]):
         insumos_data = dados.insumos
         dados_dict = dados.model_dump(exclude={"insumos"})
         dados_dict["fase_safra"] = fase_safra
-        dados_dict["production_unit_id"] = await self._resolve_production_unit_id(dados)
+        dados_dict["production_unit_id"] = await self._resolve_production_unit_id(
+            production_unit_id=dados.production_unit_id,
+            safra_id=dados.safra_id,
+            talhao_id=dados.talhao_id,
+            cultivo_id=dados.cultivo_id,
+            status=dados.status,
+            custo_total=dados.custo_total,
+        )
         dados_dict["area_aplicada_ha"] = area_aplicada_validada
 
         custo_manual_informado = float(dados.custo_total or 0.0)
@@ -1170,7 +1224,10 @@ class OperacaoService(BaseService[OperacaoAgricola]):
                         tenant_id=str(self.tenant_id),
                         produto_id=str(insumo.produto_id),
                     )
-                    raise EntityNotFoundError("Produto/Insumo", insumo.produto_id)
+                    raise EntityNotFoundError(
+                        "O produto selecionado não está disponível para esta operação. "
+                        "Atualize a lista de produtos e selecione-o novamente."
+                    )
 
                 if operacao.status == "REALIZADA":
                     # FIFO: Consume oldest batches first
@@ -1354,10 +1411,44 @@ class OperacaoService(BaseService[OperacaoAgricola]):
         await self._reverter_efeitos_economicos_operacao(operacao.id, remover_execucoes=False)
         await super().hard_delete(id)
 
-    async def atualizar(self, obj_id: UUID, dados: OperacaoAgricolaUpdate) -> OperacaoAgricola:
+    async def atualizar(
+        self,
+        obj_id: UUID,
+        dados: OperacaoAgricolaUpdate,
+        *,
+        permitir_transicao_direta: bool = True,
+    ) -> OperacaoAgricola:
         # 1. Busca estado atual antes de atualizar
         operacao_atual = await self.get_or_fail(obj_id)
         status_anterior = operacao_atual.status
+        dados_dict = dados.model_dump(exclude_unset=True)
+
+        if not permitir_transicao_direta:
+            if status_anterior == "ESTORNADA":
+                raise BusinessRuleError(
+                    "Operação estornada é somente leitura e não pode ser editada."
+                )
+            if "status" in dados_dict and dados_dict["status"] != status_anterior:
+                raise BusinessRuleError(
+                    "Alteração de situação deve ser feita pela ação explícita de conclusão ou estorno."
+                )
+            if status_anterior == "REALIZADA":
+                campos_bloqueados = {
+                    "cultivo_id",
+                    "production_unit_id",
+                    "area_aplicada_ha",
+                    "fase_safra",
+                    "data_realizada",
+                    "custo_total",
+                    "insumos",
+                    "status",
+                }
+                alterados = [c for c in campos_bloqueados if c in dados_dict]
+                if alterados:
+                    raise BusinessRuleError(
+                        "Operação já realizada não permite alteração econômica ou de estoque. "
+                        "Use 'Estornar Execução' para corrigir."
+                    )
         insumos_anteriores = list(operacao_atual.insumos or [])
         custo_insumos_anterior = sum(float(insumo.custo_total or 0.0) for insumo in insumos_anteriores)
         # Snapshot em valores planos: `insumos_anteriores` é reaproveitado depois do
@@ -1411,6 +1502,35 @@ class OperacaoService(BaseService[OperacaoAgricola]):
                 cultivo_id=cultivo_id_final,
             )
             dados_dict["production_unit_id"] = pu.id
+
+        # Operações planejadas podem ter sido criadas antes da sincronização da
+        # unidade econômica e ficaram com production_unit_id nulo. Ao concluí-las,
+        # tente resolver novamente usando o contexto já persistido da operação.
+        # Isso cobre unidades vinculadas à safra/talhão depois da criação da OS.
+        status_final = dados_dict.get("status", operacao_atual.status)
+        production_unit_final = dados_dict.get(
+            "production_unit_id", operacao_atual.production_unit_id
+        )
+        custo_total_final = dados_dict.get("custo_total", operacao_atual.custo_total)
+        if status_final == "REALIZADA" and production_unit_final is None:
+            exigir_unidade = (
+                float(custo_total_final or 0.0) > 0
+                or custo_insumos_anterior > 0
+                or bool(insumos_payload)
+            )
+            production_unit_resolvida = await self._resolve_production_unit_id(
+                production_unit_id=None,
+                safra_id=operacao_atual.safra_id,
+                talhao_id=operacao_atual.talhao_id,
+                cultivo_id=dados_dict.get(
+                    "cultivo_id", getattr(operacao_atual, "cultivo_id", None)
+                ),
+                status=status_final,
+                custo_total=float(custo_total_final or 0.0),
+                exigir_unidade=exigir_unidade,
+            )
+            if production_unit_resolvida is not None:
+                dados_dict["production_unit_id"] = production_unit_resolvida
 
         # A partir daqui, qualquer BusinessRuleError (ex.: ProductionUnit ausente/ambígua,
         # falha ao criar CostAllocation obrigatória) precisa reverter TUDO nesta chamada
@@ -1595,6 +1715,7 @@ class OperacaoService(BaseService[OperacaoAgricola]):
         ).where(
             OperacaoAgricola.safra_id == safra_id,
             OperacaoAgricola.tenant_id == self.tenant_id,
+            OperacaoAgricola.status != "ESTORNADA",
         ).group_by(OperacaoAgricola.fase_safra)
 
         rows = (await self.session.execute(stmt)).all()
@@ -1628,3 +1749,148 @@ class OperacaoService(BaseService[OperacaoAgricola]):
 
     async def gerar_receituario_agronomico(self, operacao_id: UUID) -> bytes:
         return b"%PDF-1.4\n..."
+
+    async def preview_execucao(self, dados: OperacaoPreviewRequest) -> OperacaoPreviewResponse:
+        """Simula, em modo somente leitura, o consumo FIFO e o custo antes de confirmar."""
+        from operacional.models.estoque import Deposito
+
+        area_ha = await self._validar_area_aplicada(dados.talhao_id, dados.area_aplicada_ha)
+        insumos_resp: list[OperacaoPreviewInsumoResponse] = []
+        custo_insumos_total = 0.0
+        tudo_suficiente = True
+
+        for insumo in dados.insumos:
+            area_insumo = float(insumo.area_aplicada) if insumo.area_aplicada else area_ha
+            qtd_necessaria = round(float(insumo.dose_por_ha) * area_insumo, 6)
+
+            produto = (
+                await self.session.execute(
+                    select(Produto).where(
+                        Produto.id == insumo.produto_id,
+                        or_(Produto.tenant_id == self.tenant_id, Produto.tenant_id.is_(None)),
+                    )
+                )
+            ).scalar_one_or_none()
+            produto_nome = produto.nome if produto else str(insumo.produto_id)
+
+            stmt_lotes = (
+                select(LoteEstoque)
+                .join(Deposito)
+                .where(
+                    LoteEstoque.produto_id == insumo.produto_id,
+                    LoteEstoque.status == "ATIVO",
+                    LoteEstoque.quantidade_atual > 0,
+                    Deposito.tenant_id == self.tenant_id,
+                )
+                .order_by(LoteEstoque.data_fabricacao.asc().nullsfirst())
+            )
+            lotes = list((await self.session.execute(stmt_lotes)).scalars().all())
+            saldo_disponivel = round(sum(float(l.quantidade_atual or 0) for l in lotes), 6)
+
+            restante = qtd_necessaria
+            lotes_previstos: list[OperacaoPreviewLoteResponse] = []
+            custo_item = 0.0
+            for lote in lotes:
+                if restante <= 0:
+                    break
+                disp = float(lote.quantidade_atual or 0)
+                consumir = min(disp, restante)
+                custo_unit = float(lote.custo_unitario or 0)
+                custo_lote = round(consumir * custo_unit, 2)
+                lotes_previstos.append(
+                    OperacaoPreviewLoteResponse(
+                        lote_id=lote.id,
+                        numero_lote=lote.numero_lote or "SEM-LOTE",
+                        quantidade_consumida=round(consumir, 6),
+                        custo_unitario=custo_unit,
+                        custo_total=custo_lote,
+                    )
+                )
+                custo_item += custo_lote
+                restante -= consumir
+
+            suficiente = saldo_disponivel >= qtd_necessaria - 1e-6
+            if not suficiente:
+                tudo_suficiente = False
+            saldo_apos = round(max(saldo_disponivel - qtd_necessaria, 0.0), 6)
+            custo_item = round(custo_item, 2)
+            custo_insumos_total += custo_item
+
+            insumos_resp.append(
+                OperacaoPreviewInsumoResponse(
+                    produto_id=insumo.produto_id,
+                    produto_nome=produto_nome,
+                    unidade=insumo.unidade,
+                    quantidade_necessaria=qtd_necessaria,
+                    saldo_disponivel=saldo_disponivel,
+                    saldo_apos_baixa=saldo_apos,
+                    estoque_suficiente=suficiente,
+                    custo_estimado=custo_item,
+                    lotes=lotes_previstos,
+                )
+            )
+
+        custo_insumos_total = round(custo_insumos_total, 2)
+        custo_adicional = round(float(dados.custo_adicional or 0.0), 2)
+        custo_total = round(custo_insumos_total + custo_adicional, 2)
+        custo_por_ha = round(custo_total / area_ha, 2) if area_ha > 0 else 0.0
+
+        return OperacaoPreviewResponse(
+            area_aplicada_ha=area_ha,
+            custo_insumos_estimado=custo_insumos_total,
+            custo_adicional=custo_adicional,
+            custo_total_estimado=custo_total,
+            custo_por_ha_estimado=custo_por_ha,
+            estoque_suficiente=tudo_suficiente,
+            insumos=insumos_resp,
+        )
+
+    async def concluir_execucao(
+        self, obj_id: UUID, dados: OperacaoConcluirRequest
+    ) -> OperacaoAgricola:
+        """Efetiva uma operação PLANEJADA para REALIZADA, baixando estoque e apropriando custo."""
+        operacao = await self.get_or_fail(obj_id)
+        if operacao.status != "PLANEJADA":
+            raise BusinessRuleError(
+                f"Apenas operações com situação PLANEJADA podem ser concluídas (atual: {operacao.status})."
+            )
+        payload = dados.model_dump(exclude_unset=True)
+        update_payload = OperacaoAgricolaUpdate(status="REALIZADA", **payload)
+        return await self.atualizar(obj_id, update_payload, permitir_transicao_direta=True)
+
+    async def estornar_execucao(self, obj_id: UUID, motivo: str) -> OperacaoAgricola:
+        """Estorna operação REALIZADA: devolve estoque (DEVOLUCAO), reverte custo e marca ESTORNADA."""
+        from agricola.planejamento_operacional.models import PlanoOperacionalTarefa
+
+        motivo_limpo = motivo.strip()
+        if len(motivo_limpo) < 5:
+            raise BusinessRuleError("Informe um motivo de estorno com pelo menos 5 caracteres.")
+
+        operacao = await self.get_or_fail(obj_id)
+        if operacao.status != "REALIZADA":
+            raise BusinessRuleError(
+                f"Apenas operações REALIZADAS podem ser estornadas (atual: {operacao.status})."
+            )
+
+        await self._reverter_efeitos_economicos_operacao(obj_id, remover_execucoes=True)
+
+        operacao.status = "ESTORNADA"
+        obs_atual = (operacao.observacoes or "").strip()
+        carimbo = f"[ESTORNO: {motivo_limpo}]"
+        operacao.observacoes = f"{obs_atual}\n{carimbo}".strip() if obs_atual else carimbo
+        self.session.add(operacao)
+
+        # Se a operação veio de OS do Planejamento Operacional, libera a tarefa para nova OS
+        if operacao.tarefa_id is not None:
+            stmt_plan = select(PlanoOperacionalTarefa).where(
+                PlanoOperacionalTarefa.tenant_id == self.tenant_id,
+                PlanoOperacionalTarefa.safra_tarefa_id == operacao.tarefa_id,
+                PlanoOperacionalTarefa.status_planejamento == "PROGRAMADA",
+            )
+            itens_plano = list((await self.session.execute(stmt_plan)).scalars().all())
+            for item_plano in itens_plano:
+                item_plano.status_planejamento = "PRONTA"
+                self.session.add(item_plano)
+
+        await self.session.flush()
+        return operacao

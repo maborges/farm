@@ -82,6 +82,12 @@ const PRIORITY_LABELS: Record<DashboardAlertPriority, string> = {
 
 const DOMAIN_ORDER: DashboardAlertDomain[] = ["AGRICULTURE", "LIVESTOCK", "FINANCE", "OPERATIONS", "FIELD", "SYSTEM"];
 
+const SOURCE_TYPE_LABELS: Record<string, string> = {
+  ESTOQUE_BAIXO: "Estoque baixo",
+  CARENCIA_DEFENSIVO: "Carência de defensivo",
+  DIARIA_PENDENTE: "Diária pendente",
+};
+
 const EMPTY_DOMAIN_SUMMARY: AlertSummaryByDomain = { open: 0, critical: 0, urgent: 0 };
 
 function normalizeSummary(summary?: AlertSummaryPayload): NormalizedAlertSummary {
@@ -121,6 +127,23 @@ function formatTimestamp(value?: string): string {
     dateStyle: "short",
     timeStyle: "short",
   });
+}
+
+function getDomainLabel(domain?: string | null): string {
+  if (!domain) return "Domínio indefinido";
+  return DOMAIN_LABELS[domain as DashboardAlertDomain] ?? humanizeCode(domain);
+}
+
+function getSourceTypeLabel(sourceType?: string): string | undefined {
+  if (!sourceType) return undefined;
+  return SOURCE_TYPE_LABELS[sourceType] ?? humanizeCode(sourceType);
+}
+
+function humanizeCode(value: string): string {
+  return value
+    .toLocaleLowerCase("pt-BR")
+    .replace(/[_-]+/g, " ")
+    .replace(/\b\p{L}/gu, (letter) => letter.toLocaleUpperCase("pt-BR"));
 }
 
 function severityVariant(severity?: DashboardAlertSeverity | null) {
@@ -247,7 +270,6 @@ function renderSummary(summary: NormalizedAlertSummary) {
                   <div className="flex items-center justify-between gap-3">
                     <div>
                       <p className="text-sm font-semibold text-foreground">{DOMAIN_LABELS[domain]}</p>
-                      <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-muted-foreground">{domain}</p>
                     </div>
                     <Badge variant="outline" className="rounded-sm">
                       {formatCount(item.open)} abertos
@@ -273,9 +295,9 @@ function renderSummary(summary: NormalizedAlertSummary) {
           {summary.topAlerts.slice(0, 3).map((alert, index) => {
             const title = alert.title ?? "Alerta operacional";
             const message = alert.message ?? "Sem mensagem detalhada.";
-            const domain = alert.domain ? DOMAIN_LABELS[alert.domain] : "Domínio indefinido";
+            const domain = getDomainLabel(alert.domain);
             const createdAt = formatTimestamp(alert.created_at ?? alert.createdAt);
-            const sourceType = alert.source_type ?? alert.sourceType;
+            const sourceType = getSourceTypeLabel(alert.source_type ?? alert.sourceType);
 
             return (
               <Card key={alert.id ?? `${title}-${index}`} className="overflow-hidden border shadow-sm">

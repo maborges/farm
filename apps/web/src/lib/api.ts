@@ -217,7 +217,20 @@ export async function apiFetch<T>(endpoint: string, options: FetchOptions = {}):
             }
 
             // Construir mensagem de erro mais informativa quando o corpo está vazio
-            const errorMessage = errorData.detail || errorData.message;
+            const rawErrorMessage = errorData.detail ?? errorData.message;
+            const errorMessage = typeof rawErrorMessage === "string"
+                ? rawErrorMessage
+                : Array.isArray(rawErrorMessage)
+                    ? rawErrorMessage.map((issue: any) => {
+                        const location = Array.isArray(issue?.loc)
+                            ? issue.loc.filter((part: unknown) => part !== "body").join(".")
+                            : "";
+                        const message = typeof issue?.msg === "string" ? issue.msg : "";
+                        return location && message ? `${location}: ${message}` : message || JSON.stringify(issue);
+                    }).filter(Boolean).join("; ")
+                    : rawErrorMessage == null
+                        ? ""
+                        : JSON.stringify(rawErrorMessage);
             if (!errorMessage || errorMessage.trim() === "") {
                 throw new ApiError(
                     response.status,
@@ -246,6 +259,9 @@ export async function apiFetch<T>(endpoint: string, options: FetchOptions = {}):
         return response.json();
     } catch (error: any) {
         if (error?.name === "AbortError" || `${error?.message ?? ""}`.toLowerCase().includes("aborted")) {
+            throw error;
+        }
+        if (error instanceof ApiError) {
             throw error;
         }
         // Erro de rede (Failed to fetch)

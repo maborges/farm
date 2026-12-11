@@ -143,13 +143,13 @@ wait_until_ready() {
   local name="$1" url="$2" pid_file="${PID_DIR}/${1}.pid" attempt status
   echo "${name}: iniciado; aguardando resposta em ${url}..."
   for ((attempt = 1; attempt <= 90; attempt++)); do
-    if ! is_running "$pid_file"; then
-      break
-    fi
     status="$(curl --silent --output /dev/null --write-out '%{http_code}' --max-time 2 "$url" 2>/dev/null || true)"
     if [[ "$status" =~ ^[1-4][0-9][0-9]$ ]]; then
       echo "${name}: pronto (HTTP ${status})."
       return 0
+    fi
+    if ! is_running "$pid_file"; then
+      break
     fi
     sleep 1
   done
@@ -297,8 +297,16 @@ stop_named() {
       sleep 1
     done
     if is_running "$pid_file"; then
-      printf '%s ainda está encerrando (PID %s); PID mantido para nova tentativa.\n' "$name" "$pid" >&2
-      return 1
+      printf '%s não encerrou após SIGTERM (PID %s); enviando SIGKILL ao grupo controlado.\n' "$name" "$pid" >&2
+      kill -KILL -- "-$pid" 2>/dev/null || kill -KILL "$pid" 2>/dev/null || true
+      for ((attempt = 1; attempt <= 5; attempt++)); do
+        is_running "$pid_file" || break
+        sleep 1
+      done
+      if is_running "$pid_file"; then
+        printf '%s continua ativo após SIGKILL (PID %s); PID mantido para diagnóstico.\n' "$name" "$pid" >&2
+        return 1
+      fi
     fi
     printf '%s encerrado (PID %s).\n' "$name" "$pid"
   else

@@ -1,0 +1,67 @@
+1
+00:00:04,000 --> 00:00:06,711
+Bem-vindo de volta à plataforma DeepFarms!
+
+2
+00:00:06,711 --> 00:00:10,132
+Nesta aula da Fase 6, Pós-Colheita, seguimos na etapa
+
+3
+00:00:10,132 --> 00:00:13,876
+Colher e Comercializar para controlar o beneficiamento dos
+
+4
+00:00:13,876 --> 00:00:16,264
+grãos e registrar as vendas da safra.
+
+5
+00:00:16,864 --> 00:00:20,012
+No dia a dia de pós-colheita, você também pode gerar
+
+6
+00:00:20,012 --> 00:00:23,342
+Ordens de Serviço e acompanhar tarefas no Módulo Campo,
+
+7
+00:00:23,342 --> 00:00:27,520
+organizando transporte, secagem e movimentação de lotes com a equipe.
+
+8
+00:00:28,120 --> 00:00:31,851
+Em Ver beneficiamento, você acompanha secagem, limpeza e
+
+9
+00:00:31,851 --> 00:00:35,449
+classificação — etapa opcional para controlar quebras,
+
+10
+00:00:35,449 --> 00:00:38,248
+rendimento e qualidade final de cada lote.
+
+11
+00:00:38,848 --> 00:00:42,120
+Depois, em Lançar receita, você registra as vendas e
+
+12
+00:00:42,120 --> 00:00:45,518
+contratos vinculados à safra, transformando a produção
+
+13
+00:00:45,518 --> 00:00:48,160
+colhida em faturamento real no financeiro.
+
+14
+00:00:48,760 --> 00:00:52,950
+Conferindo o checklist em Precisa de atenção, liberamos o
+
+15
+00:00:52,950 --> 00:00:54,788
+avanço para o fechamento.
+
+16
+00:00:54,788 --> 00:00:57,949
+Nos vemos no próximo vídeo, sobre a Fase 7:
+
+17
+00:00:57,949 --> 00:00:59,272
+Encerrada. Até lá!

@@ -1,0 +1,131 @@
+1
+00:00:04,000 --> 00:00:05,982
+Bem-vindo à plataforma DeepFarms!
+
+2
+00:00:05,982 --> 00:00:09,465
+Antes de entrar no Preparo do Solo e no Plantio, vamos ver
+
+3
+00:00:09,465 --> 00:00:11,086
+a rotina diária da fazenda:
+
+4
+00:00:11,086 --> 00:00:14,209
+como transformar o planejamento em Ordem de Serviço,
+
+5
+00:00:14,209 --> 00:00:17,152
+enviar para o pessoal no campo e acompanhar tudo.
+
+6
+00:00:17,752 --> 00:00:20,618
+Dentro da safra, acessamos Tarefas da Safra.
+
+7
+00:00:20,618 --> 00:00:24,005
+Aqui ficam as atividades criadas manualmente ou pelo
+
+8
+00:00:24,005 --> 00:00:25,633
+Planejamento Operacional.
+
+9
+00:00:25,633 --> 00:00:29,345
+Você pode criar uma Nova Tarefa para o dia, aprovar o que
+
+10
+00:00:29,345 --> 00:00:32,536
+está pendente e clicar em Gerar Ordem de Serviço.
+
+11
+00:00:33,136 --> 00:00:36,376
+Ao criar a tarefa e gerar a Ordem de Serviço, ela muda
+
+12
+00:00:36,376 --> 00:00:39,616
+para Em Execução e fica vinculada ao talhão e à safra,
+
+13
+00:00:39,616 --> 00:00:41,896
+pronta para ir para a equipe de campo.
+
+14
+00:00:42,496 --> 00:00:46,128
+No Módulo Campo, em Dispositivos de Campo, você cadastra o
+
+15
+00:00:46,128 --> 00:00:49,509
+celular ou tablet de cada operador e gera um código de
+
+16
+00:00:49,509 --> 00:00:53,015
+ativação. Assim, o operador trabalha no talhão mesmo sem
+
+17
+00:00:53,015 --> 00:00:56,584
+internet e sincroniza os dados quando voltar a ter sinal.
+
+18
+00:00:57,184 --> 00:01:01,023
+Já em Tarefas de Campo, o gerente ou encarregado acompanha
+
+19
+00:01:01,023 --> 00:01:04,597
+todas as Ordens de Serviço da fazenda em um só painel,
+
+20
+00:01:04,597 --> 00:01:07,443
+filtrando por safra, talhão, fase e status:
+
+21
+00:01:07,443 --> 00:01:09,760
+Pendente, Em Execução ou Concluída.
+
+22
+00:01:10,360 --> 00:01:13,795
+Clicando em Nova Tarefa de Campo, você programa o serviço
+
+23
+00:01:13,795 --> 00:01:16,748
+do dia, escolhe o talhão, define a data e atribui
+
+24
+00:01:16,748 --> 00:01:20,123
+diretamente ao Operador responsável — garantindo clareza
+
+25
+00:01:20,123 --> 00:01:21,448
+do que fazer no campo.
+
+26
+00:01:22,048 --> 00:01:25,004
+Quando o operador conclui o trabalho no campo, o
+
+27
+00:01:25,004 --> 00:01:27,714
+apontamento retorna para Operações da Safra.
+
+28
+00:01:27,714 --> 00:01:30,978
+Aí basta clicar em Concluir para conferir os lotes do
+
+29
+00:01:30,978 --> 00:01:33,688
+estoque e apropriar o custo automaticamente.
+
+30
+00:01:34,288 --> 00:01:38,020
+Com essa rotina diária clara, você controla sua produção
+
+31
+00:01:38,020 --> 00:01:41,418
+do escritório ao talhão sem papel e sem retrabalho.
+
+32
+00:01:41,418 --> 00:01:45,283
+Nos próximos vídeos, vamos usar esse fluxo em cada fase da
+
+33
+00:01:45,283 --> 00:01:46,216
+safra. Até lá!

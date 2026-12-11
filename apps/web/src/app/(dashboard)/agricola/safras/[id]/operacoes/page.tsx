@@ -19,7 +19,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import { useForm, Controller, useFieldArray } from "react-hook-form";
 import { toast } from "sonner";
-import { Plus, DollarSign, Layers, BarChart2, Activity, CheckCircle2, XCircle, Pencil, ClipboardList, Sprout, Trash2, HelpCircle } from "lucide-react";
+import { Plus, DollarSign, Layers, BarChart2, Activity, CheckCircle2, XCircle, Pencil, ClipboardList, Sprout, Trash2, HelpCircle, RotateCcw, Lock } from "lucide-react";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { format } from "date-fns";
 import { ptBR } from "date-fns/locale";
@@ -139,7 +139,7 @@ interface Equipamento {
 interface Produto {
     id: string;
     nome: string;
-    unidade_padrao?: string | null;
+    unidade_medida?: string | null;
 }
 
 interface InsumoCreateForm {
@@ -163,8 +163,38 @@ interface OperacaoCreateForm {
     implemento: string;
     operador_id: string;
     observacoes: string;
-    status: "REALIZADA" | "PLANEJADA";
+    status: "REALIZADA" | "PLANEJADA" | "ESTORNADA";
     insumos: InsumoCreateForm[];
+}
+
+interface PreviewLote {
+    lote_id: string;
+    numero_lote: string;
+    quantidade_consumida: number;
+    custo_unitario: number;
+    custo_total: number;
+}
+
+interface PreviewInsumo {
+    produto_id: string;
+    produto_nome: string;
+    unidade: string;
+    quantidade_necessaria: number;
+    saldo_disponivel: number;
+    saldo_apos_baixa: number;
+    estoque_suficiente: boolean;
+    custo_estimado: number;
+    lotes: PreviewLote[];
+}
+
+interface PreviewExecucao {
+    area_aplicada_ha: number;
+    custo_insumos_estimado: number;
+    custo_adicional: number;
+    custo_total_estimado: number;
+    custo_por_ha_estimado: number;
+    estoque_suficiente: boolean;
+    insumos: PreviewInsumo[];
 }
 
 function FieldHelp({ text }: { text: string }) {
@@ -223,6 +253,8 @@ const FASE_LABEL: Record<string, string> = Object.fromEntries(FASES.map(f => [f.
 
 const buildColunas = (
     onEdit: (operacao: Operacao) => void,
+    onConcluir: (operacao: Operacao) => void,
+    onEstornar: (operacao: Operacao) => void,
     getTipoLabel: (tipo: string) => string,
 ): ColumnDef<Operacao>[] => [
     {
@@ -297,13 +329,22 @@ const buildColunas = (
         accessorKey: "status",
         sortable: true,
         cell: (v: string) => {
-            const label = v === "REALIZADA" ? "Realizada" : v === "PLANEJADA" ? "Planejada" : v;
+            const label =
+                v === "REALIZADA"
+                    ? "Realizada"
+                    : v === "PLANEJADA"
+                      ? "Planejada"
+                      : v === "ESTORNADA"
+                        ? "Estornada"
+                        : v;
             const cls =
                 v === "REALIZADA"
                     ? "border-emerald-200 bg-emerald-50 text-emerald-700"
                     : v === "PLANEJADA"
                       ? "border-amber-200 bg-amber-50 text-amber-700"
-                      : "border-slate-200 bg-slate-50 text-slate-700";
+                      : v === "ESTORNADA"
+                        ? "border-rose-200 bg-rose-50 text-rose-700"
+                        : "border-slate-200 bg-slate-50 text-slate-700";
             return (
                 <Badge variant="outline" className={`text-[10px] font-bold uppercase ${cls}`}>
                     {label}
@@ -317,16 +358,43 @@ const buildColunas = (
         sortable: false,
         filterable: false,
         cell: (_: unknown, row: Operacao) => (
-            <div className="flex justify-end">
-                <Button
-                    variant="ghost"
-                    size="icon"
-                    className="size-8"
-                    onClick={() => onEdit(row)}
-                    aria-label="Editar operação"
-                >
-                    <Pencil className="size-3.5" />
-                </Button>
+            <div className="flex justify-end gap-0">
+                {row.status === "PLANEJADA" && (
+                    <Button
+                        variant="ghost"
+                        size="icon"
+                        className="size-8 text-emerald-600 hover:text-emerald-700"
+                        onClick={() => onConcluir(row)}
+                        title="Concluir / Apontar Execução"
+                        aria-label="Concluir execução"
+                    >
+                        <CheckCircle2 className="size-3.5" />
+                    </Button>
+                )}
+                {row.status !== "ESTORNADA" && (
+                    <Button
+                        variant="ghost"
+                        size="icon"
+                        className="size-8"
+                        onClick={() => onEdit(row)}
+                        title={row.status === "REALIZADA" ? "Editar descrição" : "Editar OS"}
+                        aria-label="Editar operação"
+                    >
+                        <Pencil className="size-3.5" />
+                    </Button>
+                )}
+                {row.status === "REALIZADA" && (
+                    <Button
+                        variant="ghost"
+                        size="icon"
+                        className="size-8 text-rose-600 hover:text-rose-700"
+                        onClick={() => onEstornar(row)}
+                        title="Estornar Execução"
+                        aria-label="Estornar execução"
+                    >
+                        <RotateCcw className="size-3.5" />
+                    </Button>
+                )}
             </div>
         ),
     },
@@ -338,6 +406,11 @@ export default function OperacoesPorFasePage({ params }: { params: Promise<{ id:
     const [faseSelecionada, setFaseSelecionada] = useState<string | null>(null);
     const [isAddOpen, setIsAddOpen] = useState(false);
     const [editOperacao, setEditOperacao] = useState<Operacao | null>(null);
+    const [concluirOperacao, setConcluirOperacao] = useState<Operacao | null>(null);
+    const [estornarOperacao, setEstornarOperacao] = useState<Operacao | null>(null);
+    const [motivoEstorno, setMotivoEstorno] = useState("");
+    const [previewCreate, setPreviewCreate] = useState<PreviewExecucao | null>(null);
+    const [pendingCreateData, setPendingCreateData] = useState<OperacaoCreateForm | null>(null);
 
     const { data: safra } = useQuery<Safra>({
         queryKey: ["safra", id],
@@ -463,6 +536,8 @@ export default function OperacoesPorFasePage({ params }: { params: Promise<{ id:
     const tipoEditValue = watchEdit("tipo");
     const faseEditValue = watchEdit("fase_safra");
     const talhaoCreateId = watch("talhao_id");
+    const areaAplicadaCreate = watch("area_aplicada_ha");
+    const insumosCreateValues = watch("insumos") ?? [];
     const tipoEditSelecionado = tiposOperacao.find((item) => item.tipo_operacao === tipoEditValue);
     const faseEditSelecionada = FASES.find((item) => item.key === faseEditValue);
     const talhaoSelecionado = todasAreas.find((area) => area.id === talhaoCreateId);
@@ -531,23 +606,46 @@ export default function OperacoesPorFasePage({ params }: { params: Promise<{ id:
         onError: (e: any) => toast.error(e?.message ?? "Erro ao registrar operação"),
     });
 
+    const aoFalharValidacaoCriacao = (formErrors: typeof errors) => {
+        const mensagens = [
+            formErrors.talhao_id?.message,
+            formErrors.data_realizada?.message,
+            formErrors.tipo?.message,
+            formErrors.descricao?.message,
+            formErrors.area_aplicada_ha?.message,
+            ...(formErrors.insumos ?? []).flatMap((erro) => [
+                erro?.produto_id?.message,
+                erro?.dose_por_ha?.message,
+                erro?.unidade?.message,
+            ]),
+        ];
+        const primeiraMensagem = mensagens.find(
+            (mensagem): mensagem is string => typeof mensagem === "string" && mensagem.length > 0,
+        );
+        toast.error(primeiraMensagem ?? "Revise os campos destacados antes de registrar a operação.");
+    };
+
     const editarMutation = useMutation({
-        mutationFn: ({ operacaoId, data }: { operacaoId: string; data: OperacaoUpdateForm }) =>
+        mutationFn: ({ operacaoId, data, apenasMetadados }: { operacaoId: string; data: OperacaoUpdateForm; apenasMetadados: boolean }) =>
             apiFetch(`/operacoes/${operacaoId}`, {
                 method: "PATCH",
-                    body: JSON.stringify({
-                        tipo: data.tipo,
-                        descricao: data.descricao,
-                        data_realizada: data.data_realizada,
-                        fase_safra: data.fase_safra,
-                        area_aplicada_ha: data.area_aplicada_ha ? Number(data.area_aplicada_ha) : null,
-                        custo_total: data.custo_total ? Number(data.custo_total) : 0,
-                        insumos: (data.insumos ?? []).map((insumo) => ({
-                            produto_id: insumo.produto_id,
-                            dose_por_ha: Number(insumo.dose_por_ha),
-                            unidade: insumo.unidade,
-                        })),
-                    }),
+                body: JSON.stringify(
+                    apenasMetadados
+                        ? { descricao: data.descricao }
+                        : {
+                              tipo: data.tipo,
+                              descricao: data.descricao,
+                              data_realizada: data.data_realizada,
+                              fase_safra: data.fase_safra,
+                              area_aplicada_ha: data.area_aplicada_ha ? Number(data.area_aplicada_ha) : null,
+                              custo_total: data.custo_total ? Number(data.custo_total) : 0,
+                              insumos: (data.insumos ?? []).map((insumo) => ({
+                                  produto_id: insumo.produto_id,
+                                  dose_por_ha: Number(insumo.dose_por_ha),
+                                  unidade: insumo.unidade,
+                              })),
+                          },
+                ),
             }),
         onSuccess: () => {
             queryClient.invalidateQueries({ queryKey: ["operacoes-por-fase", id] });
@@ -557,7 +655,83 @@ export default function OperacoesPorFasePage({ params }: { params: Promise<{ id:
             toast.success("Operação atualizada!");
             setEditOperacao(null);
         },
-        onError: (e: any) => toast.error(e?.message ?? "Erro ao atualizar operação"),
+        onError: (e: Error) => toast.error(e.message || "Erro ao atualizar operação"),
+    });
+
+    const previewCreateMutation = useMutation({
+        mutationFn: (data: OperacaoCreateForm) =>
+            apiFetch<PreviewExecucao>("/operacoes/preview-execucao", {
+                method: "POST",
+                body: JSON.stringify({
+                    talhao_id: data.talhao_id,
+                    area_aplicada_ha: Number(data.area_aplicada_ha),
+                    custo_adicional: data.custo_total ? Number(data.custo_total) : 0,
+                    insumos: (data.insumos ?? []).map((insumo) => ({
+                        produto_id: insumo.produto_id,
+                        dose_por_ha: Number(insumo.dose_por_ha),
+                        unidade: insumo.unidade,
+                    })),
+                }),
+            }),
+        onSuccess: (preview, data) => {
+            setPreviewCreate(preview);
+            setPendingCreateData(data);
+        },
+        onError: (e: Error) => toast.error(e.message || "Erro ao simular impacto da operação"),
+    });
+
+    const { data: previewConcluir, isLoading: loadingPreviewConcluir } = useQuery<PreviewExecucao>({
+        queryKey: ["operacao-preview-concluir", concluirOperacao?.id],
+        queryFn: () =>
+            apiFetch<PreviewExecucao>("/operacoes/preview-execucao", {
+                method: "POST",
+                body: JSON.stringify({
+                    talhao_id: concluirOperacao!.talhao_id,
+                    area_aplicada_ha: Number(concluirOperacao!.area_aplicada_ha ?? 1),
+                    custo_adicional: Number(concluirOperacao!.custo_total ?? 0),
+                    insumos: (concluirOperacao!.insumos ?? []).map((insumo) => ({
+                        produto_id: insumo.produto_id,
+                        dose_por_ha: Number(insumo.dose_por_ha),
+                        unidade: insumo.unidade,
+                    })),
+                }),
+            }),
+        enabled: !!concluirOperacao,
+    });
+
+    const concluirMutation = useMutation({
+        mutationFn: (operacaoId: string) =>
+            apiFetch(`/operacoes/${operacaoId}/concluir`, {
+                method: "POST",
+                body: JSON.stringify({}),
+            }),
+        onSuccess: () => {
+            queryClient.invalidateQueries({ queryKey: ["operacoes-por-fase", id] });
+            queryClient.invalidateQueries({ queryKey: ["operacoes-fase", id] });
+            queryClient.invalidateQueries({ queryKey: ["safra-resumo-financeiro", id] });
+            queryClient.invalidateQueries({ queryKey: ["estoque"] });
+            toast.success("Execução confirmada e estoque baixado!");
+            setConcluirOperacao(null);
+        },
+        onError: (e: Error) => toast.error(e.message || "Erro ao concluir execução"),
+    });
+
+    const estornarMutation = useMutation({
+        mutationFn: ({ operacaoId, motivo }: { operacaoId: string; motivo: string }) =>
+            apiFetch(`/operacoes/${operacaoId}/estornar`, {
+                method: "POST",
+                body: JSON.stringify({ motivo }),
+            }),
+        onSuccess: () => {
+            queryClient.invalidateQueries({ queryKey: ["operacoes-por-fase", id] });
+            queryClient.invalidateQueries({ queryKey: ["operacoes-fase", id] });
+            queryClient.invalidateQueries({ queryKey: ["safra-resumo-financeiro", id] });
+            queryClient.invalidateQueries({ queryKey: ["estoque"] });
+            toast.success("Execução estornada e estoque devolvido!");
+            setEstornarOperacao(null);
+            setMotivoEstorno("");
+        },
+        onError: (e: Error) => toast.error(e.message || "Erro ao estornar execução"),
     });
 
     const fasesComDados = new Set(resumo?.fases.map(f => f.fase) ?? []);
@@ -588,6 +762,8 @@ export default function OperacoesPorFasePage({ params }: { params: Promise<{ id:
             status: "REALIZADA",
             insumos: [],
         });
+        setPreviewCreate(null);
+        setPendingCreateData(null);
         setIsAddOpen(true);
     };
 
@@ -740,9 +916,15 @@ export default function OperacoesPorFasePage({ params }: { params: Promise<{ id:
                                 ) : (
                                     <DataTable
                                         data={operacoesFase ?? []}
-                                        columns={buildColunas((operacao) => {
-                                            setEditOperacao(operacao);
-                                        }, getTipoLabel)}
+                                        columns={buildColunas(
+                                            (operacao) => setEditOperacao(operacao),
+                                            (operacao) => setConcluirOperacao(operacao),
+                                            (operacao) => {
+                                                setMotivoEstorno("");
+                                                setEstornarOperacao(operacao);
+                                            },
+                                            getTipoLabel,
+                                        )}
                                         searchable
                                         searchPlaceholder="Buscar operação..."
                                         emptyMessage={`Nenhuma operação registrada na fase ${f.label}`}
@@ -754,33 +936,51 @@ export default function OperacoesPorFasePage({ params }: { params: Promise<{ id:
                 </CardContent>
             </Card>
 
-            {/* Modal nova operação */}
-            <Dialog open={isAddOpen} onOpenChange={setIsAddOpen}>
+            {/* Modal nova operação (exclusivo para apontamento executado com conferência prévia) */}
+            <Dialog open={isAddOpen} onOpenChange={(open) => {
+                setIsAddOpen(open);
+                if (!open) {
+                    setPreviewCreate(null);
+                    setPendingCreateData(null);
+                }
+            }}>
                 <DialogContent className="overflow-hidden p-0 sm:max-w-5xl">
-                    <form onSubmit={handleSubmit(d => criarMutation.mutate(d))} className="flex max-h-[88vh] flex-col">
+                    <form
+                        onSubmit={handleSubmit(
+                            (d) => {
+                                if (previewCreate && pendingCreateData) {
+                                    criarMutation.mutate({ ...pendingCreateData, status: "REALIZADA" });
+                                } else {
+                                    previewCreateMutation.mutate(d);
+                                }
+                            },
+                            aoFalharValidacaoCriacao,
+                        )}
+                        className="flex max-h-[88vh] flex-col"
+                    >
                         <DialogHeader className="border-b px-6 py-5">
                             <DialogTitle className="flex items-center gap-2.5">
                                 <div className="size-8 rounded-sm bg-primary/10 flex items-center justify-center shrink-0">
                                     <Activity className="size-4 text-primary" />
                                 </div>
-                                Nova Operação desta Safra
+                                Nova Operação Executada desta Safra
                             </DialogTitle>
                         </DialogHeader>
                         <DialogBody className="space-y-5 overflow-y-auto px-6 py-5">
-                            <div className="rounded-sm border border-primary/10 bg-primary/5 px-3 py-2.5">
-                                <p className="text-sm text-muted-foreground">
-                                    Registre a operação desta safra vinculando fase, talhão, cultivo e custo realizado.
+                            <div className="rounded-sm border border-primary/15 bg-primary/5 px-3 py-2.5">
+                                <p className="text-xs text-muted-foreground">
+                                    Registre uma operação já executada no campo. Antes de gravar, o sistema simula a baixa de estoque (FIFO) e o custo total para sua conferência. Para agendar tarefas/OS futuras, utilize o <strong>Planejamento Operacional</strong>.
                                 </p>
                             </div>
-                            <div className="grid gap-5 lg:grid-cols-12">
-                                <div className="space-y-5 lg:col-span-7">
-                                    <div className="grid gap-4 md:grid-cols-2">
+                            <div className="grid gap-5 lg:grid-cols-12 lg:items-stretch">
+                                <div className="flex flex-col rounded-sm border bg-muted/20 p-4 lg:col-span-7">
+                                    <div className="grid flex-1 gap-4 md:grid-cols-2">
                                         <div className="space-y-1.5 md:col-span-2">
-                                            <Label className="text-xs font-medium">Talhão</Label>
+                                            <Label className="min-h-5 flex items-center gap-1.5 text-xs font-medium">Talhão</Label>
                                             <Controller
                                                 control={control}
                                                 name="talhao_id"
-                                                rules={{ required: true }}
+                                                rules={{ required: "Selecione um talhão." }}
                                                 render={({ field }) => {
                                                     const talhaoSelecionado = talhoesDisponiveis.find((area) => area.id === field.value)
                                                         ?? todasAreas.find((area) => area.id === field.value);
@@ -796,7 +996,7 @@ export default function OperacoesPorFasePage({ params }: { params: Promise<{ id:
                                                                 }
                                                             }}
                                                         >
-                                                            <SelectTrigger className="h-9 rounded-sm">
+                                                            <SelectTrigger className="h-8 w-full rounded-sm">
                                                                 <SelectValue
                                                                     placeholder={
                                                                         talhaoSelecionado
@@ -816,48 +1016,32 @@ export default function OperacoesPorFasePage({ params }: { params: Promise<{ id:
                                                     );
                                                 }}
                                             />
+                                            {errors.talhao_id && <p className="text-xs text-destructive">{String(errors.talhao_id.message)}</p>}
                                         </div>
                                         <div className="space-y-1.5">
-                                            <Label className="text-xs font-medium">Data Realizada</Label>
-                                            <Input className="rounded-sm" type="date" {...register("data_realizada", { required: true })} />
+                                            <Label className="min-h-5 flex items-center gap-1.5 text-xs font-medium">Data Realizada</Label>
+                                            <Input className="rounded-sm" type="date" {...register("data_realizada", { required: "Informe a data da operação." })} />
+                                            {errors.data_realizada && <p className="text-xs text-destructive">{String(errors.data_realizada.message)}</p>}
                                         </div>
                                         <div className="space-y-1.5">
-                                            <Label className="flex items-center gap-1.5 text-xs font-medium">
-                                                Situação da Operação
-                                                <FieldHelp text="Realizada baixa os insumos do estoque (FIFO) e apropria o custo na safra. Planejada apenas agenda sem movimentar estoque." />
-                                            </Label>
-                                            <Controller
-                                                name="status"
-                                                control={control}
-                                                render={({ field }) => (
-                                                    <Select onValueChange={field.onChange} value={field.value ?? "REALIZADA"}>
-                                                        <SelectTrigger className="rounded-sm"><SelectValue /></SelectTrigger>
-                                                        <SelectContent className="rounded-sm">
-                                                            <SelectItem value="REALIZADA" className="rounded-sm">Realizada (baixa estoque)</SelectItem>
-                                                            <SelectItem value="PLANEJADA" className="rounded-sm">Planejada (não baixa estoque)</SelectItem>
-                                                        </SelectContent>
-                                                    </Select>
-                                                )}
-                                            />
-                                        </div>
-                                        <div className="space-y-1.5">
-                                            <Label className="text-xs font-medium">Tipo</Label>
+                                            <Label className="min-h-5 flex items-center gap-1.5 text-xs font-medium">Tipo</Label>
                                             <Controller
                                                 name="tipo"
                                                 control={control}
-                                                rules={{ required: true }}
+                                                rules={{ required: "Selecione o tipo da operação." }}
                                                 render={({ field }) => (
                                                     <Select onValueChange={field.onChange} value={field.value}>
-                                                        <SelectTrigger className="rounded-sm"><SelectValue placeholder="Selecionar..." /></SelectTrigger>
+                                                        <SelectTrigger className="h-8 w-full rounded-sm"><SelectValue placeholder="Selecionar..." /></SelectTrigger>
                                                         <SelectContent className="rounded-sm">
                                                             {tiposOperacao.map(t => <SelectItem key={t.id} value={t.tipo_operacao} className="rounded-sm">{t.descricao || t.tipo_operacao}</SelectItem>)}
                                                         </SelectContent>
                                                     </Select>
                                                 )}
                                             />
+                                            {errors.tipo && <p className="text-xs text-destructive">{String(errors.tipo.message)}</p>}
                                         </div>
-                                        <div className="space-y-1.5">
-                                            <Label className="flex items-center gap-1.5 text-xs font-medium">
+                                        <div className="space-y-1.5 md:col-span-2">
+                                            <Label className="min-h-5 flex items-center gap-1.5 text-xs font-medium">
                                                 Fase <span className="text-[10px] text-muted-foreground">(auto)</span>
                                                 <FieldHelp text="Carregada da fase atual da safra; define em qual etapa o custo será agrupado." />
                                             </Label>
@@ -866,7 +1050,7 @@ export default function OperacoesPorFasePage({ params }: { params: Promise<{ id:
                                                 control={control}
                                                 render={({ field }) => (
                                                     <Select onValueChange={field.onChange} value={field.value ?? safra?.status ?? ""}>
-                                                        <SelectTrigger className="rounded-sm"><SelectValue placeholder="Fase atual" /></SelectTrigger>
+                                                        <SelectTrigger className="h-8 w-full rounded-sm"><SelectValue placeholder="Fase atual" /></SelectTrigger>
                                                         <SelectContent className="rounded-sm">
                                                             {FASES.filter((f, idx) => isFaseHabilitada(f.key, idx)).map(f => (
                                                                 <SelectItem key={f.key} value={f.key} className="rounded-sm">{f.label}</SelectItem>
@@ -876,16 +1060,16 @@ export default function OperacoesPorFasePage({ params }: { params: Promise<{ id:
                                                 )}
                                             />
                                         </div>
-                                        <div className="space-y-1.5">
-                                            <Label className="text-xs font-medium">Cultivo <span className="text-[10px] text-muted-foreground">(opcional)</span></Label>
+                                        <div className="space-y-1.5 md:col-span-2">
+                                            <Label className="min-h-5 flex items-center gap-1.5 text-xs font-medium">Cultivo <span className="text-[10px] text-muted-foreground">(opcional)</span></Label>
                                             {cultivos.length > 0 ? (
                                                 <Controller
                                                     name="cultivo_id"
                                                     control={control}
                                                     render={({ field }) => (
-                                                        <div className="flex items-center gap-2">
+                                                        <div className="flex min-w-0 items-center gap-2">
                                                             <Select onValueChange={field.onChange} value={field.value ?? ""}>
-                                                                <SelectTrigger className="rounded-sm">
+                                                                <SelectTrigger className="h-8 min-w-0 flex-1 rounded-sm">
                                                                     <SelectValue placeholder="Todos os cultivos" />
                                                                 </SelectTrigger>
                                                                 <SelectContent className="rounded-sm">
@@ -900,7 +1084,7 @@ export default function OperacoesPorFasePage({ params }: { params: Promise<{ id:
                                                                 type="button"
                                                                 variant="outline"
                                                                 size="sm"
-                                                                className="rounded-sm shrink-0"
+                                                                className="h-8 rounded-sm shrink-0"
                                                                 disabled={!field.value}
                                                                 onClick={() => field.onChange("")}
                                                             >
@@ -914,31 +1098,34 @@ export default function OperacoesPorFasePage({ params }: { params: Promise<{ id:
                                             )}
                                         </div>
                                         <div className="space-y-1.5 md:col-span-2">
-                                            <Label className="text-xs font-medium">Descrição</Label>
-                                            <Input className="rounded-sm" placeholder="Ex: Pulverização fungicida Asian Soy..." {...register("descricao", { required: true })} />
+                                            <Label className="min-h-5 flex items-center gap-1.5 text-xs font-medium">Descrição</Label>
+                                            <Input className="rounded-sm" placeholder="Ex: Pulverização fungicida Asian Soy..." {...register("descricao", {
+                                                required: "Informe a descrição da operação.",
+                                                minLength: { value: 3, message: "A descrição deve ter pelo menos 3 caracteres." },
+                                            })} />
+                                            {errors.descricao && <p className="text-xs text-destructive">{String(errors.descricao.message)}</p>}
                                         </div>
-                                        <div className="space-y-1.5 md:col-span-2">
-                                            <Label className="text-xs font-medium">Observações <span className="text-[10px] text-muted-foreground">(opcional)</span></Label>
-                                            <Textarea className="min-h-28 rounded-sm" placeholder="Condições da operação, restrições, notas de campo..." {...register("observacoes")} />
+                                        <div className="flex flex-col space-y-1.5 md:col-span-2">
+                                            <Label className="min-h-5 flex items-center gap-1.5 text-xs font-medium">Observações <span className="text-[10px] text-muted-foreground">(opcional)</span></Label>
+                                            <Textarea className="min-h-24 flex-1 rounded-sm" placeholder="Condições da operação, restrições, notas de campo..." {...register("observacoes")} />
                                         </div>
                                     </div>
                                 </div>
-                                <div className="space-y-5 lg:col-span-5">
-                                    <div className="rounded-sm border bg-muted/20 p-4">
-                                        <div className="grid gap-4 sm:grid-cols-2">
-                                            <div className="space-y-1.5">
-                                                <Label className="text-xs font-medium">Hora Início <span className="text-[10px] text-muted-foreground">(opcional)</span></Label>
-                                                <Input className="rounded-sm" type="time" {...register("hora_inicio")} />
-                                            </div>
-                                            <div className="space-y-1.5">
-                                                <Label className="text-xs font-medium">Hora Fim <span className="text-[10px] text-muted-foreground">(opcional)</span></Label>
-                                                <Input className="rounded-sm" type="time" {...register("hora_fim")} />
-                                            </div>
-                                            <div className="space-y-1.5">
-                                                <Label className="flex items-center gap-1.5 text-xs font-medium">
-                                                    Área aplicada (ha)
-                                                    <FieldHelp text="Preenchida com a área do talhão; ajuste se aplicou em parte dele. Usada em dose/ha × área." />
-                                                </Label>
+                                <div className="flex flex-col rounded-sm border bg-muted/20 p-4 lg:col-span-5">
+                                    <div className="grid gap-4 sm:grid-cols-2">
+                                        <div className="space-y-1.5">
+                                            <Label className="min-h-5 flex items-center gap-1.5 text-xs font-medium">Hora Início <span className="text-[10px] text-muted-foreground">(opcional)</span></Label>
+                                            <Input className="rounded-sm" type="time" {...register("hora_inicio")} />
+                                        </div>
+                                        <div className="space-y-1.5">
+                                            <Label className="min-h-5 flex items-center gap-1.5 text-xs font-medium">Hora Fim <span className="text-[10px] text-muted-foreground">(opcional)</span></Label>
+                                            <Input className="rounded-sm" type="time" {...register("hora_fim")} />
+                                        </div>
+                                        <div className="space-y-1.5">
+                                            <Label className="min-h-5 flex items-center gap-1.5 text-xs font-medium">
+                                                Área aplicada (ha)
+                                                <FieldHelp text="Preenchida com a área do talhão; ajuste se aplicou em parte dele. Usada em dose/ha × área." />
+                                            </Label>
                                                 <Input
                                                     className="rounded-sm"
                                                     type="number"
@@ -963,20 +1150,20 @@ export default function OperacoesPorFasePage({ params }: { params: Promise<{ id:
                                                 )}
                                             </div>
                                             <div className="space-y-1.5">
-                                                <Label className="flex items-center gap-1.5 text-xs font-medium">
+                                                <Label className="min-h-5 flex items-center gap-1.5 text-xs font-medium">
                                                     Custo Adicional (R$)
                                                     <FieldHelp text="Informe apenas custos manuais (hora-máquina ou serviço terceirizado). O custo dos insumos do estoque é somado automaticamente." />
                                                 </Label>
                                                 <Input className="rounded-sm" type="number" step="0.01" defaultValue="0" {...register("custo_total")} />
                                             </div>
                                             <div className="space-y-1.5 sm:col-span-2">
-                                                <Label className="text-xs font-medium">Operador <span className="text-[10px] text-muted-foreground">(opcional)</span></Label>
+                                                <Label className="min-h-5 flex items-center gap-1.5 text-xs font-medium">Operador <span className="text-[10px] text-muted-foreground">(opcional)</span></Label>
                                                 <Controller
                                                     name="operador_id"
                                                     control={control}
                                                     render={({ field }) => (
                                                         <Select onValueChange={field.onChange} value={field.value ?? ""}>
-                                                            <SelectTrigger className="rounded-sm">
+                                                            <SelectTrigger className="h-8 w-full rounded-sm">
                                                                 <SelectValue placeholder={talhaoSelecionado ? "Selecionar operador" : "Selecione o talhão antes"} />
                                                             </SelectTrigger>
                                                             <SelectContent className="rounded-sm">
@@ -1014,13 +1201,13 @@ export default function OperacoesPorFasePage({ params }: { params: Promise<{ id:
                                                 )}
                                             </div>
                                             <div className="space-y-1.5 sm:col-span-2">
-                                                <Label className="text-xs font-medium">Máquina <span className="text-[10px] text-muted-foreground">(opcional)</span></Label>
+                                                <Label className="min-h-5 flex items-center gap-1.5 text-xs font-medium">Máquina <span className="text-[10px] text-muted-foreground">(opcional)</span></Label>
                                                 <Controller
                                                     name="maquina_id"
                                                     control={control}
                                                     render={({ field }) => (
                                                         <Select onValueChange={field.onChange} value={field.value ?? ""}>
-                                                            <SelectTrigger className="rounded-sm"><SelectValue placeholder="Selecionar máquina" /></SelectTrigger>
+                                                            <SelectTrigger className="h-8 w-full rounded-sm"><SelectValue placeholder="Selecionar máquina" /></SelectTrigger>
                                                             <SelectContent className="rounded-sm">
                                                                 <SelectItem value="" className="rounded-sm">Sem máquina</SelectItem>
                                                                 {equipamentos.map((equipamento) => (
@@ -1034,12 +1221,11 @@ export default function OperacoesPorFasePage({ params }: { params: Promise<{ id:
                                                 />
                                             </div>
                                             <div className="space-y-1.5 sm:col-span-2">
-                                                <Label className="text-xs font-medium">Implemento <span className="text-[10px] text-muted-foreground">(opcional)</span></Label>
-                                                <Input className="rounded-sm" placeholder="Ex: barra 24m, grade leve, plantadeira 11 linhas" {...register("implemento")} />
+                                                <Label className="min-h-5 flex items-center gap-1.5 text-xs font-medium">Implemento <span className="text-[10px] text-muted-foreground">(opcional)</span></Label>
+                                                <Input className="rounded-sm" placeholder="Ex: grade leve, plantadeira 11 linhas" {...register("implemento")} />
                                             </div>
                                         </div>
                                     </div>
-                                </div>
                             </div>
                             <div className="rounded-sm border bg-muted/20 p-4 space-y-4">
                                 <div className="flex items-center justify-between">
@@ -1051,7 +1237,7 @@ export default function OperacoesPorFasePage({ params }: { params: Promise<{ id:
                                         variant="outline"
                                         size="sm"
                                         className="rounded-sm h-8 text-xs"
-                                        onClick={() => appendInsumo({ produto_id: "", dose_por_ha: 0, unidade: "L" })}
+                                        onClick={() => appendInsumo({ produto_id: "", dose_por_ha: 0, unidade: "" })}
                                     >
                                         <Plus className="size-3.5 mr-1" />
                                         Adicionar
@@ -1071,10 +1257,18 @@ export default function OperacoesPorFasePage({ params }: { params: Promise<{ id:
                                             <Controller
                                                 name={`insumos.${index}.produto_id`}
                                                 control={control}
+                                                rules={{ required: "Selecione um produto para cada insumo." }}
                                                 render={({ field: f }) => {
                                                     const produtoSelecionado = produtos.find((produto) => produto.id === f.value);
                                                     return (
-                                                        <Select value={f.value || ""} onValueChange={f.onChange}>
+                                                        <Select
+                                                            value={f.value || ""}
+                                                            onValueChange={(produtoId) => {
+                                                                f.onChange(produtoId);
+                                                                const unidade = produtos.find((produto) => produto.id === produtoId)?.unidade_medida ?? "";
+                                                                setValue(`insumos.${index}.unidade`, unidade, { shouldDirty: true, shouldValidate: true });
+                                                            }}
+                                                        >
                                                             <SelectTrigger id={`insumos.${index}.produto_id`} className="h-8 text-xs rounded-sm">
                                                                 <SelectValue placeholder={produtoSelecionado ? produtoSelecionado.nome : "Selecionar produto"} />
                                                             </SelectTrigger>
@@ -1101,26 +1295,39 @@ export default function OperacoesPorFasePage({ params }: { params: Promise<{ id:
                                                 step="0.01"
                                                 className="h-8 text-xs rounded-sm"
                                                 placeholder="0.00"
-                                                {...register(`insumos.${index}.dose_por_ha`, { valueAsNumber: true })}
+                                                {...register(`insumos.${index}.dose_por_ha`, {
+                                                    valueAsNumber: true,
+                                                    validate: (value) => Number.isFinite(value) && value > 0 || "Informe uma dose por hectare maior que zero.",
+                                                })}
                                             />
                                             {errors.insumos?.[index]?.dose_por_ha && (
                                                 <p className="text-xs text-destructive">{errors.insumos[index]?.dose_por_ha?.message}</p>
                                             )}
+                                            {Number(areaAplicadaCreate) > 0 && Number(insumosCreateValues[index]?.dose_por_ha) > 0 && insumosCreateValues[index]?.unidade && (
+                                                <p className="text-[11px] text-muted-foreground">
+                                                    Total nesta operação: {(Number(areaAplicadaCreate) * Number(insumosCreateValues[index]?.dose_por_ha)).toLocaleString("pt-BR", { maximumFractionDigits: 3 })} {insumosCreateValues[index]?.unidade}
+                                                </p>
+                                            )}
                                         </div>
                                         <div className="space-y-2">
-                                            <Label htmlFor={`insumos.${index}.unidade`} className="text-xs">Unidade</Label>
+                                            <Label htmlFor={`insumos.${index}.unidade`} className="text-xs">Unidade do produto</Label>
                                             <Input
                                                 id={`insumos.${index}.unidade`}
                                                 className="h-8 text-xs rounded-sm"
-                                                placeholder="L"
-                                                {...register(`insumos.${index}.unidade`)}
+                                                placeholder="Definida pelo produto"
+                                                readOnly
+                                                value={insumosCreateValues[index]?.unidade ?? ""}
+                                                {...register(`insumos.${index}.unidade`, { required: "A unidade não foi carregada do cadastro do produto." })}
                                             />
+                                            {errors.insumos?.[index]?.unidade && (
+                                                <p className="text-xs text-destructive">{errors.insumos[index]?.unidade?.message}</p>
+                                            )}
                                         </div>
                                         <Button
                                             type="button"
                                             variant="ghost"
                                             size="icon"
-                                            className="h-9 w-9 text-muted-foreground hover:text-destructive shrink-0 md:self-end"
+                                            className="h-8 w-8 text-muted-foreground hover:text-destructive shrink-0 md:self-end"
                                             onClick={() => removeInsumo(index)}
                                         >
                                             <Trash2 className="size-4" />
@@ -1128,16 +1335,100 @@ export default function OperacoesPorFasePage({ params }: { params: Promise<{ id:
                                     </div>
                                 ))}
                             </div>
+                            {previewCreate && (
+                                <div className="space-y-3 rounded-sm border border-emerald-500/30 bg-emerald-500/5 p-4">
+                                    <div className="flex items-center justify-between">
+                                        <h4 className="text-xs font-semibold uppercase tracking-wide text-emerald-800 dark:text-emerald-300">
+                                            Conferência de Impacto (Estoque FIFO e Custo)
+                                        </h4>
+                                        <Button
+                                            type="button"
+                                            variant="ghost"
+                                            size="sm"
+                                            className="h-7 text-xs"
+                                            onClick={() => {
+                                                setPreviewCreate(null);
+                                                setPendingCreateData(null);
+                                            }}
+                                        >
+                                            Alterar dados
+                                        </Button>
+                                    </div>
+                                    <div className="grid grid-cols-3 gap-3 text-xs">
+                                        <div className="rounded-sm border bg-background p-2.5">
+                                            <p className="text-muted-foreground">Custo dos insumos</p>
+                                            <p className="font-semibold tabular-nums">{moeda(previewCreate.custo_insumos_estimado)}</p>
+                                        </div>
+                                        <div className="rounded-sm border bg-background p-2.5">
+                                            <p className="text-muted-foreground">Custo adicional</p>
+                                            <p className="font-semibold tabular-nums">{moeda(previewCreate.custo_adicional)}</p>
+                                        </div>
+                                        <div className="rounded-sm border bg-background p-2.5">
+                                            <p className="text-muted-foreground">Total na safra ({moeda(previewCreate.custo_por_ha_estimado)}/ha)</p>
+                                            <p className="font-semibold tabular-nums text-emerald-700">{moeda(previewCreate.custo_total_estimado)}</p>
+                                        </div>
+                                    </div>
+                                    {previewCreate.insumos.length > 0 && (
+                                        <div className="space-y-1.5 text-xs">
+                                            {previewCreate.insumos.map((item) => (
+                                                <div key={item.produto_id} className="flex flex-wrap items-center justify-between gap-2 rounded-sm border bg-background px-3 py-2">
+                                                    <div>
+                                                        <span className="font-medium">{item.produto_nome}</span>
+                                                        <span className="ml-2 text-muted-foreground tabular-nums">
+                                                            Baixar: {item.quantidade_necessaria} {item.unidade}
+                                                        </span>
+                                                        {item.lotes.length > 0 && (
+                                                            <span className="ml-2 text-[11px] text-muted-foreground">
+                                                                (Lotes: {item.lotes.map((l) => `${l.numero_lote}: ${l.quantidade_consumida}`).join(", ")})
+                                                            </span>
+                                                        )}
+                                                    </div>
+                                                    <div className="tabular-nums">
+                                                        {item.estoque_suficiente ? (
+                                                            <span className="text-emerald-700">
+                                                                Saldo: {item.saldo_disponivel} → {item.saldo_apos_baixa} {item.unidade}
+                                                            </span>
+                                                        ) : (
+                                                            <span className="font-medium text-destructive">
+                                                                Saldo insuficiente ({item.saldo_disponivel} {item.unidade})
+                                                            </span>
+                                                        )}
+                                                    </div>
+                                                </div>
+                                            ))}
+                                        </div>
+                                    )}
+                                </div>
+                            )}
                         </DialogBody>
                         <DialogFooter className="gap-2 border-t px-6 py-4 sm:gap-0">
                             <Button variant="outline" size="sm" type="button" onClick={() => setIsAddOpen(false)} className="rounded-sm">
                                 <XCircle className="size-3.5 mr-1.5" />
                                 Cancelar
                             </Button>
-                            <Button size="sm" variant="outline" type="submit" disabled={criarMutation.isPending} className="rounded-sm border-emerald-200 text-emerald-700 hover:bg-emerald-50 hover:text-emerald-800">
-                                <CheckCircle2 className="size-3.5 mr-1.5" />
-                                Registrar nesta Safra
-                            </Button>
+                            {!previewCreate ? (
+                                <Button
+                                    size="sm"
+                                    variant="outline"
+                                    type="submit"
+                                    disabled={previewCreateMutation.isPending}
+                                    className="rounded-sm border-emerald-200 text-emerald-700 hover:bg-emerald-50 hover:text-emerald-800"
+                                >
+                                    <CheckCircle2 className="size-3.5 mr-1.5" />
+                                    {previewCreateMutation.isPending ? "Simulando..." : "Conferir impacto e registrar"}
+                                </Button>
+                            ) : (
+                                <Button
+                                    size="sm"
+                                    variant="outline"
+                                    type="submit"
+                                    disabled={criarMutation.isPending || !previewCreate.estoque_suficiente}
+                                    className="rounded-sm border-emerald-500 bg-emerald-50 text-emerald-800 hover:bg-emerald-100"
+                                >
+                                    <CheckCircle2 className="size-3.5 mr-1.5" />
+                                    {criarMutation.isPending ? "Registrando..." : "Confirmar Execução e Baixar Estoque"}
+                                </Button>
+                            )}
                         </DialogFooter>
                     </form>
                 </DialogContent>
@@ -1147,17 +1438,30 @@ export default function OperacoesPorFasePage({ params }: { params: Promise<{ id:
                 <DialogContent className="sm:max-w-[520px]">
                     <form onSubmit={handleSubmitEdit((data) => {
                         if (!editOperacao) return;
-                        editarMutation.mutate({ operacaoId: editOperacao.id, data });
+                        editarMutation.mutate({
+                            operacaoId: editOperacao.id,
+                            data,
+                            apenasMetadados: editOperacao.status === "REALIZADA",
+                        });
                     })}>
                         <DialogHeader>
                             <DialogTitle className="flex items-center gap-2.5">
                                 <div className="size-8 rounded-sm bg-primary/10 flex items-center justify-center shrink-0">
                                     <Pencil className="size-4 text-primary" />
                                 </div>
-                                Editar Operação da Safra
+                                {editOperacao?.status === "REALIZADA" ? "Editar Descrição da Operação" : "Editar Operação Planejada (OS)"}
                             </DialogTitle>
                         </DialogHeader>
                         <DialogBody className="space-y-4">
+                            {editOperacao?.status === "REALIZADA" && (
+                                <Alert className="rounded-sm border-amber-500/30 bg-amber-500/5">
+                                    <Lock className="size-4 text-amber-600" />
+                                    <AlertTitle className="text-xs font-semibold">Campos econômicos e de estoque bloqueados</AlertTitle>
+                                    <AlertDescription className="text-xs">
+                                        Esta operação já baixou estoque e apropriou custo. Apenas a descrição pode ser editada. Para corrigir data, área, insumos ou valores, utilize <strong>Estornar Execução</strong> na tabela.
+                                    </AlertDescription>
+                                </Alert>
+                            )}
                             <div className="grid grid-cols-2 gap-4">
                                 <div className="space-y-1.5">
                                     <Label className="text-xs font-medium">Tipo</Label>
@@ -1165,7 +1469,7 @@ export default function OperacoesPorFasePage({ params }: { params: Promise<{ id:
                                         name="tipo"
                                         control={controlEdit}
                                         render={({ field }) => (
-                                            <Select onValueChange={field.onChange} value={field.value}>
+                                            <Select onValueChange={field.onChange} value={field.value} disabled={editOperacao?.status === "REALIZADA"}>
                                                 <SelectTrigger className="rounded-sm">
                                                     <SelectValue placeholder={tipoEditSelecionado?.descricao || tipoEditSelecionado?.tipo_operacao || "Selecionar..."} />
                                                 </SelectTrigger>
@@ -1182,7 +1486,7 @@ export default function OperacoesPorFasePage({ params }: { params: Promise<{ id:
                                         name="fase_safra"
                                         control={controlEdit}
                                         render={({ field }) => (
-                                            <Select onValueChange={field.onChange} value={field.value}>
+                                            <Select onValueChange={field.onChange} value={field.value} disabled={editOperacao?.status === "REALIZADA"}>
                                                 <SelectTrigger className="rounded-sm">
                                                     <SelectValue placeholder={faseEditSelecionada?.label || "Fase"} />
                                                 </SelectTrigger>
@@ -1201,7 +1505,7 @@ export default function OperacoesPorFasePage({ params }: { params: Promise<{ id:
                             <div className="grid grid-cols-3 gap-4">
                                 <div className="space-y-1.5">
                                     <Label className="text-xs font-medium">Data</Label>
-                                    <Input className="rounded-sm" type="date" {...registerEdit("data_realizada", { required: true })} />
+                                    <Input className="rounded-sm" type="date" disabled={editOperacao?.status === "REALIZADA"} {...registerEdit("data_realizada", { required: true })} />
                                 </div>
                                 <div className="space-y-1.5">
                                     <Label className="text-xs font-medium">Área (ha)</Label>
@@ -1209,6 +1513,7 @@ export default function OperacoesPorFasePage({ params }: { params: Promise<{ id:
                                         className="rounded-sm"
                                         type="number"
                                         step="0.01"
+                                        disabled={editOperacao?.status === "REALIZADA"}
                                         max={limiteAreaEdit ?? undefined}
                                         {...registerEdit("area_aplicada_ha", {
                                             required: "Área aplicada é obrigatória",
@@ -1233,7 +1538,7 @@ export default function OperacoesPorFasePage({ params }: { params: Promise<{ id:
                                         Custo Adicional (R$)
                                         <FieldHelp text="Informe apenas custos manuais (hora-máquina ou serviço terceirizado). O custo dos insumos do estoque é somado automaticamente." />
                                     </Label>
-                                    <Input className="rounded-sm" type="number" step="0.01" {...registerEdit("custo_total")} />
+                                    <Input className="rounded-sm" type="number" step="0.01" disabled={editOperacao?.status === "REALIZADA"} {...registerEdit("custo_total")} />
                                 </div>
                             </div>
                             <div className="space-y-3 rounded-sm border bg-muted/20 p-4">
@@ -1241,16 +1546,18 @@ export default function OperacoesPorFasePage({ params }: { params: Promise<{ id:
                                     <h4 className="flex items-center gap-1.5 text-xs font-semibold uppercase text-muted-foreground">
                                         <Sprout className="size-3.5" /> Insumos vinculados
                                     </h4>
-                                    <Button
-                                        type="button"
-                                        variant="outline"
-                                        size="sm"
-                                        className="rounded-sm h-8 text-xs"
-                                        onClick={() => appendEditInsumo({ produto_id: "", dose_por_ha: 0, unidade: "L" })}
-                                    >
-                                        <Plus className="size-3.5 mr-1" />
-                                        Adicionar
-                                    </Button>
+                                    {editOperacao?.status !== "REALIZADA" && (
+                                        <Button
+                                            type="button"
+                                            variant="outline"
+                                            size="sm"
+                                            className="rounded-sm h-8 text-xs"
+                                            onClick={() => appendEditInsumo({ produto_id: "", dose_por_ha: 0, unidade: "L" })}
+                                        >
+                                            <Plus className="size-3.5 mr-1" />
+                                            Adicionar
+                                        </Button>
+                                    )}
                                 </div>
                                 {editInsumosFields.length ? (
                                     <div className="space-y-2">
@@ -1264,7 +1571,7 @@ export default function OperacoesPorFasePage({ params }: { params: Promise<{ id:
                                                         render={({ field: f }) => {
                                                             const produtoSelecionado = produtos.find((produto) => produto.id === f.value);
                                                             return (
-                                                                <Select value={f.value || ""} onValueChange={f.onChange}>
+                                                                <Select value={f.value || ""} onValueChange={f.onChange} disabled={editOperacao?.status === "REALIZADA"}>
                                                                     <SelectTrigger id={`edit.insumos.${index}.produto_id`} className="h-8 text-xs rounded-sm">
                                                                         <SelectValue placeholder={produtoSelecionado ? produtoSelecionado.nome : "Selecionar produto"} />
                                                                     </SelectTrigger>
@@ -1286,6 +1593,7 @@ export default function OperacoesPorFasePage({ params }: { params: Promise<{ id:
                                                         id={`edit.insumos.${index}.dose_por_ha`}
                                                         type="number"
                                                         step="0.01"
+                                                        disabled={editOperacao?.status === "REALIZADA"}
                                                         className="h-8 text-xs rounded-sm"
                                                         placeholder="0.00"
                                                         {...registerEdit(`insumos.${index}.dose_por_ha`, { valueAsNumber: true })}
@@ -1295,20 +1603,23 @@ export default function OperacoesPorFasePage({ params }: { params: Promise<{ id:
                                                     <Label htmlFor={`edit.insumos.${index}.unidade`} className="text-xs">Unidade</Label>
                                                     <Input
                                                         id={`edit.insumos.${index}.unidade`}
+                                                        disabled={editOperacao?.status === "REALIZADA"}
                                                         className="h-8 text-xs rounded-sm"
                                                         placeholder="L"
                                                         {...registerEdit(`insumos.${index}.unidade`)}
                                                     />
                                                 </div>
-                                                <Button
-                                                    type="button"
-                                                    variant="ghost"
-                                                    size="icon"
-                                                    className="h-9 w-9 text-muted-foreground hover:text-destructive shrink-0"
-                                                    onClick={() => removeEditInsumo(index)}
-                                                >
-                                                    <Trash2 className="size-4" />
-                                                </Button>
+                                                {editOperacao?.status !== "REALIZADA" && (
+                                                    <Button
+                                                        type="button"
+                                                        variant="ghost"
+                                                        size="icon"
+                                                        className="h-9 w-9 text-muted-foreground hover:text-destructive shrink-0"
+                                                        onClick={() => removeEditInsumo(index)}
+                                                    >
+                                                        <Trash2 className="size-4" />
+                                                    </Button>
+                                                )}
                                             </div>
                                         ))}
                                     </div>
@@ -1328,6 +1639,142 @@ export default function OperacoesPorFasePage({ params }: { params: Promise<{ id:
                             </Button>
                         </DialogFooter>
                     </form>
+                </DialogContent>
+            </Dialog>
+            {/* Modal Concluir / Apontar Execução de OS planejada */}
+            <Dialog open={!!concluirOperacao} onOpenChange={(open) => { if (!open) setConcluirOperacao(null); }}>
+                <DialogContent className="max-w-2xl">
+                    <DialogHeader>
+                        <DialogTitle className="flex items-center gap-2.5">
+                            <div className="size-8 rounded-sm bg-emerald-500/10 flex items-center justify-center shrink-0">
+                                <CheckCircle2 className="size-4 text-emerald-600" />
+                            </div>
+                            Concluir / Apontar Execução da OS
+                        </DialogTitle>
+                    </DialogHeader>
+                    <DialogBody className="space-y-4">
+                        {concluirOperacao && (
+                            <>
+                                <div className="rounded-sm border bg-muted/30 p-3 text-xs space-y-1">
+                                    <p className="font-semibold text-sm">{concluirOperacao.descricao}</p>
+                                    <p className="text-muted-foreground">
+                                        Talhão: <strong>{todasAreas.find((a) => a.id === concluirOperacao.talhao_id)?.nome ?? "—"}</strong> · Área: <strong>{concluirOperacao.area_aplicada_ha ?? 0} ha</strong>
+                                    </p>
+                                </div>
+                                {loadingPreviewConcluir ? (
+                                    <Skeleton className="h-24 w-full" />
+                                ) : previewConcluir ? (
+                                    <div className="space-y-3">
+                                        <div className="grid grid-cols-3 gap-3 text-xs">
+                                            <div className="rounded-sm border p-2.5">
+                                                <p className="text-muted-foreground">Custo dos insumos</p>
+                                                <p className="font-semibold tabular-nums">{moeda(previewConcluir.custo_insumos_estimado)}</p>
+                                            </div>
+                                            <div className="rounded-sm border p-2.5">
+                                                <p className="text-muted-foreground">Custo adicional</p>
+                                                <p className="font-semibold tabular-nums">{moeda(previewConcluir.custo_adicional)}</p>
+                                            </div>
+                                            <div className="rounded-sm border p-2.5">
+                                                <p className="text-muted-foreground">Total na safra</p>
+                                                <p className="font-semibold tabular-nums text-emerald-700">{moeda(previewConcluir.custo_total_estimado)}</p>
+                                            </div>
+                                        </div>
+                                        {previewConcluir.insumos.length > 0 && (
+                                            <div className="space-y-1.5 text-xs">
+                                                {previewConcluir.insumos.map((item) => (
+                                                    <div key={item.produto_id} className="flex flex-wrap items-center justify-between gap-2 rounded-sm border px-3 py-2">
+                                                        <div>
+                                                            <span className="font-medium">{item.produto_nome}</span>
+                                                            <span className="ml-2 text-muted-foreground tabular-nums">
+                                                                {item.quantidade_necessaria} {item.unidade}
+                                                            </span>
+                                                            {item.lotes.length > 0 && (
+                                                                <span className="ml-2 text-[11px] text-muted-foreground">
+                                                                    (FIFO: {item.lotes.map((l) => `${l.numero_lote}: ${l.quantidade_consumida}`).join(", ")})
+                                                                </span>
+                                                            )}
+                                                        </div>
+                                                        <span className={item.estoque_suficiente ? "text-emerald-700 tabular-nums" : "text-destructive font-medium tabular-nums"}>
+                                                            {item.saldo_disponivel} → {item.saldo_apos_baixa} {item.unidade}
+                                                        </span>
+                                                    </div>
+                                                ))}
+                                            </div>
+                                        )}
+                                    </div>
+                                ) : null}
+                            </>
+                        )}
+                    </DialogBody>
+                    <DialogFooter className="gap-2 sm:gap-0 pt-2">
+                        <Button variant="outline" size="sm" type="button" onClick={() => setConcluirOperacao(null)} className="rounded-sm">
+                            <XCircle className="size-3.5 mr-1.5" />
+                            Cancelar
+                        </Button>
+                        <Button
+                            size="sm"
+                            variant="outline"
+                            type="button"
+                            disabled={concluirMutation.isPending || loadingPreviewConcluir || (previewConcluir ? !previewConcluir.estoque_suficiente : false)}
+                            onClick={() => concluirOperacao && concluirMutation.mutate(concluirOperacao.id)}
+                            className="rounded-sm border-emerald-500 bg-emerald-50 text-emerald-800 hover:bg-emerald-100"
+                        >
+                            <CheckCircle2 className="size-3.5 mr-1.5" />
+                            {concluirMutation.isPending ? "Confirmando..." : "Confirmar Execução e Baixar Estoque"}
+                        </Button>
+                    </DialogFooter>
+                </DialogContent>
+            </Dialog>
+
+            {/* Modal Estornar Execução */}
+            <Dialog open={!!estornarOperacao} onOpenChange={(open) => { if (!open) setEstornarOperacao(null); }}>
+                <DialogContent className="max-w-lg">
+                    <DialogHeader>
+                        <DialogTitle className="flex items-center gap-2.5">
+                            <div className="size-8 rounded-sm bg-rose-500/10 flex items-center justify-center shrink-0">
+                                <RotateCcw className="size-4 text-rose-600" />
+                            </div>
+                            Estornar Execução da Operação
+                        </DialogTitle>
+                    </DialogHeader>
+                    <DialogBody className="space-y-4">
+                        <Alert className="rounded-sm border-rose-500/30 bg-rose-500/5">
+                            <AlertTitle className="text-xs font-semibold text-rose-700">Ação auditada e irreversível</AlertTitle>
+                            <AlertDescription className="text-xs text-rose-700/90">
+                                O estorno gera lançamento de <strong>DEVOLUÇÃO</strong> no estoque, reverte o custo apropriado na safra e marca esta operação como <strong>ESTORNADA</strong> (somente leitura).
+                            </AlertDescription>
+                        </Alert>
+                        <div className="space-y-1.5">
+                            <Label htmlFor="motivo-estorno" className="text-xs font-medium">
+                                Motivo obrigatório do estorno
+                            </Label>
+                            <Textarea
+                                id="motivo-estorno"
+                                rows={3}
+                                className="rounded-sm text-sm"
+                                placeholder="Ex: Quantidade aplicada informada incorretamente ou talhão errado..."
+                                value={motivoEstorno}
+                                onChange={(e) => setMotivoEstorno(e.target.value)}
+                            />
+                        </div>
+                    </DialogBody>
+                    <DialogFooter className="gap-2 sm:gap-0 pt-2">
+                        <Button variant="outline" size="sm" type="button" onClick={() => setEstornarOperacao(null)} className="rounded-sm">
+                            <XCircle className="size-3.5 mr-1.5" />
+                            Cancelar
+                        </Button>
+                        <Button
+                            size="sm"
+                            variant="outline"
+                            type="button"
+                            disabled={estornarMutation.isPending || motivoEstorno.trim().length < 5}
+                            onClick={() => estornarOperacao && estornarMutation.mutate({ operacaoId: estornarOperacao.id, motivo: motivoEstorno })}
+                            className="rounded-sm border-rose-300 text-rose-700 hover:bg-rose-50"
+                        >
+                            <RotateCcw className="size-3.5 mr-1.5" />
+                            {estornarMutation.isPending ? "Estornando..." : "Confirmar Estorno"}
+                        </Button>
+                    </DialogFooter>
                 </DialogContent>
             </Dialog>
         </div>

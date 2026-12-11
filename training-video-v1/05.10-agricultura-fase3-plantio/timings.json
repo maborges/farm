@@ -1,0 +1,81 @@
+{
+  "title": "05.10 - Na Prática (Fase 3): Plantio",
+  "voice": "pt-BR-ThalitaMultilingualNeural",
+  "intro_seconds": 4.0,
+  "outro_seconds": 4.0,
+  "total_duration": 115.656,
+  "scenes": [
+    {
+      "id": "cena-01-saudacao",
+      "audio": "audio/cena-01-saudacao.mp3",
+      "duration": 13.536,
+      "pause_after": 0.6,
+      "start": 4.0,
+      "end": 17.536,
+      "text": "Bem-vindo de volta à plataforma DeepFarms! Nesta aula da Fase 3, Plantio, continuamos na etapa Plantar e Comprar da Sequência Operacional para registrar o plantio nos talhões e consolidar o custo inicial da lavoura."
+    },
+    {
+      "id": "cena-02-visao-plantio",
+      "audio": "audio/cena-02-visao-plantio.mp3",
+      "duration": 14.28,
+      "pause_after": 0.6,
+      "start": 18.136,
+      "end": 32.416,
+      "text": "Na Linha do Tempo estamos na fase Plantio, com a aba dois, Plantar, ativa. Caso precise de sementes ou fertilizantes extras, você usa Solicitar compra para a safra; em seguida lança as operações de plantio e confere o estoque."
+    },
+    {
+      "id": "cena-02b-os-campo-plantio",
+      "audio": "audio/cena-02b-os-campo-plantio.mp3",
+      "duration": 11.928,
+      "pause_after": 0.6,
+      "start": 33.016,
+      "end": 44.944,
+      "text": "Antes de registrar a baixa, lembre-se do controle diário: em Tarefas de Campo, a Ordem de Serviço de plantio fica atribuída ao operador responsável para que ele execute e aponte no talhão pelo Módulo Campo."
+    },
+    {
+      "id": "cena-03-operacao-plantio",
+      "audio": "audio/cena-03-operacao-plantio.mp3",
+      "duration": 15.48,
+      "pause_after": 0.6,
+      "start": 45.544,
+      "end": 61.024,
+      "text": "Clicamos em Lançar operação. Em Execução por Fase vemos o acumulado de Preparo do Solo e a aba Plantio. Ao clicar em Nova Operação desta Safra, você aponta o plantio executado e confere os lotes FIFO e o custo total antes de baixar o estoque."
+    },
+    {
+      "id": "cena-04-operacao-resultado",
+      "audio": "audio/cena-04-operacao-resultado.mp3",
+      "duration": 15.936,
+      "pause_after": 0.6,
+      "start": 61.624,
+      "end": 77.56,
+      "text": "Se o plantio veio de uma Ordem de Serviço do Planejamento Operacional, basta clicar em Concluir na tabela para efetivar a baixa. Operações realizadas protegem os dados econômicos contra edição direta, exigindo Estornar Execução com motivo caso precise corrigir."
+    },
+    {
+      "id": "cena-05-estoque-plantio",
+      "audio": "audio/cena-05-estoque-plantio.mp3",
+      "duration": 10.896,
+      "pause_after": 0.6,
+      "start": 78.16,
+      "end": 89.056,
+      "text": "Em Ver estoque da safra, confirmamos as novas baixas aplicadas pelo plantio e o saldo atualizado de cada depósito e lote, garantindo controle completo do que foi comprado versus aplicado."
+    },
+    {
+      "id": "cena-06-precisa-atencao",
+      "audio": "audio/cena-06-precisa-atencao.mp3",
+      "duration": 10.512,
+      "pause_after": 0.6,
+      "start": 89.656,
+      "end": 100.168,
+      "text": "No final do painel, o bloco Precisa de atenção exibe o checklist específico da fase de Plantio — com os itens obrigatórios para liberar o avanço para Desenvolvimento na Linha do Tempo."
+    },
+    {
+      "id": "cena-07-encerramento",
+      "audio": "audio/cena-07-encerramento.mp3",
+      "duration": 10.488,
+      "pause_after": 0.4,
+      "start": 100.768,
+      "end": 111.256,
+      "text": "Com o plantio registrado e conferido, sua lavoura entra em formação no campo. Nos vemos no próximo vídeo, sobre a Fase 4: Desenvolvimento. Até lá!"
+    }
+  ]
+}

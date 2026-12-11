@@ -1,0 +1,79 @@
+1
+00:00:04,000 --> 00:00:06,690
+Bem-vindo de volta à plataforma DeepFarms!
+
+2
+00:00:06,690 --> 00:00:10,404
+Nesta aula da Fase 5, Colheita, entramos na etapa Colher e
+
+3
+00:00:10,404 --> 00:00:13,990
+Comercializar da Sequência Operacional para coordenar as
+
+4
+00:00:13,990 --> 00:00:17,896
+frentes de colheita e apurar a produtividade real da lavoura.
+
+5
+00:00:18,496 --> 00:00:21,954
+No dia a dia da colheita, geramos as Ordens de Serviço em
+
+6
+00:00:21,954 --> 00:00:25,170
+Tarefas da Safra e distribuímos para os operadores no
+
+7
+00:00:25,170 --> 00:00:28,325
+Módulo Campo. Assim cada equipe sabe exatamente qual
+
+8
+00:00:28,325 --> 00:00:30,448
+talhão colher e qual carga liberar.
+
+9
+00:00:31,048 --> 00:00:34,881
+Na etapa quatro, Colher, o passo obrigatório é lançar os
+
+10
+00:00:34,881 --> 00:00:36,387
+Romaneios de Colheita.
+
+11
+00:00:36,387 --> 00:00:40,083
+Informando talhão, peso líquido, umidade e impureza, a
+
+12
+00:00:40,083 --> 00:00:43,984
+plataforma calcula quantas sacas por hectare você colheu.
+
+13
+00:00:44,584 --> 00:00:47,712
+De volta ao Painel da Safra, o bloco Precisa de atenção
+
+14
+00:00:47,712 --> 00:00:50,442
+mostra o checklist da fase Colheita com os itens
+
+15
+00:00:50,442 --> 00:00:53,570
+obrigatórios para liberar o avanço para Pós-Colheita na
+
+16
+00:00:53,570 --> 00:00:54,424
+Linha do Tempo.
+
+17
+00:00:55,024 --> 00:00:59,139
+Com os romaneios conferidos e a produção apurada, seguimos
+
+18
+00:00:59,139 --> 00:01:01,835
+para beneficiamento e comercialização.
+
+19
+00:01:01,835 --> 00:01:04,886
+Nos vemos no próximo vídeo, sobre a Fase 6:
+
+20
+00:01:04,886 --> 00:01:06,376
+Pós-Colheita. Até lá!

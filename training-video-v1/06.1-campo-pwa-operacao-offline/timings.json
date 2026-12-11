@@ -1,0 +1,81 @@
+{
+  "title": "05.11 - Na Prática (Fases 4 e 5): Colher e Fechar",
+  "voice": "pt-BR-ThalitaMultilingualNeural",
+  "intro_seconds": 4.0,
+  "outro_seconds": 4.0,
+  "total_duration": 95.4,
+  "scenes": [
+    {
+      "id": "cena-01-saudacao",
+      "audio": "audio/cena-01-saudacao.mp3",
+      "duration": 10.296,
+      "pause_after": 0.6,
+      "start": 4.0,
+      "end": 14.296,
+      "text": "Bem-vindo ao Aplicativo de Campo DeepFarms! Este é o aplicativo offline para celular e tablet que o operador usa direto no talhão, mesmo sem sinal de internet."
+    },
+    {
+      "id": "cena-02-ativacao-pin",
+      "audio": "audio/cena-02-ativacao-pin.mp3",
+      "duration": 9.312,
+      "pause_after": 0.6,
+      "start": 14.896,
+      "end": 24.208,
+      "text": "Para ativar o aparelho, o operador digita o código gerado no módulo Campo da retaguarda, cria um PIN pessoal de seis dígitos e conclui o pareamento com segurança."
+    },
+    {
+      "id": "cena-03-home-pwa",
+      "audio": "audio/cena-03-home-pwa.mp3",
+      "duration": 10.68,
+      "pause_after": 0.6,
+      "start": 24.808,
+      "end": 35.488,
+      "text": "Na tela inicial, o operador acompanha o progresso do dia, as pendências e acessa rapidamente Tarefas, Agricultura, Pecuária, Caderno de Campo e Sincronização."
+    },
+    {
+      "id": "cena-04-tarefas-offline",
+      "audio": "audio/cena-04-tarefas-offline.mp3",
+      "duration": 11.04,
+      "pause_after": 0.6,
+      "start": 36.088,
+      "end": 47.128,
+      "text": "Em Tarefas, chegam todas as Ordens de Serviço da safra. O operador confere o talhão, a máquina e os insumos, e aponta início e conclusão mesmo estando sem internet."
+    },
+    {
+      "id": "cena-05-agricultura-caderno",
+      "audio": "audio/cena-05-agricultura-caderno.mp3",
+      "duration": 9.408,
+      "pause_after": 0.6,
+      "start": 47.728,
+      "end": 57.136,
+      "text": "Nos menus Agricultura e Caderno, a equipe consulta talhões, registra ocorrências de pragas ou vistorias no campo e confere as recomendações técnicas."
+    },
+    {
+      "id": "cena-06-sync-offline",
+      "audio": "audio/cena-06-sync-offline.mp3",
+      "duration": 10.968,
+      "pause_after": 0.6,
+      "start": 57.736,
+      "end": 68.704,
+      "text": "Tudo que é apontado offline fica guardado no celular. Na tela de Sincronização, assim que o sinal volta, os dados sobem automaticamente e atualizam a safra na retaguarda."
+    },
+    {
+      "id": "cena-07-tablet-cabine",
+      "audio": "audio/cena-07-tablet-cabine.mp3",
+      "duration": 11.736,
+      "pause_after": 0.6,
+      "start": 69.304,
+      "end": 81.04,
+      "text": "E no tablet, ideal para a cabine do trator ou da colheitadeira, o aplicativo se adapta à tela maior — mantendo Home, Tarefas, Agricultura e Sincronização com leitura ampla para o operador."
+    },
+    {
+      "id": "cena-08-encerramento",
+      "audio": "audio/cena-08-encerramento.mp3",
+      "duration": 9.36,
+      "pause_after": 0.4,
+      "start": 81.64,
+      "end": 91.0,
+      "text": "Com o Aplicativo de Campo conectado à gestão da fazenda, você elimina papel, retrabalho e atrasos no estoque. Bom trabalho no campo e até a próxima!"
+    }
+  ]
+}

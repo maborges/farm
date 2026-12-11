@@ -9,7 +9,7 @@ from uuid import UUID
 from datetime import datetime, timezone
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.future import select
-from sqlalchemy import and_
+from sqlalchemy import and_, or_
 from loguru import logger
 
 from core.exceptions import BusinessRuleError
@@ -76,9 +76,17 @@ async def consumir_lotes_fifo(
 
     if not lotes:
         total_disponivel = 0.0
+        from core.cadastros.produtos.models import Produto
+
+        produto_stmt = select(Produto.nome).where(Produto.id == produto_id)
+        if tenant_id:
+            produto_stmt = produto_stmt.where(
+                or_(Produto.tenant_id == tenant_id, Produto.tenant_id.is_(None))
+            )
+        produto_nome = (await session.execute(produto_stmt)).scalar_one_or_none()
         raise BusinessRuleError(
-            f"Produto {produto_id} não tem lotes ativos disponíveis. "
-            f"Necessário: {quantidade_necessaria}, disponível: {total_disponivel}"
+            f'O produto "{produto_nome or "selecionado"}" não tem saldo disponível no estoque. '
+            f"Necessário: {quantidade_necessaria:g}, disponível: {total_disponivel:g}"
         )
 
     # 2. Consume from oldest batches until quantidade_pendente = 0
@@ -139,9 +147,9 @@ async def consumir_lotes_fifo(
         )
         raise BusinessRuleError(
             f'Saldo insuficiente para o produto "{produto_nome}". '
-            f"Necessário: {quantidade_necessaria}, "
-            f"disponível: {resultado.quantidade_consumida}, "
-            f"faltando: {quantidade_pendente}"
+            f"Necessário: {quantidade_necessaria:g}, "
+            f"disponível: {resultado.quantidade_consumida:g}, "
+            f"faltando: {quantidade_pendente:g}"
         )
 
     # Log successful FIFO consumption

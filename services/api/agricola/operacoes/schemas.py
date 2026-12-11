@@ -180,3 +180,62 @@ class OperacaoAgricolaResponse(BaseModel):
     insumos: list[InsumoOperacaoResponse]
 
     model_config = ConfigDict(from_attributes=True)
+
+
+class OperacaoPreviewRequest(BaseModel):
+    """Payload para simular impacto FIFO e financeiro antes de executar uma operação."""
+
+    talhao_id: UUID
+    area_aplicada_ha: float = Field(..., gt=0)
+    custo_adicional: float = Field(default=0.0, ge=0)
+    insumos: list[InsumoOperacaoCreate] = []
+
+
+class OperacaoPreviewLoteResponse(BaseModel):
+    lote_id: UUID
+    numero_lote: str
+    quantidade_consumida: float
+    custo_unitario: float
+    custo_total: float
+
+
+class OperacaoPreviewInsumoResponse(BaseModel):
+    produto_id: UUID
+    produto_nome: str
+    unidade: str
+    quantidade_necessaria: float
+    saldo_disponivel: float
+    saldo_apos_baixa: float
+    estoque_suficiente: bool
+    custo_estimado: float
+    lotes: list[OperacaoPreviewLoteResponse]
+
+
+class OperacaoPreviewResponse(BaseModel):
+    area_aplicada_ha: float
+    custo_insumos_estimado: float
+    custo_adicional: float
+    custo_total_estimado: float
+    custo_por_ha_estimado: float
+    estoque_suficiente: bool
+    insumos: list[OperacaoPreviewInsumoResponse]
+
+
+class OperacaoConcluirRequest(BaseModel):
+    """Confirma a execução de uma operação PLANEJADA, efetivando estoque e custo."""
+
+    data_realizada: date | None = None
+    hora_inicio: time | None = None
+    hora_fim: time | None = None
+    operador_id: UUID | None = None
+    maquina_id: UUID | None = None
+    implemento: str | None = None
+    custo_total: float | None = Field(None, ge=0)
+    observacoes: str | None = None
+    insumos: list[InsumoOperacaoCreate] | None = None
+
+
+class OperacaoEstornarRequest(BaseModel):
+    """Estorna uma operação REALIZADA com motivo obrigatório para auditoria."""
+
+    motivo: str = Field(..., min_length=5, max_length=500)

@@ -1,0 +1,54 @@
+{
+  "title": "05.11 - Na Prática (Fases 4 e 5): Colher e Fechar",
+  "voice": "pt-BR-ThalitaMultilingualNeural",
+  "intro_seconds": 4.0,
+  "outro_seconds": 4.0,
+  "total_duration": 63.672,
+  "scenes": [
+    {
+      "id": "cena-01-saudacao",
+      "audio": "audio/cena-01-saudacao.mp3",
+      "duration": 12.264,
+      "pause_after": 0.6,
+      "start": 4.0,
+      "end": 16.264,
+      "text": "Bem-vindo de volta à plataforma DeepFarms! Nesta aula da Fase 6, Pós-Colheita, seguimos na etapa Colher e Comercializar para controlar o beneficiamento dos grãos e registrar as vendas da safra."
+    },
+    {
+      "id": "cena-02-os-campo-pos",
+      "audio": "audio/cena-02-os-campo-pos.mp3",
+      "duration": 10.656,
+      "pause_after": 0.6,
+      "start": 16.864,
+      "end": 27.52,
+      "text": "No dia a dia de pós-colheita, você também pode gerar Ordens de Serviço e acompanhar tarefas no Módulo Campo, organizando transporte, secagem e movimentação de lotes com a equipe."
+    },
+    {
+      "id": "cena-03-beneficiamento",
+      "audio": "audio/cena-03-beneficiamento.mp3",
+      "duration": 10.128,
+      "pause_after": 0.6,
+      "start": 28.12,
+      "end": 38.248,
+      "text": "Em Ver beneficiamento, você acompanha secagem, limpeza e classificação — etapa opcional para controlar quebras, rendimento e qualidade final de cada lote."
+    },
+    {
+      "id": "cena-04-vendas-receita",
+      "audio": "audio/cena-04-vendas-receita.mp3",
+      "duration": 9.312,
+      "pause_after": 0.6,
+      "start": 38.848,
+      "end": 48.16,
+      "text": "Depois, em Lançar receita, você registra as vendas e contratos vinculados à safra, transformando a produção colhida em faturamento real no financeiro."
+    },
+    {
+      "id": "cena-05-precisa-atencao",
+      "audio": "audio/cena-05-precisa-atencao.mp3",
+      "duration": 10.512,
+      "pause_after": 0.4,
+      "start": 48.76,
+      "end": 59.272,
+      "text": "Conferindo o checklist em Precisa de atenção, liberamos o avanço para o fechamento. Nos vemos no próximo vídeo, sobre a Fase 7: Encerrada. Até lá!"
+    }
+  ]
+}

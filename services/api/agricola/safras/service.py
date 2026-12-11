@@ -3,7 +3,7 @@ from datetime import date, datetime
 from typing import Any
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.future import select
-from sqlalchemy import update, func, and_
+from sqlalchemy import update, func, and_, or_
 from sqlalchemy.orm import selectinload
 from core.exceptions import BusinessRuleError
 from core.base_service import BaseService
@@ -578,11 +578,26 @@ class SafraService(BaseService[Safra]):
         Filtra por tipo, depósito, período, lote, operação associada.
         """
         from operacional.models.estoque import EstoqueMovimento, LoteEstoque, Deposito
+        from operacional.models.compras import PedidoCompra, SolicitacaoCompra
         from core.cadastros.produtos.models import Produto
         from agricola.operacoes.models import OperacaoAgricola, OperacaoExecucao
 
         # Validar tenant isolation
         safra = await self.get_or_fail(safra_id)
+
+        movimento_vinculado_safra = or_(
+            and_(
+                OperacaoAgricola.safra_id == safra_id,
+                OperacaoAgricola.tenant_id == self.tenant_id,
+            ),
+            and_(
+                EstoqueMovimento.origem == "COMPRA",
+                PedidoCompra.tenant_id == self.tenant_id,
+                SolicitacaoCompra.tenant_id == self.tenant_id,
+                SolicitacaoCompra.origem_tipo == "SAFRA",
+                SolicitacaoCompra.origem_id == safra_id,
+            ),
+        )
 
         stmt = (
             select(
@@ -608,9 +623,22 @@ class SafraService(BaseService[Safra]):
             .join(Deposito, EstoqueMovimento.deposito_id == Deposito.id, isouter=True)
             .join(OperacaoExecucao, EstoqueMovimento.operacao_execucao_id == OperacaoExecucao.id, isouter=True)
             .join(OperacaoAgricola, OperacaoExecucao.operacao_id == OperacaoAgricola.id, isouter=True)
+            .join(
+                PedidoCompra,
+                and_(
+                    EstoqueMovimento.origem == "COMPRA",
+                    EstoqueMovimento.origem_id == PedidoCompra.id,
+                ),
+                isouter=True,
+            )
+            .join(
+                SolicitacaoCompra,
+                PedidoCompra.solicitacao_id == SolicitacaoCompra.id,
+                isouter=True,
+            )
             .where(
-                OperacaoAgricola.safra_id == safra_id,
-                OperacaoAgricola.tenant_id == self.tenant_id,
+                EstoqueMovimento.tenant_id == self.tenant_id,
+                movimento_vinculado_safra,
             )
         )
 
@@ -634,9 +662,22 @@ class SafraService(BaseService[Safra]):
             select(func.count(EstoqueMovimento.id))
             .join(OperacaoExecucao, EstoqueMovimento.operacao_execucao_id == OperacaoExecucao.id, isouter=True)
             .join(OperacaoAgricola, OperacaoExecucao.operacao_id == OperacaoAgricola.id, isouter=True)
+            .join(
+                PedidoCompra,
+                and_(
+                    EstoqueMovimento.origem == "COMPRA",
+                    EstoqueMovimento.origem_id == PedidoCompra.id,
+                ),
+                isouter=True,
+            )
+            .join(
+                SolicitacaoCompra,
+                PedidoCompra.solicitacao_id == SolicitacaoCompra.id,
+                isouter=True,
+            )
             .where(
-                OperacaoAgricola.safra_id == safra_id,
-                OperacaoAgricola.tenant_id == self.tenant_id,
+                EstoqueMovimento.tenant_id == self.tenant_id,
+                movimento_vinculado_safra,
             )
         )
         if tipo:

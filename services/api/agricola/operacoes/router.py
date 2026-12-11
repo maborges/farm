@@ -15,7 +15,13 @@ from core.exceptions import AgroSaaSError
 from core.cadastros.propriedades.models import AreaRural
 from core.utils.pdf_generator import generate_caderno_campo_pdf
 from agricola.operacoes.schemas import (
-    OperacaoAgricolaCreate, OperacaoAgricolaResponse, OperacaoAgricolaUpdate,
+    OperacaoAgricolaCreate,
+    OperacaoAgricolaResponse,
+    OperacaoAgricolaUpdate,
+    OperacaoConcluirRequest,
+    OperacaoEstornarRequest,
+    OperacaoPreviewRequest,
+    OperacaoPreviewResponse,
     OperacaoTipoFaseCreate,
     OperacaoTipoFaseResponse,
     OperacaoTipoFaseUpdate,
@@ -295,7 +301,65 @@ async def atualizar_operacao(
     user: dict = Depends(require_role(["agronomo", "admin", "operador"])),
 ):
     svc = OperacaoService(session, tenant_id)
-    operacao = await svc.atualizar(id, dados)
+    operacao = await svc.atualizar(id, dados, permitir_transicao_direta=False)
+    await session.commit()
+    await session.refresh(operacao)
+    return (await _enriquecer_talhao_nome(session, [operacao]))[0]
+
+
+@router.post(
+    "/preview-execucao",
+    response_model=OperacaoPreviewResponse,
+    summary="Simula impacto FIFO e custo antes de confirmar operação",
+)
+async def preview_execucao_operacao(
+    dados: OperacaoPreviewRequest,
+    session: AsyncSession = Depends(get_session),
+    tenant_id: UUID = Depends(get_tenant_id),
+    _: None = Depends(require_module(MODULE)),
+    user: dict = Depends(require_role(["agronomo", "admin", "operador"])),
+):
+    svc = OperacaoService(session, tenant_id)
+    return await svc.preview_execucao(dados)
+
+
+@router.post(
+    "/{id}/concluir",
+    response_model=OperacaoAgricolaResponse,
+    summary="Conclui OS/operação planejada, baixando estoque e apropriando custo",
+)
+async def concluir_operacao(
+    id: UUID,
+    dados: OperacaoConcluirRequest,
+    background_tasks: BackgroundTasks,
+    session: AsyncSession = Depends(get_session),
+    tenant_id: UUID = Depends(get_tenant_id),
+    _: None = Depends(require_module(MODULE)),
+    user: dict = Depends(require_role(["agronomo", "admin", "operador"])),
+):
+    svc = OperacaoService(session, tenant_id)
+    operacao = await svc.concluir_execucao(id, dados)
+    await session.commit()
+    await session.refresh(operacao)
+    background_tasks.add_task(verificar_alertas_pos_operacao, operacao.id, tenant_id)
+    return (await _enriquecer_talhao_nome(session, [operacao]))[0]
+
+
+@router.post(
+    "/{id}/estornar",
+    response_model=OperacaoAgricolaResponse,
+    summary="Estorna operação realizada com motivo obrigatório (devolução FIFO + estorno de custo)",
+)
+async def estornar_operacao(
+    id: UUID,
+    dados: OperacaoEstornarRequest,
+    session: AsyncSession = Depends(get_session),
+    tenant_id: UUID = Depends(get_tenant_id),
+    _: None = Depends(require_module(MODULE)),
+    user: dict = Depends(require_role(["agronomo", "admin"])),
+):
+    svc = OperacaoService(session, tenant_id)
+    operacao = await svc.estornar_execucao(id, dados.motivo)
     await session.commit()
     await session.refresh(operacao)
     return (await _enriquecer_talhao_nome(session, [operacao]))[0]
