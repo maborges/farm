@@ -1119,3 +1119,96 @@ async def test_demo_saas_config_persistence_and_dynamic_behavior(demo_app):
             await session.execute(select(AdminAuditLog).where(AdminAuditLog.acao == "saas.config.update"))
         ).scalars().all()
         assert len(cfg_audits) >= 2
+
+
+@pytest.mark.asyncio
+async def test_approve_demo_extension_admin_without_usuario_row(demo_app):
+    """AdminSaaS sem registro em `usuarios` não deve violar FK de `chamados_suporte.atendente_id`."""
+    from core.models.support import TicketStatus
+
+    app, session_factory = demo_app
+
+    async with session_factory() as session:
+        ids = await _seed_demo_environment(session)
+        pure_admin_id = uuid.uuid4()
+        visitante_id = uuid.uuid4()
+        perfil_demo_id = uuid.uuid4()
+        ticket_id = uuid.uuid4()
+
+        session.add(
+            AdminUser(
+                id=pure_admin_id,
+                nome="Admin Puro SaaS",
+                email="admin.puro@deepfarms.com.br",
+                senha_hash="hash_fake",
+                role="admin",
+                ativo=True,
+            )
+        )
+        session.add(
+            PerfilAcesso(
+                id=perfil_demo_id,
+                tenant_id=ids["demo_tenant_id"],
+                nome="Demonstracao",
+                is_demo_profile=True,
+                is_read_only=True,
+                permissoes=["*"],
+            )
+        )
+        session.add(
+            Usuario(
+                id=visitante_id,
+                username="visitante.fk@demo.com.br",
+                email="visitante.fk@demo.com.br",
+                nome_completo="Visitante FK",
+                senha_hash="hash_fake",
+                ativo=True,
+            )
+        )
+        session.add(
+            TenantUsuario(
+                id=uuid.uuid4(),
+                tenant_id=ids["demo_tenant_id"],
+                usuario_id=visitante_id,
+                perfil_id=perfil_demo_id,
+                is_owner=False,
+                status="ATIVO",
+                data_validade_acesso=date.today() - timedelta(days=5),
+            )
+        )
+        session.add(
+            ChamadoSuporte(
+                id=ticket_id,
+                tenant_id=ids["demo_tenant_id"],
+                usuario_abertura_id=visitante_id,
+                assunto="Solicitação de prorrogação de demonstração (+15 dias)",
+                categoria=DEMO_EXTENSION_TICKET_CATEGORY,
+                status=TicketStatus.ABERTO,
+            )
+        )
+        await session.commit()
+
+        pure_admin_tok = _make_backoffice_token(
+            session,
+            user_id=pure_admin_id,
+            email="admin.puro@deepfarms.com.br",
+            role="admin",
+            is_superuser=True,
+        )
+
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://test") as client:
+        resp = await client.post(
+            f"/api/v1/backoffice/tickets/{ticket_id}/aprovar-prorrogacao-demo",
+            headers={"Authorization": f"Bearer {pure_admin_tok}"},
+            json={},
+        )
+        assert resp.status_code == 200, resp.text
+
+    async with session_factory() as session:
+        chamado = await session.get(ChamadoSuporte, ticket_id)
+        assert chamado is not None
+        assert chamado.status == TicketStatus.CONCLUIDO
+        assert chamado.atendente_id is None
+        assert len(chamado.mensagens) == 1
+        assert chamado.mensagens[0].usuario_id == visitante_id

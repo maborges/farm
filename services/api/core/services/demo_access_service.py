@@ -267,6 +267,28 @@ async def sync_demo_lead_to_crm(
     return lead
 
 
+async def _resolver_usuario_atendente_id(
+    session: AsyncSession,
+    admin_id: uuid.UUID,
+    admin_email: str,
+) -> uuid.UUID | None:
+    """Resolve um `usuarios.id` válido para FK de chamados quando o operador veio de `admin_users`."""
+    por_id = (
+        await session.execute(select(Usuario.id).where(Usuario.id == admin_id).limit(1))
+    ).scalar_one_or_none()
+    if por_id is not None:
+        return por_id
+
+    email_norm = (admin_email or "").strip().lower()
+    if not email_norm:
+        return None
+    return (
+        await session.execute(
+            select(Usuario.id).where(func.lower(Usuario.email) == email_norm).limit(1)
+        )
+    ).scalar_one_or_none()
+
+
 async def approve_demo_extension(
     session: AsyncSession,
     payload: DemoExtensionApprovalInput,
@@ -333,10 +355,13 @@ async def approve_demo_extension(
         tu.status = "ATIVO"
 
     agora = datetime.now(timezone.utc)
+    usuario_atendente_id = await _resolver_usuario_atendente_id(
+        session, payload.admin_id, payload.admin_email
+    )
     obs = f"\nObservação comercial: {payload.observacao.strip()}" if payload.observacao else ""
     msg = MensagemChamado(
         chamado_id=chamado.id,
-        usuario_id=payload.admin_id,
+        usuario_id=usuario_atendente_id or chamado.usuario_abertura_id,
         conteudo=(
             f"Prorrogação aprovada! Seu acesso ao ambiente de demonstração foi estendido por "
             f"mais {dias_adicionados} dias corridos (válido até {nova_validade.strftime('%d/%m/%Y')}).{obs}"
@@ -346,7 +371,7 @@ async def approve_demo_extension(
     session.add(msg)
 
     chamado.status = TicketStatus.CONCLUIDO
-    chamado.atendente_id = payload.admin_id
+    chamado.atendente_id = usuario_atendente_id
     chamado.data_resolucao = agora
     if not chamado.data_primeira_resposta:
         chamado.data_primeira_resposta = agora
