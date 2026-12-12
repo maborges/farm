@@ -21,6 +21,7 @@ import { useState } from "react";
 import { Controller, useForm } from "react-hook-form";
 import { toast } from "sonner";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useDemoAccess } from "@/hooks/use-demo-access";
 import { ApplyTemplateSheet } from "./templates/apply-template-sheet";
 
 type TipoResultado = "TAREFA_CAMPO" | "SOLICITACAO_ESTOQUE" | "MANUAL";
@@ -87,6 +88,7 @@ const FASE_LABEL: Record<string, string> = {
 
 export function SafraChecklist({ safraId, cultura, fase }: SafraChecklistProps) {
     const queryClient = useQueryClient();
+    const { isReadOnly } = useDemoAccess();
     const queryKey = ["checklist", safraId, fase];
     const [isAddOpen, setIsAddOpen] = useState(false);
     const [isTemplateOpen, setIsTemplateOpen] = useState(false);
@@ -94,10 +96,12 @@ export function SafraChecklist({ safraId, cultura, fase }: SafraChecklistProps) 
     const { data, isLoading, error } = useQuery<ChecklistFaseStatus>({
         queryKey,
         queryFn: async () => {
-            // Gera itens se não existirem, depois busca status
-            await apiFetch(`/safras/${safraId}/checklist/${fase}/gerar?cultura=${encodeURIComponent(cultura ?? "")}`, {
-                method: "POST",
-            });
+            if (!isReadOnly) {
+                // Gera itens se não existirem, depois busca status
+                await apiFetch(`/safras/${safraId}/checklist/${fase}/gerar?cultura=${encodeURIComponent(cultura ?? "")}`, {
+                    method: "POST",
+                });
+            }
             return apiFetch(`/safras/${safraId}/checklist/${fase}`);
         },
         staleTime: 30_000,

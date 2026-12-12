@@ -1,3 +1,0 @@
-file 'abertura-hero.mp4'
-file 'captura-tela-norm.mp4'
-file 'encerramento-hero.mp4'
