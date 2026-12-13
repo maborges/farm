@@ -2197,8 +2197,31 @@ class ComprasService:
         pedido.peso_tara_kg = peso_tara_kg
         pedido.peso_liquido_kg = peso_bruto_kg - peso_tara_kg
         await self.session.flush()
-        await self._transicionar_status_solicitacao(solicitacao, "PEDIDO_EMITIDO")
         return pedido
+
+    async def atualizar_peso_balanca_item(
+        self, item_pedido_id: uuid.UUID, peso_bruto_kg: float, peso_tara_kg: float
+    ) -> ItemPedidoCompra:
+        """Grava o peso oficial medido na balança de estoque para um item do pedido."""
+        from core.exceptions import EntityNotFoundError
+
+        stmt = (
+            select(ItemPedidoCompra)
+            .join(PedidoCompra, ItemPedidoCompra.pedido_id == PedidoCompra.id)
+            .where(
+                ItemPedidoCompra.id == item_pedido_id,
+                PedidoCompra.tenant_id == self.tenant_id,
+            )
+        )
+        item = (await self.session.execute(stmt)).scalar_one_or_none()
+        if not item:
+            raise EntityNotFoundError(f"Item de pedido {item_pedido_id} não encontrado.")
+
+        item.peso_bruto_kg = peso_bruto_kg
+        item.peso_tara_kg = peso_tara_kg
+        item.peso_liquido_kg = peso_bruto_kg - peso_tara_kg
+        await self.session.flush()
+        return item
 
     async def receber_pedido(
         self,

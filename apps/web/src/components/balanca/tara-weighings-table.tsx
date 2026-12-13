@@ -5,6 +5,8 @@ import { useQuery } from "@tanstack/react-query";
 import { Eye, RefreshCw } from "lucide-react";
 import { apiFetch } from "@/lib/api";
 import {
+  formatPondaxisWeighingLabel,
+  formatPondaxisWeighingSubtitle,
   getPondaxisErrorMessage,
   type PondaxisAxleGroup,
   type PondaxisWeighing,
@@ -160,23 +162,17 @@ export function TaraWeighingsTable() {
   const columns: ColumnDef<PondaxisWeighing>[] = [
     {
       id: "descricao_codigo",
-      header: "Produto / Lote",
-      accessorFn: codeDescription,
-      exportFormat: (_value, row) => `${codeDescription(row)} (${row.local_id || row.id})`,
-      cell: (_value, row) => {
-        const placa =
-          readContextString(row.contexto, ["placa"]) ??
-          readContextString(row.contexto, ["identificacao_automatica", "lpr_placa"]);
-        return (
-          <div className="flex min-w-40 flex-col">
-            <span className="font-medium">{codeDescription(row)}</span>
-            <span className="font-mono text-xs text-muted-foreground">
-              {placa ? `${placa} · ` : ""}
-              {row.local_id || row.id.slice(0, 8)}
-            </span>
-          </div>
-        );
-      },
+      header: "Descrição / Origem",
+      accessorFn: formatPondaxisWeighingLabel,
+      exportFormat: (_value, row) => `${formatPondaxisWeighingLabel(row)} — ${formatPondaxisWeighingSubtitle(row)}`,
+      cell: (_value, row) => (
+        <div className="flex min-w-44 flex-col">
+          <span className="font-medium">{formatPondaxisWeighingLabel(row)}</span>
+          <span className="text-xs text-muted-foreground">
+            {formatPondaxisWeighingSubtitle(row)}
+          </span>
+        </div>
+      ),
     },
     {
       id: "captured_at",
@@ -342,7 +338,9 @@ export function TaraWeighingsTable() {
           <DialogHeader className="border-b px-4 py-4 pr-12 sm:px-6">
             <DialogTitle>Detalhe / Romaneio da Pesagem</DialogTitle>
             <DialogDescription>
-              {selectedWeighing ? `${formatDataHora(rowTimestamp(selectedWeighing))} · ${selectedWeighing.id}` : ""}
+              {selectedWeighing
+                ? `${formatPondaxisWeighingLabel(selectedWeighing)} · ${formatPondaxisWeighingSubtitle(selectedWeighing)} · ${formatDataHora(rowTimestamp(selectedWeighing))}`
+                : ""}
             </DialogDescription>
           </DialogHeader>
           <DialogBody className="px-4 py-4 sm:px-6">

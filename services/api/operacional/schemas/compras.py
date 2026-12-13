@@ -351,6 +351,10 @@ class ItemPedidoResponse(BaseModel):
     valor_total: float
     quantidade_recebida: float
     status_item: str
+    requer_pesagem: bool = False
+    peso_bruto_kg: Optional[float] = None
+    peso_tara_kg: Optional[float] = None
+    peso_liquido_kg: Optional[float] = None
 
     model_config = ConfigDict(from_attributes=True)
 

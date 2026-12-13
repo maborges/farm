@@ -4,7 +4,8 @@ import { useState } from "react";
 import Link from "next/link";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { BarChart3, Beef, ClipboardList, Pencil, Plus, Save, Upload, XCircle } from "lucide-react";
+import { BarChart3, Beef, ClipboardList, Pencil, Plus, Save, Scale, Upload, XCircle } from "lucide-react";
+import { apiFetch } from "@/lib/api";
 import { toast } from "sonner";
 
 import { LoteIndicadoresDrawer } from "@/components/pecuaria/lote-indicadores-drawer";
@@ -529,6 +530,21 @@ export default function LotesBovinosPage() {
     enabled: isVisaoGrupo || !!activeFazendaId,
   });
 
+  const solicitarPesagemLoteMutation = useMutation({
+    mutationFn: (lote: LoteBovino) =>
+      apiFetch(`/pecuaria/lotes/${lote.id}/pesagens/solicitar-balanca`, {
+        method: "POST",
+        params: { quantidade_cabecas: lote.quantidade_cabecas },
+      }),
+    onSuccess: (_data, lote) => {
+      toast.success(`Pesagem coletiva solicitada para o lote ${lote.identificacao}!`);
+    },
+    onError: (err: unknown) => {
+      const msg = err instanceof Error ? err.message : "Falha ao solicitar pesagem do lote.";
+      toast.error(msg);
+    },
+  });
+
   const columns: ColumnDef<LoteBovino>[] = [
     {
       id: "categoria",
@@ -620,6 +636,19 @@ export default function LotesBovinosPage() {
       header: "",
       cell: (_, row) => (
         <div className="flex items-center gap-0 justify-end">
+          <Button
+            variant="ghost"
+            size="icon"
+            className="size-7 rounded-sm text-emerald-600 hover:text-emerald-700 hover:bg-emerald-500/10"
+            title="Solicitar pesagem do lote na balança"
+            disabled={solicitarPesagemLoteMutation.isPending}
+            onClick={(event) => {
+              event.stopPropagation();
+              solicitarPesagemLoteMutation.mutate(row);
+            }}
+          >
+            <Scale className="size-3.5" />
+          </Button>
           <Button
             variant="ghost"
             size="icon"

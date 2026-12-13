@@ -18,6 +18,9 @@ import {
 import { apiFetch } from "@/lib/api";
 import {
   ANTIFRAUD_CODE_META,
+  formatPondaxisOrderLabel,
+  formatPondaxisScaleType,
+  formatPondaxisWeighingType,
   getPondaxisErrorMessage,
   type PondaxisConfig,
   type PondaxisEvent,
@@ -80,6 +83,8 @@ function FieldHelp({ text }: { text: string }) {
 }
 
 const INITIAL_ORDER_FORM = {
+  descricao: "",
+  tipo_balanca: "RODOVIARIA" as "RODOVIARIA" | "CURRAL" | "ESTOQUE",
   external_reference: "",
   correlation_id: "",
   subject_type: "VEICULO" as "VEICULO" | "ANIMAL",
@@ -172,6 +177,8 @@ export function TaraOrders() {
           ...(form.data_agendada ? { data_agendada: form.data_agendada } : {}),
           ...(form.numero_documento_fiscal ? { numero_documento_fiscal: form.numero_documento_fiscal.trim() } : {}),
           contexto: {
+            tipo_balanca: form.tipo_balanca,
+            ...(form.descricao.trim() ? { descricao: form.descricao.trim() } : {}),
             ...(form.placa ? { placa: form.placa.trim().toUpperCase() } : {}),
             ...(form.motorista_documento ? { motorista_documento: form.motorista_documento.replace(/\D/g, "") } : {}),
             ...(form.produto_codigo ? { produto_codigo: form.produto_codigo.trim() } : {}),
@@ -343,7 +350,7 @@ export function TaraOrders() {
                   <div className="min-w-0 space-y-0.5">
                     <div className="flex flex-wrap items-center gap-2">
                       <p className="font-medium">
-                        {row.external_reference || row.referencia_externa || row.correlation_id || row.id}
+                        {formatPondaxisOrderLabel(row)}
                       </p>
                       {row.contexto?.placa && (
                         <Badge variant="outline" className="rounded-sm font-mono text-[11px]">
@@ -357,7 +364,7 @@ export function TaraOrders() {
                       )}
                     </div>
                     <p className="text-xs text-muted-foreground">
-                      {row.subject_type} · {row.tipo_pesagem}
+                      {formatPondaxisScaleType(row.contexto, row.subject_type)} · {formatPondaxisWeighingType(row.tipo_pesagem)}
                       {row.natureza_operacao ? ` · ${row.natureza_operacao}` : ""}
                       {row.contexto?.produto_codigo ? ` · Produto: ${row.contexto.produto_codigo}` : ""}
                       {row.contexto?.lote_codigo ? ` · Lote: ${row.contexto.lote_codigo}` : ""}
@@ -428,6 +435,46 @@ export function TaraOrders() {
             }}
           >
             <DialogBody className="grid gap-4 px-4 py-4 sm:px-6 md:grid-cols-2">
+            <div className="flex flex-col gap-1.5 md:col-span-2">
+              <Label htmlFor="order-description" className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
+                Descrição
+              </Label>
+              <Input
+                id="order-description"
+                maxLength={160}
+                placeholder="Ex.: Pedido #PC-0042 — Soja / Lote Engorda 01 / Adubo NPK"
+                className="h-8 text-xs rounded-sm"
+                value={form.descricao}
+                onChange={(e) => setForm({ ...form, descricao: e.target.value })}
+              />
+            </div>
+            <div className="flex flex-col gap-1.5 md:col-span-2">
+              <Label htmlFor="order-scale-type" className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
+                Tipo de balança
+              </Label>
+              <Select
+                value={form.tipo_balanca}
+                onValueChange={(v) => {
+                  const tipoBalanca = v as "RODOVIARIA" | "CURRAL" | "ESTOQUE";
+                  if (tipoBalanca === "RODOVIARIA") {
+                    setForm({ ...form, tipo_balanca: tipoBalanca, subject_type: "VEICULO", tipo_pesagem: "DUPLA", modalidade: "UNICA" });
+                  } else if (tipoBalanca === "CURRAL") {
+                    setForm({ ...form, tipo_balanca: tipoBalanca, subject_type: "ANIMAL", tipo_pesagem: "UNICA", modalidade: "UNICA" });
+                  } else {
+                    setForm({ ...form, tipo_balanca: tipoBalanca, subject_type: "VEICULO", tipo_pesagem: "UNICA", modalidade: "UNICA" });
+                  }
+                }}
+              >
+                <SelectTrigger id="order-scale-type">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="RODOVIARIA">Balança Rodoviária</SelectItem>
+                  <SelectItem value="CURRAL">Balança de Curral</SelectItem>
+                  <SelectItem value="ESTOQUE">Balança de Estoque</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
             <div className="flex flex-col gap-1.5">
               <Label htmlFor="order-reference" className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-1">
                 Referência externa * <FieldHelp text="Identificador único no DeepFarms (ex: ROM-2026-000145). Garante idempotência." />

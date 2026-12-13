@@ -11,7 +11,8 @@ from sqlalchemy import select, text
 from events.base import DomainEvent, EventSubscriber, EventSubscriberResult
 from events.registry import register_event_subscriber
 
-from pecuaria.animal.models import Animal, EventoAnimal
+from pecuaria.animal.models import Animal, EventoAnimal, LoteAnimal
+from pecuaria.models.manejo import ManejoLote
 from integracoes.balanca.events import BALANCA_COMPLETED_EVENT, completed_weighing_metadata
 
 
@@ -31,7 +32,8 @@ class PecuariaBalancaEventSubscriber(EventSubscriber):
         started = perf_counter()
 
         metadata = completed_weighing_metadata(event)
-        if metadata.get("origem_tipo") != "PECUARIA":
+        origem_tipo = metadata.get("origem_tipo")
+        if origem_tipo not in ("PECUARIA", "PECUARIA_LOTE"):
             return self._result(event, "ignored", started, ignored=1, reason="origem_tipo != PECUARIA")
 
         origem_id = metadata.get("origem_id")
@@ -48,6 +50,38 @@ class PecuariaBalancaEventSubscriber(EventSubscriber):
         except (KeyError, InvalidOperation) as exc:
             return self._result(event, "failed", started, errors=1, reason=f"payload inválido: {exc}")
 
+        hoje = date.today()
+        if origem_tipo == "PECUARIA_LOTE":
+            lote_id = uuid.UUID(origem_id)
+            lote = (
+                await self.session.execute(
+                    select(LoteAnimal).where(LoteAnimal.id == lote_id, LoteAnimal.tenant_id == event.tenant_id)
+                )
+            ).scalars().first()
+            if not lote:
+                return self._result(event, "ignored", started, ignored=1, reason="lote não encontrado")
+
+            ctx = metadata.get("contexto") or {}
+            qtd = int(ctx.get("quantidade_cabecas") or lote.quantidade_cabecas or 0) or 1
+            peso_total = round(float(peso_liquido), 2)
+            peso_medio = round(peso_total / qtd, 2)
+            manejo = ManejoLote(
+                tenant_id=event.tenant_id,
+                lote_id=lote.id,
+                tipo_evento="PESAGEM",
+                data_evento=hoje,
+                quantidade_cabecas=qtd,
+                peso_total_kg=peso_total,
+                observacoes=f"Pesagem coletiva via balança ({lote.identificacao})",
+            )
+            self.session.add(manejo)
+            lote.peso_medio_kg = peso_medio
+            if lote.peso_inicial_medio_kg is None:
+                lote.peso_inicial_medio_kg = peso_medio
+            self.session.add(lote)
+            await self.session.flush()
+            return self._result(event, "processed", started, updated=1)
+
         animal_id = uuid.UUID(origem_id)
         animal = (
             await self.session.execute(
@@ -57,7 +91,6 @@ class PecuariaBalancaEventSubscriber(EventSubscriber):
         if not animal:
             return self._result(event, "ignored", started, ignored=1, reason="animal não encontrado")
 
-        hoje = date.today()
         evento = EventoAnimal(
             tenant_id=event.tenant_id,
             animal_id=animal_id,

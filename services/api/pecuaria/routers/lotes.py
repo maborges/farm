@@ -98,3 +98,56 @@ async def indicadores(
     """Indicadores zootécnicos e econômicos consolidados do lote."""
     svc = LoteIndicadoresService(db, tenant_id)
     return await svc.resumir(lote_id)
+
+
+@router.post("/{lote_id}/pesagens/solicitar-balanca", status_code=status.HTTP_201_CREATED)
+async def solicitar_pesagem_lote_balanca(
+    lote_id: uuid.UUID,
+    quantidade_cabecas: int | None = None,
+    observacoes: str | None = None,
+    tenant_id: uuid.UUID = Depends(get_tenant_id),
+    db: AsyncSession = Depends(get_session),
+):
+    """Solicita pesagem coletiva do lote na balança de curral (Pondaxis)."""
+    from sqlalchemy import select
+    from integracoes.tara.client import TaraApiError
+    from integracoes.tara.router import tara_http_exception
+    from integracoes.tara.schemas import TaraOrderCreate
+    from integracoes.tara.service import TaraNotConfigured, resolve_client
+    from pecuaria.animal.models import LoteAnimal
+
+    lote = (
+        await db.execute(
+            select(LoteAnimal).where(LoteAnimal.id == lote_id, LoteAnimal.tenant_id == tenant_id)
+        )
+    ).scalar_one_or_none()
+    if not lote:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Lote não encontrado")
+
+    qtd = quantidade_cabecas or int(lote.quantidade_cabecas or 0) or 1
+    sessao = uuid.uuid4().hex[:8]
+    contexto = {
+        "descricao": f"Lote {lote.identificacao} ({qtd} cabeças)",
+        "tipo_balanca": "CURRAL",
+        "modo_pesagem": "LOTE_COLETIVO",
+        "lote_codigo": lote.identificacao[:40],
+        "lote_nome": lote.identificacao,
+        "quantidade_cabecas": qtd,
+        **({"observacoes": observacoes} if observacoes else {}),
+    }
+
+    try:
+        ordem = await (await resolve_client(db, str(tenant_id))).create_order(
+            TaraOrderCreate(
+                client_system="deepfarms",
+                client_tenant_id=str(tenant_id),
+                external_reference=f"pecuaria:lote:{lote_id}:{sessao}",
+                correlation_id=f"pecuaria-lote-pesagem:{lote_id}:{sessao}",
+                subject_type="ANIMAL",
+                tipo_pesagem="UNICA",
+                contexto=contexto,
+            ).model_dump(mode="json", exclude_none=True),
+        )
+    except (TaraApiError, TaraNotConfigured) as exc:
+        raise tara_http_exception(exc) from exc
+    return {"ordem_pesagem_id": ordem["id"], "status": ordem["status"]}

@@ -4,7 +4,8 @@ import { useEffect, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { apiFetch } from "@/lib/api";
 import { toast } from "sonner";
-import { CheckCircle2, Loader2, PackageCheck, User } from "lucide-react";
+import { CheckCircle2, Loader2, PackageCheck, Scale, User } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
 import {
   Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription, SheetFooter,
 } from "@/components/ui/sheet";
@@ -21,6 +22,10 @@ interface ItemPedido {
   preco_estimado_unitario: number;
   quantidade_recebida: number;
   status_item: string;
+  requer_pesagem?: boolean;
+  peso_bruto_kg?: number | null;
+  peso_tara_kg?: number | null;
+  peso_liquido_kg?: number | null;
 }
 
 interface PedidoParaReceber {
@@ -53,6 +58,42 @@ export function ReceberPedidoDrawer({
   const [numeroNf, setNumeroNf] = useState("");
   const [chaveNfe, setChaveNfe] = useState("");
   const [linhas, setLinhas] = useState<LinhaRecebimento[]>([]);
+
+  const togglePesagemItemMutation = useMutation({
+    mutationFn: ({ itemId, requerPesagem }: { itemId: string; requerPesagem: boolean; produtoNome: string }) =>
+      apiFetch(`/compras/pedidos/${pedido!.id}/itens/${itemId}/requer-pesagem`, {
+        method: "PATCH",
+        body: { requer_pesagem: requerPesagem },
+      }),
+    onSuccess: (_data, vars) => {
+      queryClient.invalidateQueries({ queryKey: ["compras-pedidos"] });
+      toast.success(
+        vars.requerPesagem
+          ? `Pesagem obrigatória ativada para ${vars.produtoNome}.`
+          : `Pesagem obrigatória desativada para ${vars.produtoNome}.`
+      );
+    },
+    onError: (err: unknown) => {
+      const msg = err instanceof Error ? err.message : "Falha ao atualizar exigência de pesagem.";
+      toast.error(msg);
+    },
+  });
+
+  const pesarItemMutation = useMutation({
+    mutationFn: ({ itemId }: { itemId: string; produtoNome: string }) =>
+      apiFetch(`/compras/pedidos/${pedido!.id}/itens/${itemId}/solicitar-pesagem-balanca`, {
+        method: "POST",
+        body: { tipo_pesagem: "UNICA" },
+      }),
+    onSuccess: (_data, vars) => {
+      queryClient.invalidateQueries({ queryKey: ["compras-pedidos"] });
+      toast.success(`Pesagem de estoque solicitada para ${vars.produtoNome}!`);
+    },
+    onError: (err: unknown) => {
+      const msg = err instanceof Error ? err.message : "Falha ao solicitar pesagem do item.";
+      toast.error(msg);
+    },
+  });
 
   useEffect(() => {
     if (!pedido) return;
@@ -176,11 +217,50 @@ export function ReceberPedidoDrawer({
                   if (!linha) return null;
                   return (
                     <div key={item.id} className="p-3 space-y-2">
-                      <div className="flex items-center justify-between">
-                        <span className="text-xs font-semibold truncate">{item.produto_nome}</span>
-                        <span className="text-[10px] text-muted-foreground font-mono">
-                          saldo {saldo.toLocaleString("pt-BR", { minimumFractionDigits: 1, maximumFractionDigits: 1 })} {item.unidade}
-                        </span>
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="text-xs font-semibold truncate">{item.produto_nome || "Produto"}</span>
+                        <div className="flex items-center gap-1.5">
+                          <span className="text-[10px] text-muted-foreground font-mono">
+                            saldo {saldo.toLocaleString("pt-BR", { minimumFractionDigits: 1, maximumFractionDigits: 1 })} {item.unidade}
+                          </span>
+                          {item.peso_liquido_kg != null && (
+                            <Badge variant="outline" className="rounded-sm text-[10px]">
+                              Peso balança: {item.peso_liquido_kg} kg
+                            </Badge>
+                          )}
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            className="h-6 px-2 text-[10px] rounded-sm"
+                            disabled={togglePesagemItemMutation.isPending}
+                            onClick={() =>
+                              togglePesagemItemMutation.mutate({
+                                itemId: item.id,
+                                requerPesagem: !item.requer_pesagem,
+                                produtoNome: item.produto_nome || "item",
+                              })
+                            }
+                          >
+                            {item.requer_pesagem ? "Pesagem: Obrigatória" : "Pesagem: Opcional"}
+                          </Button>
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            className="h-6 px-2 text-[10px] rounded-sm gap-1"
+                            disabled={pesarItemMutation.isPending}
+                            onClick={() =>
+                              pesarItemMutation.mutate({
+                                itemId: item.id,
+                                produtoNome: item.produto_nome || "item",
+                              })
+                            }
+                          >
+                            <Scale className="h-3 w-3" />
+                            Pesar item
+                          </Button>
+                        </div>
                       </div>
                       <div className="grid grid-cols-3 gap-2">
                         <div className="space-y-0.5">

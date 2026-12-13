@@ -29,7 +29,8 @@ class ComprasBalancaEventSubscriber(EventSubscriber):
         started = perf_counter()
 
         metadata = completed_weighing_metadata(event)
-        if metadata.get("origem_tipo") != "COMPRA":
+        origem_tipo = metadata.get("origem_tipo")
+        if origem_tipo not in ("COMPRA", "COMPRA_ITEM"):
             return self._result(event, "ignored", started, ignored=1, reason="origem_tipo != COMPRA")
 
         origem_id = metadata.get("origem_id")
@@ -49,7 +50,10 @@ class ComprasBalancaEventSubscriber(EventSubscriber):
 
         svc = ComprasService(self.session, event.tenant_id)
         try:
-            await svc.atualizar_peso_balanca(uuid.UUID(origem_id), float(peso_bruto), float(peso_tara))
+            if origem_tipo == "COMPRA_ITEM":
+                await svc.atualizar_peso_balanca_item(uuid.UUID(origem_id), float(peso_bruto), float(peso_tara))
+            else:
+                await svc.atualizar_peso_balanca(uuid.UUID(origem_id), float(peso_bruto), float(peso_tara))
         except EntityNotFoundError:
             return self._result(event, "ignored", started, ignored=1, reason="pedido não encontrado")
 

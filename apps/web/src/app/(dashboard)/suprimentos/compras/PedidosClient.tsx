@@ -53,6 +53,10 @@ interface ItemPedido {
   preco_estimado_unitario: number;
   quantidade_recebida: number;
   status_item: string;
+  requer_pesagem?: boolean;
+  peso_bruto_kg?: number | null;
+  peso_tara_kg?: number | null;
+  peso_liquido_kg?: number | null;
 }
 
 interface Pedido {

@@ -5,6 +5,8 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, Clock, FilePlus2, History, Link2, RefreshCw, XCircle } from "lucide-react";
 import { apiFetch } from "@/lib/api";
 import {
+  formatPondaxisOrderLabel,
+  formatPondaxisScaleType,
   getPondaxisErrorMessage,
   type PondaxisConfig,
   type PondaxisOrder,
@@ -150,11 +152,11 @@ export function PondaxisReconciliation() {
     },
     {
       id: "subject_type",
-      header: "Objeto / Captura",
-      accessorFn: (row) => `${row.subject_type || "VEICULO"} · ${row.captured_via || "—"}`,
+      header: "Balança / Captura",
+      accessorFn: (row) => `${formatPondaxisScaleType(row.contexto, row.subject_type)} · ${row.captured_via || "—"}`,
       cell: (_value, row) => (
         <span className="text-xs text-muted-foreground">
-          {row.subject_type || "VEICULO"} · {row.captured_via || "—"}
+          {formatPondaxisScaleType(row.contexto, row.subject_type)} · {row.captured_via || "—"}
         </span>
       ),
     },
@@ -312,7 +314,7 @@ export function PondaxisReconciliation() {
                 <SelectContent>
                   {openOrders.map((o) => (
                     <SelectItem key={o.id} value={o.id}>
-                      {o.external_reference || o.referencia_externa || o.id} ({o.subject_type})
+                      {formatPondaxisOrderLabel(o)} · {formatPondaxisScaleType(o.contexto, o.subject_type)}
                     </SelectItem>
                   ))}
                 </SelectContent>

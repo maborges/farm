@@ -10,7 +10,9 @@ _REFERENCE_TYPES = {
     "agricola:romaneio": "COLHEITA",
     "financeiro:comercializacao": "VENDA",
     "operacional:compra": "COMPRA",
+    "operacional:compra_item": "COMPRA_ITEM",
     "pecuaria:animal": "PECUARIA",
+    "pecuaria:lote": "PECUARIA_LOTE",
 }
 
 
@@ -25,9 +27,14 @@ def completed_weighing_metadata(event: Any) -> dict[str, Any]:
     if not external_reference:
         return metadata
 
-    prefix, separator, origin_id = str(external_reference).rpartition(":")
+    parts = str(external_reference).split(":")
+    if len(parts) < 3:
+        return metadata
+    prefix = f"{parts[0]}:{parts[1]}"
+    origin_id = parts[2]
+    sessao = parts[3] if len(parts) >= 4 else None
     origin_type = _REFERENCE_TYPES.get(prefix)
-    if not separator or not origin_type:
+    if not origin_type:
         return metadata
     try:
         UUID(origin_id)
@@ -38,6 +45,8 @@ def completed_weighing_metadata(event: Any) -> dict[str, Any]:
         **metadata,
         "origem_tipo": origin_type,
         "origem_id": origin_id,
+        "sessao_pesagem": sessao,
+        "contexto": payload.get("contexto") or metadata.get("contexto") or {},
         "peso_bruto_kg": payload.get("peso_bruto_kg", payload.get("peso_aferido_kg")),
         "peso_tara_kg": payload.get("peso_tara_kg", "0"),
         "peso_liquido_kg": payload.get("peso_liquido_kg"),

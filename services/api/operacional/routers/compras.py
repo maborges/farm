@@ -1,8 +1,9 @@
 from core.dependencies import require_tenant_permission
-from fastapi import APIRouter, Depends, HTTPException, status, Response, Query
+from fastapi import APIRouter, Body, Depends, HTTPException, status, Response, Query
+from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, func
-from typing import List, Optional
+from typing import List, Literal, Optional
 import uuid
 from datetime import datetime, date, timezone
 from loguru import logger
@@ -260,35 +261,188 @@ async def get_pedido_pdf(
     )
 
 
+class SolicitarPesagemPedidoRequest(BaseModel):
+    tipo_pesagem: Literal["DUPLA", "MULTIPLA", "UNICA"] = "DUPLA"
+    natureza_operacao: Literal["RECEBIMENTO", "EXPEDICAO", "TRANSFERENCIA", "DEVOLUCAO", "OUTRA"] | None = None
+    placa: str | None = None
+    motorista_documento: str | None = None
+    observacoes: str | None = None
+
+
+class SolicitarPesagemItemRequest(BaseModel):
+    tipo_pesagem: Literal["UNICA", "DUPLA"] = "UNICA"
+    sacaria_codigo: str | None = None
+    observacoes: str | None = None
+
+
+class ItemRequerPesagemUpdate(BaseModel):
+    requer_pesagem: bool
+
+
 @router.post("/pedidos/{pedido_id}/solicitar-pesagem-balanca", status_code=201,
     dependencies=[Depends(require_tenant_permission("operacional:*"))]
 )
 async def solicitar_pesagem_balanca(
     pedido_id: uuid.UUID,
+    dados: SolicitarPesagemPedidoRequest | None = Body(default=None),
     tenant: Tenant = Depends(get_current_tenant),
     session: AsyncSession = Depends(get_session),
 ):
-    """Vincula o pedido a uma pesagem oficial na estação de balança (entrada de
-    carga — insumo ou produto de outro produtor)."""
+    """Vincula o pedido a uma pesagem oficial na estação de balança rodoviária."""
+    from core.cadastros.produtos.models import Produto
     from integracoes.tara.client import TaraApiError
     from integracoes.tara.router import tara_http_exception
     from integracoes.tara.schemas import TaraOrderCreate
     from integracoes.tara.service import TaraNotConfigured, resolve_client
 
+    tenant_id = str(tenant.id)
+    pedido = await session.get(PedidoCompra, pedido_id)
+    if not pedido or pedido.tenant_id != tenant.id:
+        raise HTTPException(status_code=404, detail="Pedido de compra não encontrado")
+
+    itens_nomes = (
+        await session.execute(
+            select(Produto.nome)
+            .join(ItemPedidoCompra, ItemPedidoCompra.produto_id == Produto.id)
+            .where(ItemPedidoCompra.pedido_id == pedido_id)
+        )
+    ).scalars().all()
+    itens_resumo = ", ".join(itens_nomes[:3]) + ("..." if len(itens_nomes) > 3 else "")
+    req = dados or SolicitarPesagemPedidoRequest()
+    sessao = uuid.uuid4().hex[:8]
+    natureza = req.natureza_operacao or ("RECEBIMENTO" if req.tipo_pesagem == "MULTIPLA" else None)
+    pedido_numero = pedido.numero
+    fornecedor_nome = pedido.fornecedor_nome
+    descricao = f"Pedido {pedido_numero or 'de Compra'} — {fornecedor_nome}"
+
     try:
-        ordem = await (await resolve_client(session, str(tenant.id))).create_order(
+        client = await resolve_client(session, tenant_id)
+        ordem = await client.create_order(
             TaraOrderCreate(
                 client_system="deepfarms",
-                client_tenant_id=str(tenant.id),
-                external_reference=f"operacional:compra:{pedido_id}",
-                correlation_id=f"compra-pesagem:{pedido_id}",
+                client_tenant_id=tenant_id,
+                external_reference=f"operacional:compra:{pedido_id}:{sessao}",
+                correlation_id=f"compra-pesagem:{pedido_id}:{sessao}",
                 subject_type="VEICULO",
-                tipo_pesagem="DUPLA",
-            ).model_dump(mode="json"),
+                tipo_pesagem=req.tipo_pesagem,
+                natureza_operacao=natureza,
+                modalidade="MULTIPLA" if req.tipo_pesagem == "MULTIPLA" else None,
+                contexto={
+                    "descricao": descricao,
+                    "tipo_balanca": "RODOVIARIA",
+                    "pedido_numero": pedido_numero,
+                    "fornecedor_nome": fornecedor_nome,
+                    "itens_resumo": itens_resumo or None,
+                    **({"placa": req.placa} if req.placa else {}),
+                    **({"motorista_documento": req.motorista_documento} if req.motorista_documento else {}),
+                    **({"observacoes": req.observacoes} if req.observacoes else {}),
+                },
+            ).model_dump(mode="json", exclude_none=True),
         )
     except (TaraApiError, TaraNotConfigured) as exc:
         raise tara_http_exception(exc) from exc
     return {"ordem_pesagem_id": ordem["id"], "status": ordem["status"]}
+
+
+@router.post("/pedidos/{pedido_id}/itens/{item_id}/solicitar-pesagem-balanca", status_code=201,
+    dependencies=[Depends(require_tenant_permission("operacional:*"))]
+)
+async def solicitar_pesagem_item_balanca(
+    pedido_id: uuid.UUID,
+    item_id: uuid.UUID,
+    dados: SolicitarPesagemItemRequest | None = Body(default=None),
+    tenant: Tenant = Depends(get_current_tenant),
+    session: AsyncSession = Depends(get_session),
+):
+    """Solicita pesagem de estoque (plataforma/bancada) para um item específico do pedido."""
+    from core.cadastros.produtos.models import Produto
+    from integracoes.tara.client import TaraApiError
+    from integracoes.tara.router import tara_http_exception
+    from integracoes.tara.schemas import TaraOrderCreate
+    from integracoes.tara.service import TaraNotConfigured, resolve_client
+    from operacional.models.estoque import Deposito
+
+    tenant_id = str(tenant.id)
+    row = (
+        await session.execute(
+            select(ItemPedidoCompra, PedidoCompra, Produto, Deposito)
+            .join(PedidoCompra, ItemPedidoCompra.pedido_id == PedidoCompra.id)
+            .join(Produto, ItemPedidoCompra.produto_id == Produto.id)
+            .outerjoin(Deposito, ItemPedidoCompra.deposito_id == Deposito.id)
+            .where(
+                ItemPedidoCompra.id == item_id,
+                ItemPedidoCompra.pedido_id == pedido_id,
+                PedidoCompra.tenant_id == tenant.id,
+            )
+        )
+    ).first()
+    if not row:
+        raise HTTPException(status_code=404, detail="Item do pedido não encontrado")
+
+    item, pedido, produto, deposito = row
+    req = dados or SolicitarPesagemItemRequest()
+    sessao = uuid.uuid4().hex[:8]
+    contexto = {
+        "descricao": f"Estoque: {produto.nome} ({pedido.numero or pedido.fornecedor_nome})",
+        "tipo_balanca": "ESTOQUE",
+        "modo_pesagem": "PRODUTO_ESTOQUE",
+        "pedido_numero": pedido.numero,
+        "fornecedor_nome": pedido.fornecedor_nome,
+        "produto_nome": produto.nome,
+        "produto_codigo": produto.codigo_interno or produto.sku,
+        "deposito_nome": deposito.nome if deposito else None,
+        "unidade": item.unidade,
+        "quantidade_solicitada": item.quantidade_solicitada,
+        **({"sacaria_codigo": req.sacaria_codigo} if req.sacaria_codigo else {}),
+        **({"observacoes": req.observacoes} if req.observacoes else {}),
+    }
+
+    try:
+        client = await resolve_client(session, tenant_id)
+        ordem = await client.create_order(
+            TaraOrderCreate(
+                client_system="deepfarms",
+                client_tenant_id=tenant_id,
+                external_reference=f"operacional:compra_item:{item_id}:{sessao}",
+                correlation_id=f"compra-item-pesagem:{item_id}:{sessao}",
+                subject_type="VEICULO",
+                tipo_pesagem=req.tipo_pesagem,
+                contexto=contexto,
+            ).model_dump(mode="json", exclude_none=True),
+        )
+    except (TaraApiError, TaraNotConfigured) as exc:
+        raise tara_http_exception(exc) from exc
+    return {"ordem_pesagem_id": ordem["id"], "status": ordem["status"]}
+
+
+@router.patch("/pedidos/{pedido_id}/itens/{item_id}/requer-pesagem", status_code=200,
+    dependencies=[Depends(require_tenant_permission("operacional:*"))]
+)
+async def atualizar_item_requer_pesagem(
+    pedido_id: uuid.UUID,
+    item_id: uuid.UUID,
+    dados: ItemRequerPesagemUpdate,
+    tenant: Tenant = Depends(get_current_tenant),
+    session: AsyncSession = Depends(get_session),
+):
+    """Define se o item do pedido exige pesagem na balança de estoque."""
+    item = (
+        await session.execute(
+            select(ItemPedidoCompra)
+            .join(PedidoCompra, ItemPedidoCompra.pedido_id == PedidoCompra.id)
+            .where(
+                ItemPedidoCompra.id == item_id,
+                ItemPedidoCompra.pedido_id == pedido_id,
+                PedidoCompra.tenant_id == tenant.id,
+            )
+        )
+    ).scalar_one_or_none()
+    if not item:
+        raise HTTPException(status_code=404, detail="Item do pedido não encontrado")
+
+    item.requer_pesagem = dados.requer_pesagem
+    await session.commit()
+    return {"id": str(item.id), "requer_pesagem": item.requer_pesagem}
 
 
 @router.patch("/pedidos/{pedido_id}/receber", status_code=200,

@@ -1,0 +1,117 @@
+from __future__ import annotations
+
+from datetime import datetime, timezone
+from types import SimpleNamespace
+from unittest.mock import AsyncMock
+from uuid import uuid4
+
+import pytest
+
+from events.base import DomainEvent
+from integracoes.balanca.events import BALANCA_COMPLETED_EVENT, completed_weighing_metadata
+from operacional.compras_event_subscriber import ComprasBalancaEventSubscriber
+from pecuaria.event_subscriber_balanca import PecuariaBalancaEventSubscriber
+
+
+def _event(external_reference: str, payload: dict) -> DomainEvent:
+    return DomainEvent(
+        event_id=uuid4(),
+        tenant_id=uuid4(),
+        domain="OPERACAO_PESAGEM",
+        event_type=BALANCA_COMPLETED_EVENT,
+        source_type="tara",
+        entity_type="pesagem",
+        entity_id=uuid4(),
+        occurred_at=datetime.now(timezone.utc),
+        metadata={"external_reference": external_reference, "payload": payload},
+    )
+
+
+@pytest.mark.parametrize(
+    ("ref", "expected_tipo", "expected_sessao"),
+    [
+        (f"operacional:compra:{uuid4()}", "COMPRA", None),
+        (f"operacional:compra:{uuid4()}:a1b2c3d4", "COMPRA", "a1b2c3d4"),
+        (f"operacional:compra_item:{uuid4()}:deadbeef", "COMPRA_ITEM", "deadbeef"),
+        (f"pecuaria:animal:{uuid4()}:11223344", "PECUARIA", "11223344"),
+        (f"pecuaria:lote:{uuid4()}:55667788", "PECUARIA_LOTE", "55667788"),
+    ],
+)
+def test_completed_weighing_metadata_suporta_tres_e_quatro_segmentos(
+    ref: str, expected_tipo: str, expected_sessao: str | None
+) -> None:
+    meta = completed_weighing_metadata(
+        _event(ref, {"peso_bruto_kg": "1500", "peso_tara_kg": "500", "peso_liquido_kg": "1000"})
+    )
+    assert meta["origem_tipo"] == expected_tipo
+    assert meta["sessao_pesagem"] == expected_sessao
+    assert meta["peso_liquido_kg"] == "1000"
+
+
+@pytest.mark.asyncio
+async def test_compras_subscriber_processa_compra_e_compra_item(monkeypatch) -> None:
+    class FakeSession:
+        async def execute(self, *_args, **_kwargs):
+            return None
+
+    atualizar_pedido = AsyncMock()
+    atualizar_item = AsyncMock()
+    monkeypatch.setattr("operacional.services.compras_service.ComprasService.atualizar_peso_balanca", atualizar_pedido)
+    monkeypatch.setattr("operacional.services.compras_service.ComprasService.atualizar_peso_balanca_item", atualizar_item)
+
+    sub = ComprasBalancaEventSubscriber(session=FakeSession())
+    pedido_id = uuid4()
+    res1 = await sub.handle(
+        _event(f"operacional:compra:{pedido_id}:abcd1234", {"peso_bruto_kg": "32000", "peso_tara_kg": "12000"})
+    )
+    assert res1.status == "processed"
+    atualizar_pedido.assert_awaited_once_with(pedido_id, 32000.0, 12000.0)
+
+    item_id = uuid4()
+    res2 = await sub.handle(
+        _event(f"operacional:compra_item:{item_id}:ef123456", {"peso_bruto_kg": "550", "peso_tara_kg": "50"})
+    )
+    assert res2.status == "processed"
+    atualizar_item.assert_awaited_once_with(item_id, 550.0, 50.0)
+
+
+@pytest.mark.asyncio
+async def test_pecuaria_subscriber_processa_lote_coletivo() -> None:
+    lote_id = uuid4()
+    lote = SimpleNamespace(
+        id=lote_id,
+        identificacao="Lote Engorda 01",
+        quantidade_cabecas=20,
+        peso_medio_kg=None,
+        peso_inicial_medio_kg=None,
+    )
+    added: list[object] = []
+
+    class FakeResult:
+        def scalars(self):
+            return self
+
+        def first(self):
+            return lote
+
+    class FakeSession:
+        async def execute(self, *_args, **_kwargs):
+            return FakeResult()
+
+        def add(self, obj):
+            added.append(obj)
+
+        async def flush(self):
+            return None
+
+    sub = PecuariaBalancaEventSubscriber(session=FakeSession())
+    res = await sub.handle(
+        _event(
+            f"pecuaria:lote:{lote_id}:99887766",
+            {"peso_liquido_kg": "8400", "contexto": {"quantidade_cabecas": 20}},
+        )
+    )
+    assert res.status == "processed"
+    assert lote.peso_medio_kg == 420.0
+    assert lote.peso_inicial_medio_kg == 420.0
+    assert len(added) == 2

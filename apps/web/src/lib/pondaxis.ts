@@ -41,6 +41,111 @@ export function toPaginated<T>(res: unknown): PaginatedResponse<T> {
   return { items, next_cursor: nextCursor };
 }
 
+export function formatPondaxisScaleType(
+  ctx?: Record<string, unknown> | null,
+  subjectType?: string | null
+): string {
+  const tipoBalanca = typeof ctx?.tipo_balanca === "string" ? ctx.tipo_balanca.toUpperCase() : "";
+  if (tipoBalanca === "ESTOQUE") return "Balança de Estoque";
+  if (tipoBalanca === "CURRAL") return "Balança de Curral";
+  if (tipoBalanca === "RODOVIARIA") return "Balança Rodoviária";
+  if (subjectType === "ANIMAL") return "Balança de Curral";
+  return "Balança Rodoviária";
+}
+
+export function formatPondaxisWeighingType(tipo?: string | null): string {
+  switch ((tipo || "").toUpperCase()) {
+    case "UNICA":
+      return "Pesagem Única";
+    case "DUPLA":
+      return "Pesagem Dupla";
+    case "DUPLA_ENTRADA_DESCARGA":
+      return "Dupla (Descarga)";
+    case "DUPLA_SAIDA_CARREGAMENTO":
+      return "Dupla (Carregamento)";
+    case "MULTIPLA":
+      return "Pesagem Múltipla";
+    default:
+      return tipo || "Pesagem";
+  }
+}
+
+function translateTechnicalReference(ref?: string | null): string | null {
+  if (!ref) return null;
+  if (ref.startsWith("operacional:compra_item:")) return "Item de Pedido (Estoque)";
+  if (ref.startsWith("operacional:compra:")) return "Pedido de Compra";
+  if (ref.startsWith("pecuaria:lote:")) return "Pesagem de Lote (Curral)";
+  if (ref.startsWith("pecuaria:animal:")) return "Pesagem de Animal (Curral)";
+  if (ref.startsWith("agricola:romaneio:")) return "Romaneio de Colheita";
+  if (ref.startsWith("financeiro:comercializacao:")) return "Venda de Commodity";
+  return null;
+}
+
+export function formatPondaxisOrderLabel(order: PondaxisOrder): string {
+  const ctx = order.contexto;
+  if (typeof ctx?.descricao === "string" && ctx.descricao.trim()) {
+    return ctx.descricao.trim();
+  }
+  if (typeof ctx?.produto_nome === "string" && ctx.produto_nome.trim()) {
+    return ctx.fornecedor_nome
+      ? `${ctx.produto_nome.trim()} — ${ctx.fornecedor_nome}`
+      : ctx.produto_nome.trim();
+  }
+  if (typeof ctx?.lote_nome === "string" && ctx.lote_nome.trim()) {
+    return `Lote ${ctx.lote_nome.trim()}`;
+  }
+  if (typeof ctx?.animal_brinco === "string" && ctx.animal_brinco.trim()) {
+    return `Animal ${ctx.animal_brinco.trim()}`;
+  }
+  if (typeof ctx?.animal_nome === "string" && ctx.animal_nome.trim()) {
+    return `Animal ${ctx.animal_nome.trim()}`;
+  }
+  if (typeof ctx?.pedido_numero === "string" && ctx.pedido_numero.trim()) {
+    return ctx.fornecedor_nome
+      ? `Pedido ${ctx.pedido_numero.trim()} — ${ctx.fornecedor_nome}`
+      : `Pedido ${ctx.pedido_numero.trim()}`;
+  }
+  if (typeof ctx?.placa === "string" && ctx.placa.trim()) {
+    return `Veículo ${ctx.placa.trim()}`;
+  }
+  const ref = order.external_reference || order.referencia_externa;
+  return (
+    translateTechnicalReference(ref) ||
+    (order.numero_documento_fiscal ? `NF ${order.numero_documento_fiscal}` : null) ||
+    formatPondaxisScaleType(ctx, order.subject_type)
+  );
+}
+
+export function formatPondaxisWeighingLabel(row: PondaxisWeighing): string {
+  const ctx = row.contexto as Record<string, unknown> | null | undefined;
+  if (typeof ctx?.descricao === "string" && ctx.descricao.trim()) return ctx.descricao.trim();
+  if (typeof ctx?.produto_nome === "string" && ctx.produto_nome.trim()) return ctx.produto_nome.trim();
+  if (typeof ctx?.lote_nome === "string" && ctx.lote_nome.trim()) return `Lote ${ctx.lote_nome.trim()}`;
+  if (typeof ctx?.animal_brinco === "string" && ctx.animal_brinco.trim()) return `Animal ${ctx.animal_brinco.trim()}`;
+  const carga = ctx?.carga as Record<string, unknown> | undefined;
+  if (typeof carga?.produto_codigo === "string" && carga.produto_codigo.trim()) return carga.produto_codigo.trim();
+  if (typeof ctx?.produto_codigo === "string" && ctx.produto_codigo.trim()) return ctx.produto_codigo.trim();
+  const animal = ctx?.animal as Record<string, unknown> | undefined;
+  if (typeof animal?.lote === "string" && animal.lote.trim()) return `Lote ${animal.lote.trim()}`;
+  return formatPondaxisScaleType(ctx, row.subject_type);
+}
+
+export function formatPondaxisWeighingSubtitle(row: PondaxisWeighing): string {
+  const ctx = row.contexto as Record<string, unknown> | null | undefined;
+  const autoId = ctx?.identificacao_automatica as Record<string, unknown> | undefined;
+  const placa =
+    (typeof ctx?.placa === "string" && ctx.placa.trim()) ||
+    (typeof autoId?.lpr_placa === "string" && autoId.lpr_placa.trim()) ||
+    null;
+  const scaleType = formatPondaxisScaleType(ctx, row.subject_type);
+  const parts = [scaleType];
+  if (placa) parts.push(`Placa ${placa}`);
+  if (typeof ctx?.fornecedor_nome === "string" && ctx.fornecedor_nome.trim()) {
+    parts.push(ctx.fornecedor_nome.trim());
+  }
+  return parts.join(" · ");
+}
+
 export function getPondaxisErrorMessage(error: unknown): string {
   if (typeof error === "object" && error !== null && "detail" in error) {
     const detail = (error as { detail?: unknown }).detail;
@@ -103,13 +208,24 @@ export interface PondaxisOperator {
 }
 
 export interface PondaxisOrderContext {
+  descricao?: string;
+  tipo_balanca?: "RODOVIARIA" | "CURRAL" | "ESTOQUE" | string;
+  modo_pesagem?: string;
   placa?: string;
   motorista_documento?: string;
   produto_codigo?: string;
+  produto_nome?: string;
   participante_documento?: string;
   filial_documento?: string;
   lote_codigo?: string;
+  lote_nome?: string;
+  animal_nome?: string;
+  animal_brinco?: string;
   categoria_animal_codigo?: string;
+  pedido_numero?: string;
+  fornecedor_nome?: string;
+  deposito_nome?: string;
+  quantidade_cabecas?: number;
   observacoes?: string;
   [key: string]: unknown;
 }

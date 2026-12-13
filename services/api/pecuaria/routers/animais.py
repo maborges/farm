@@ -162,21 +162,43 @@ async def solicitar_pesagem_balanca(
     db: AsyncSession = Depends(get_session),
 ):
     """Vincula o animal a uma pesagem oficial na estação de balança (curral)."""
+    from sqlalchemy import select
     from integracoes.tara.client import TaraApiError
     from integracoes.tara.router import tara_http_exception
     from integracoes.tara.schemas import TaraOrderCreate
     from integracoes.tara.service import TaraNotConfigured, resolve_client
+    from pecuaria.animal.models import Animal
+
+    animal = (
+        await db.execute(
+            select(Animal).where(Animal.id == animal_id, Animal.tenant_id == tenant_id)
+        )
+    ).scalar_one_or_none()
+    if not animal:
+        raise HTTPException(status_code=404, detail="Animal não encontrado")
+
+    sessao = uuid.uuid4().hex[:8]
+    brinco_ou_nome = animal.brinco or animal.nome or "Curral"
+    contexto = {
+        "descricao": f"Animal {brinco_ou_nome}",
+        "tipo_balanca": "CURRAL",
+        "modo_pesagem": "ANIMAL_INDIVIDUAL",
+        "animal_brinco": animal.brinco,
+        "animal_nome": animal.nome,
+        "categoria": getattr(animal.categoria, "value", animal.categoria),
+    }
 
     try:
         ordem = await (await resolve_client(db, str(tenant_id))).create_order(
             TaraOrderCreate(
                 client_system="deepfarms",
                 client_tenant_id=str(tenant_id),
-                external_reference=f"pecuaria:animal:{animal_id}",
-                correlation_id=f"pecuaria-pesagem:{animal_id}",
+                external_reference=f"pecuaria:animal:{animal_id}:{sessao}",
+                correlation_id=f"pecuaria-pesagem:{animal_id}:{sessao}",
                 subject_type="ANIMAL",
                 tipo_pesagem="UNICA",
-            ).model_dump(mode="json"),
+                contexto=contexto,
+            ).model_dump(mode="json", exclude_none=True),
         )
     except (TaraApiError, TaraNotConfigured) as exc:
         raise tara_http_exception(exc) from exc
