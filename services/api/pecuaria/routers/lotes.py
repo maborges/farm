@@ -104,6 +104,9 @@ async def indicadores(
 async def solicitar_pesagem_lote_balanca(
     lote_id: uuid.UUID,
     quantidade_cabecas: int | None = None,
+    estacao_id: str | None = None,
+    peso_previsto_kg: float | None = None,
+    fracionado: bool = False,
     observacoes: str | None = None,
     tenant_id: uuid.UUID = Depends(get_tenant_id),
     db: AsyncSession = Depends(get_session),
@@ -133,6 +136,8 @@ async def solicitar_pesagem_lote_balanca(
         "lote_codigo": lote.identificacao[:40],
         "lote_nome": lote.identificacao,
         "quantidade_cabecas": qtd,
+        **({"peso_previsto_kg": peso_previsto_kg} if peso_previsto_kg is not None else {}),
+        **({"fracionado": True} if fracionado else {}),
         **({"observacoes": observacoes} if observacoes else {}),
     }
 
@@ -144,6 +149,7 @@ async def solicitar_pesagem_lote_balanca(
                 external_reference=f"pecuaria:lote:{lote_id}:{sessao}",
                 correlation_id=f"pecuaria-lote-pesagem:{lote_id}:{sessao}",
                 subject_type="ANIMAL",
+                estacao_id=estacao_id,
                 tipo_pesagem="UNICA",
                 contexto=contexto,
             ).model_dump(mode="json", exclude_none=True),

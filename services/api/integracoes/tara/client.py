@@ -241,5 +241,9 @@ class TaraClient:
         """Ativa uma Estação através do endpoint público do Pondaxis."""
         return await self._request("POST", "/v1/stations/activate", json=payload)
 
+    async def redirect_order_station(self, order_id: str, estacao_id: str | None) -> Any:
+        """Redireciona uma ordem para outra estação compatível (PATCH /v1/orders/{id}/station)."""
+        return await self._request("PATCH", f"/v1/orders/{order_id}/station", json={"estacao_id": estacao_id})
+
 
 PondaxisClient = TaraClient

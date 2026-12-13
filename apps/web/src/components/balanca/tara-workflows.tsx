@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   AlertTriangle,
+  ArrowLeftRight,
   CheckCheck,
   Eye,
   HelpCircle,
@@ -18,6 +19,7 @@ import {
 import { apiFetch } from "@/lib/api";
 import {
   ANTIFRAUD_CODE_META,
+  filterCompatibleStations,
   formatPondaxisOrderLabel,
   formatPondaxisScaleType,
   formatPondaxisWeighingType,
@@ -28,6 +30,7 @@ import {
   type PondaxisOfficialMark,
   type PondaxisOrder,
   type PondaxisResultHistory,
+  type PondaxisStation,
   type PondaxisWebhook,
   toArray,
   toPaginated,
@@ -85,9 +88,12 @@ function FieldHelp({ text }: { text: string }) {
 const INITIAL_ORDER_FORM = {
   descricao: "",
   tipo_balanca: "RODOVIARIA" as "RODOVIARIA" | "CURRAL" | "ESTOQUE",
+  estacao_id: "",
+  peso_previsto_kg: "",
+  fracionado: false,
   external_reference: "",
   correlation_id: "",
-  subject_type: "VEICULO" as "VEICULO" | "ANIMAL",
+  subject_type: "VEICULO" as "VEICULO" | "ANIMAL" | "PRODUTO" | "VOLUME",
   tipo_pesagem: "UNICA" as "UNICA" | "DUPLA" | "DUPLA_ENTRADA_DESCARGA" | "DUPLA_SAIDA_CARREGAMENTO" | "MULTIPLA",
   natureza_operacao: "RECEBIMENTO" as "RECEBIMENTO" | "EXPEDICAO" | "TRANSFERENCIA" | "DEVOLUCAO" | "OUTRA",
   modalidade: "UNICA" as "UNICA" | "MULTIPLA",
@@ -114,8 +120,16 @@ export function TaraOrders() {
   const [searchText, setSearchText] = useState<string>("");
   const [showCreateDialog, setShowCreateDialog] = useState(false);
   const [selectedOrderId, setSelectedOrderId] = useState<string | null>(null);
+  const [redirectTarget, setRedirectTarget] = useState<PondaxisOrder | null>(null);
+  const [redirectStationId, setRedirectStationId] = useState<string>("");
   const [markForm, setMarkForm] = useState({ pesagem_entrada_id: "", pesagem_saida_id: "", justificativa: "" });
   const [form, setForm] = useState(INITIAL_ORDER_FORM);
+
+  const stationsQuery = useQuery({
+    queryKey: ["tara-stations"],
+    queryFn: async () => toArray<PondaxisStation>(await apiFetch<unknown>("/integracoes/tara/stations", { suppressErrorLog: true })),
+    retry: false,
+  });
 
   const config = useQuery({
     queryKey: ["tara-config"],
@@ -171,6 +185,7 @@ export function TaraOrders() {
           external_reference: form.external_reference.trim(),
           correlation_id: form.correlation_id.trim() || form.external_reference.trim(),
           subject_type: form.subject_type,
+          ...(form.estacao_id ? { estacao_id: form.estacao_id } : {}),
           tipo_pesagem: form.tipo_pesagem,
           natureza_operacao: form.natureza_operacao,
           modalidade: form.tipo_pesagem === "MULTIPLA" ? "MULTIPLA" : form.modalidade,
@@ -179,6 +194,8 @@ export function TaraOrders() {
           contexto: {
             tipo_balanca: form.tipo_balanca,
             ...(form.descricao.trim() ? { descricao: form.descricao.trim() } : {}),
+            ...(Number(form.peso_previsto_kg) > 0 ? { peso_previsto_kg: Number(form.peso_previsto_kg) } : {}),
+            ...(form.fracionado ? { fracionado: true } : {}),
             ...(form.placa ? { placa: form.placa.trim().toUpperCase() } : {}),
             ...(form.motorista_documento ? { motorista_documento: form.motorista_documento.replace(/\D/g, "") } : {}),
             ...(form.produto_codigo ? { produto_codigo: form.produto_codigo.trim() } : {}),
@@ -197,6 +214,34 @@ export function TaraOrders() {
       setShowCreateDialog(false);
       cache.invalidateQueries({ queryKey: ["tara-orders"] });
       toast({ title: "Ordem criada no Pondaxis." });
+    },
+    onError: (err) => {
+      toast({
+        title: "Incompatibilidade ou erro ao criar ordem",
+        description: getPondaxisErrorMessage(err),
+        variant: "destructive",
+      });
+    },
+  });
+
+  const redirectStation = useMutation({
+    mutationFn: ({ orderId, estacaoId }: { orderId: string; estacaoId: string | null }) =>
+      apiFetch(`/integracoes/tara/orders/${encodeURIComponent(orderId)}/station`, {
+        method: "PATCH",
+        body: { estacao_id: estacaoId },
+      }),
+    onSuccess: () => {
+      setRedirectTarget(null);
+      setRedirectStationId("");
+      cache.invalidateQueries({ queryKey: ["tara-orders"] });
+      toast({ title: "Ordem redirecionada para a nova estação." });
+    },
+    onError: (err) => {
+      toast({
+        title: "Não foi possível redirecionar estação",
+        description: getPondaxisErrorMessage(err),
+        variant: "destructive",
+      });
     },
   });
 
@@ -375,6 +420,20 @@ export function TaraOrders() {
                     <Badge variant="secondary" className="rounded-sm text-xs">
                       {row.status}
                     </Badge>
+                    {["ABERTA", "PENDENTE", "EM_PESAGEM", "EM_ANDAMENTO"].includes((row.status || "").toUpperCase()) && (
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        className="h-7 w-7 p-0 rounded-sm"
+                        title="Redirecionar estação"
+                        onClick={() => {
+                          setRedirectTarget(row);
+                          setRedirectStationId("");
+                        }}
+                      >
+                        <ArrowLeftRight className="h-3.5 w-3.5" />
+                      </Button>
+                    )}
                     <Button
                       size="sm"
                       variant="ghost"
@@ -457,11 +516,11 @@ export function TaraOrders() {
                 onValueChange={(v) => {
                   const tipoBalanca = v as "RODOVIARIA" | "CURRAL" | "ESTOQUE";
                   if (tipoBalanca === "RODOVIARIA") {
-                    setForm({ ...form, tipo_balanca: tipoBalanca, subject_type: "VEICULO", tipo_pesagem: "DUPLA", modalidade: "UNICA" });
+                    setForm({ ...form, tipo_balanca: tipoBalanca, estacao_id: "", subject_type: "VEICULO", tipo_pesagem: "DUPLA", modalidade: "UNICA" });
                   } else if (tipoBalanca === "CURRAL") {
-                    setForm({ ...form, tipo_balanca: tipoBalanca, subject_type: "ANIMAL", tipo_pesagem: "UNICA", modalidade: "UNICA" });
+                    setForm({ ...form, tipo_balanca: tipoBalanca, estacao_id: "", subject_type: "ANIMAL", tipo_pesagem: "UNICA", modalidade: "UNICA" });
                   } else {
-                    setForm({ ...form, tipo_balanca: tipoBalanca, subject_type: "VEICULO", tipo_pesagem: "UNICA", modalidade: "UNICA" });
+                    setForm({ ...form, tipo_balanca: tipoBalanca, estacao_id: "", subject_type: "PRODUTO", tipo_pesagem: "UNICA", modalidade: "UNICA" });
                   }
                 }}
               >
@@ -474,6 +533,58 @@ export function TaraOrders() {
                   <SelectItem value="ESTOQUE">Balança de Estoque</SelectItem>
                 </SelectContent>
               </Select>
+            </div>
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="order-station" className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
+                Estação compatível (opcional)
+              </Label>
+              <Select
+                value={form.estacao_id || "__AUTO__"}
+                onValueChange={(v) => setForm({ ...form, estacao_id: v === "__AUTO__" ? "" : v })}
+              >
+                <SelectTrigger id="order-station">
+                  <SelectValue placeholder="Qualquer estação compatível" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="__AUTO__">Qualquer estação compatível</SelectItem>
+                  {filterCompatibleStations(
+                    stationsQuery.data ?? [],
+                    form.tipo_balanca,
+                    Number(form.peso_previsto_kg) || null,
+                    form.fracionado
+                  ).map((st) => (
+                    <SelectItem key={st.id} value={st.id}>
+                      {st.nome || st.codigo || "Estação"}
+                      {st.capacidade_maxima_kg != null ? ` (${Number(st.capacidade_maxima_kg).toLocaleString("pt-BR")} kg)` : ""}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="order-expected-weight" className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
+                Peso previsto (kg)
+              </Label>
+              <Input
+                id="order-expected-weight"
+                type="number"
+                min="0"
+                step="0.01"
+                placeholder="Ex.: 32000"
+                className="h-8 text-xs rounded-sm"
+                value={form.peso_previsto_kg}
+                onChange={(e) => setForm({ ...form, peso_previsto_kg: e.target.value })}
+              />
+            </div>
+            <div className="flex items-center gap-2 md:col-span-2">
+              <Checkbox
+                id="order-fractioned"
+                checked={form.fracionado}
+                onCheckedChange={(checked) => setForm({ ...form, fracionado: Boolean(checked) })}
+              />
+              <Label htmlFor="order-fractioned" className="text-xs cursor-pointer">
+                Pesagem fracionada (múltiplas viagens, pallets ou lotes abaixo da capacidade da balança)
+              </Label>
             </div>
             <div className="flex flex-col gap-1.5">
               <Label htmlFor="order-reference" className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-1">
@@ -656,6 +767,72 @@ export function TaraOrders() {
               </Button>
             </DialogFooter>
           </form>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={Boolean(redirectTarget)} onOpenChange={(open) => !open && setRedirectTarget(null)}>
+        <DialogContent className="max-h-[calc(100dvh-2rem)] w-[calc(100vw-2rem)] max-w-md gap-0 rounded-sm p-0">
+          <DialogHeader className="border-b px-4 py-4 pr-12 sm:px-6">
+            <DialogTitle>Redirecionar Estação</DialogTitle>
+            <DialogDescription>
+              {redirectTarget ? formatPondaxisOrderLabel(redirectTarget) : ""}
+            </DialogDescription>
+          </DialogHeader>
+          <DialogBody className="px-4 py-4 sm:px-6 space-y-3">
+            <div className="flex flex-col gap-1.5">
+              <Label className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
+                Nova estação compatível
+              </Label>
+              <Select
+                value={redirectStationId || "__AUTO__"}
+                onValueChange={(v) => setRedirectStationId(v === "__AUTO__" ? "" : v)}
+              >
+                <SelectTrigger>
+                  <SelectValue placeholder="Liberar para qualquer estação compatível" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="__AUTO__">Qualquer estação compatível</SelectItem>
+                  {filterCompatibleStations(
+                    stationsQuery.data ?? [],
+                    redirectTarget?.contexto?.tipo_balanca ||
+                      (redirectTarget?.subject_type === "ANIMAL"
+                        ? "CURRAL"
+                        : redirectTarget?.subject_type === "PRODUTO" || redirectTarget?.subject_type === "VOLUME"
+                          ? "ESTOQUE"
+                          : "RODOVIARIA"),
+                    redirectTarget?.contexto?.peso_previsto_kg ?? null,
+                    Boolean(redirectTarget?.contexto?.fracionado)
+                  ).map((st) => (
+                    <SelectItem key={st.id} value={st.id}>
+                      {st.nome || st.codigo || "Estação"}
+                      {st.capacidade_maxima_kg != null ? ` (${Number(st.capacidade_maxima_kg).toLocaleString("pt-BR")} kg)` : ""}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+          </DialogBody>
+          <DialogFooter className="shrink-0 px-4 sm:px-6">
+            <Button size="sm" variant="outline" className="rounded-sm text-xs" onClick={() => setRedirectTarget(null)}>
+              Cancelar
+            </Button>
+            <Button
+              size="sm"
+              variant="outline"
+              className="rounded-sm text-xs gap-1"
+              disabled={redirectStation.isPending}
+              onClick={() =>
+                redirectTarget &&
+                redirectStation.mutate({
+                  orderId: redirectTarget.id,
+                  estacaoId: redirectStationId || null,
+                })
+              }
+            >
+              {redirectStation.isPending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <ArrowLeftRight className="h-3.5 w-3.5" />}
+              Confirmar
+            </Button>
+          </DialogFooter>
         </DialogContent>
       </Dialog>
 

@@ -16,6 +16,7 @@ from .schemas import (
     CatalogKind,
     DeliveryAckRequest,
     OfficialMarkCreate,
+    OrderStationUpdate,
     TaraClientRegistration,
     TaraConfigResponse,
     TaraConfigUpsert,
@@ -75,7 +76,15 @@ async def register_client(payload: TaraClientRegistration, tenant_id: UUID = Dep
 @router.post("/orders", dependencies=[Depends(require_tenant_permission("balanca:write"))])
 async def create_order(payload: TaraOrderCreate, tenant_id: UUID = Depends(get_tenant_id), db: AsyncSession = Depends(get_session)) -> Any:
     try:
-        return await (await resolve_client(db, str(tenant_id))).create_order(payload.model_dump(mode="json"))
+        return await (await resolve_client(db, str(tenant_id))).create_order(payload.model_dump(mode="json", exclude_none=True))
+    except (TaraApiError, TaraNotConfigured) as exc:
+        raise _error(exc) from exc
+
+
+@router.patch("/orders/{order_id}/station", dependencies=[Depends(require_tenant_permission("balanca:write"))])
+async def redirect_order_station(order_id: str, payload: OrderStationUpdate, tenant_id: UUID = Depends(get_tenant_id), db: AsyncSession = Depends(get_session)) -> Any:
+    try:
+        return await (await resolve_client(db, str(tenant_id))).redirect_order_station(order_id, payload.estacao_id)
     except (TaraApiError, TaraNotConfigured) as exc:
         raise _error(exc) from exc
 

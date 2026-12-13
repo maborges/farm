@@ -38,7 +38,8 @@ class TaraOrderCreate(BaseModel):
     client_tenant_id: str = Field(min_length=1, max_length=120)
     external_reference: str = Field(min_length=1, max_length=180)
     correlation_id: str = Field(min_length=1, max_length=120)
-    subject_type: Literal["VEICULO", "ANIMAL"]
+    subject_type: Literal["VEICULO", "ANIMAL", "PRODUTO", "VOLUME"]
+    estacao_id: str | None = Field(default=None, min_length=1, max_length=120)
     tipo_pesagem: Literal[
         "UNICA",
         "DUPLA",
@@ -127,3 +128,9 @@ class DeliveryAckRequest(BaseModel):
     """Confirmação de leitura de eventos do outbox."""
 
     event_ids: list[str] = Field(min_length=1)
+
+
+class OrderStationUpdate(BaseModel):
+    """Redirecionamento de estação para ordem pendente ou em pesagem."""
+
+    estacao_id: str | None = None

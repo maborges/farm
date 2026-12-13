@@ -264,6 +264,9 @@ async def get_pedido_pdf(
 class SolicitarPesagemPedidoRequest(BaseModel):
     tipo_pesagem: Literal["DUPLA", "MULTIPLA", "UNICA"] = "DUPLA"
     natureza_operacao: Literal["RECEBIMENTO", "EXPEDICAO", "TRANSFERENCIA", "DEVOLUCAO", "OUTRA"] | None = None
+    estacao_id: str | None = None
+    peso_previsto_kg: float | None = None
+    fracionado: bool = False
     placa: str | None = None
     motorista_documento: str | None = None
     observacoes: str | None = None
@@ -271,6 +274,9 @@ class SolicitarPesagemPedidoRequest(BaseModel):
 
 class SolicitarPesagemItemRequest(BaseModel):
     tipo_pesagem: Literal["UNICA", "DUPLA"] = "UNICA"
+    estacao_id: str | None = None
+    peso_previsto_kg: float | None = None
+    fracionado: bool = False
     sacaria_codigo: str | None = None
     observacoes: str | None = None
 
@@ -324,6 +330,7 @@ async def solicitar_pesagem_balanca(
                 external_reference=f"operacional:compra:{pedido_id}:{sessao}",
                 correlation_id=f"compra-pesagem:{pedido_id}:{sessao}",
                 subject_type="VEICULO",
+                estacao_id=req.estacao_id,
                 tipo_pesagem=req.tipo_pesagem,
                 natureza_operacao=natureza,
                 modalidade="MULTIPLA" if req.tipo_pesagem == "MULTIPLA" else None,
@@ -333,6 +340,8 @@ async def solicitar_pesagem_balanca(
                     "pedido_numero": pedido_numero,
                     "fornecedor_nome": fornecedor_nome,
                     "itens_resumo": itens_resumo or None,
+                    **({"peso_previsto_kg": req.peso_previsto_kg} if req.peso_previsto_kg is not None else {}),
+                    **({"fracionado": True} if req.fracionado else {}),
                     **({"placa": req.placa} if req.placa else {}),
                     **({"motorista_documento": req.motorista_documento} if req.motorista_documento else {}),
                     **({"observacoes": req.observacoes} if req.observacoes else {}),
@@ -393,6 +402,8 @@ async def solicitar_pesagem_item_balanca(
         "deposito_nome": deposito.nome if deposito else None,
         "unidade": item.unidade,
         "quantidade_solicitada": item.quantidade_solicitada,
+        **({"peso_previsto_kg": req.peso_previsto_kg} if req.peso_previsto_kg is not None else {}),
+        **({"fracionado": True} if req.fracionado else {}),
         **({"sacaria_codigo": req.sacaria_codigo} if req.sacaria_codigo else {}),
         **({"observacoes": req.observacoes} if req.observacoes else {}),
     }
@@ -405,7 +416,8 @@ async def solicitar_pesagem_item_balanca(
                 client_tenant_id=tenant_id,
                 external_reference=f"operacional:compra_item:{item_id}:{sessao}",
                 correlation_id=f"compra-item-pesagem:{item_id}:{sessao}",
-                subject_type="VEICULO",
+                subject_type="PRODUTO",
+                estacao_id=req.estacao_id,
                 tipo_pesagem=req.tipo_pesagem,
                 contexto=contexto,
             ).model_dump(mode="json", exclude_none=True),

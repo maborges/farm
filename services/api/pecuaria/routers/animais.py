@@ -158,6 +158,7 @@ async def registrar_pesagem(
 )
 async def solicitar_pesagem_balanca(
     animal_id: uuid.UUID,
+    estacao_id: str | None = None,
     tenant_id: uuid.UUID = Depends(get_tenant_id),
     db: AsyncSession = Depends(get_session),
 ):
@@ -196,6 +197,7 @@ async def solicitar_pesagem_balanca(
                 external_reference=f"pecuaria:animal:{animal_id}:{sessao}",
                 correlation_id=f"pecuaria-pesagem:{animal_id}:{sessao}",
                 subject_type="ANIMAL",
+                estacao_id=estacao_id,
                 tipo_pesagem="UNICA",
                 contexto=contexto,
             ).model_dump(mode="json", exclude_none=True),

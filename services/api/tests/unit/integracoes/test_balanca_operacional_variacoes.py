@@ -115,3 +115,68 @@ async def test_pecuaria_subscriber_processa_lote_coletivo() -> None:
     assert lote.peso_medio_kg == 420.0
     assert lote.peso_inicial_medio_kg == 420.0
     assert len(added) == 2
+
+
+def test_tara_order_create_aceita_produto_volume_e_estacao_id() -> None:
+    from integracoes.tara.schemas import TaraOrderCreate
+
+    estacao_id = str(uuid4())
+    ordem_produto = TaraOrderCreate(
+        client_system="deepfarms",
+        client_tenant_id=str(uuid4()),
+        external_reference=f"operacional:compra_item:{uuid4()}:abcd1234",
+        correlation_id="item-1",
+        subject_type="PRODUTO",
+        estacao_id=estacao_id,
+        tipo_pesagem="UNICA",
+        contexto={"tipo_balanca": "ESTOQUE", "peso_previsto_kg": 150, "fracionado": False},
+    )
+    assert ordem_produto.subject_type == "PRODUTO"
+    assert ordem_produto.estacao_id == estacao_id
+
+    ordem_volume = TaraOrderCreate(
+        client_system="deepfarms",
+        client_tenant_id=str(uuid4()),
+        external_reference=f"operacional:compra_item:{uuid4()}:ef123456",
+        correlation_id="item-2",
+        subject_type="VOLUME",
+        tipo_pesagem="UNICA",
+    )
+    assert ordem_volume.subject_type == "VOLUME"
+
+
+@pytest.mark.asyncio
+async def test_redirect_order_station_envia_patch_e_propaga_422(monkeypatch) -> None:
+    from integracoes.tara.client import TaraApiError, TaraClient
+
+    client = TaraClient("https://pondaxis.local", "cid", "csecret")
+    req_mock = AsyncMock(return_value={"id": "ord-1", "estacao_id": "est-2"})
+    monkeypatch.setattr(client, "_request", req_mock)
+
+    res = await client.redirect_order_station("ord-1", "est-2")
+    assert res["estacao_id"] == "est-2"
+    req_mock.assert_awaited_once_with("PATCH", "/v1/orders/ord-1/station", json={"estacao_id": "est-2"})
+
+    monkeypatch.setattr(client, "_request", AsyncMock(side_effect=TaraApiError(422, "Estação incompatível com a capacidade")))
+    with pytest.raises(TaraApiError) as exc_info:
+        await client.redirect_order_station("ord-1", "est-3")
+    assert exc_info.value.status_code == 422
+    assert "incompatível" in exc_info.value.detail
+
+
+def test_completed_weighing_metadata_propaga_contexto_ajustado_e_multipla() -> None:
+    lote_id = uuid4()
+    meta = completed_weighing_metadata(
+        _event(
+            f"pecuaria:lote:{lote_id}:99887766",
+            {
+                "peso_bruto_kg": "8500",
+                "peso_tara_kg": "100",
+                "peso_liquido_kg": "8400",
+                "contexto": {"quantidade_cabecas": 21, "tipo_balanca": "CURRAL"},
+            },
+        )
+    )
+    assert meta["origem_tipo"] == "PECUARIA_LOTE"
+    assert meta["contexto"]["quantidade_cabecas"] == 21
+    assert meta["peso_liquido_kg"] == "8400"

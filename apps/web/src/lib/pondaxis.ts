@@ -49,8 +49,27 @@ export function formatPondaxisScaleType(
   if (tipoBalanca === "ESTOQUE") return "Balança de Estoque";
   if (tipoBalanca === "CURRAL") return "Balança de Curral";
   if (tipoBalanca === "RODOVIARIA") return "Balança Rodoviária";
+  if (subjectType === "PRODUTO" || subjectType === "VOLUME") return "Balança de Estoque";
   if (subjectType === "ANIMAL") return "Balança de Curral";
   return "Balança Rodoviária";
+}
+
+export function filterCompatibleStations(
+  stations: PondaxisStation[],
+  tipoBalanca: string,
+  pesoPrevistoKg?: number | null,
+  fracionado?: boolean
+): PondaxisStation[] {
+  const targetType = tipoBalanca.toUpperCase();
+  return stations.filter((station) => {
+    if (station.status === "INATIVA") return false;
+    if (station.tipo && station.tipo.toUpperCase() !== targetType) return false;
+    if (!fracionado && pesoPrevistoKg && pesoPrevistoKg > 0 && station.capacidade_maxima_kg != null) {
+      const cap = Number(station.capacidade_maxima_kg);
+      if (Number.isFinite(cap) && cap < pesoPrevistoKg) return false;
+    }
+    return true;
+  });
 }
 
 export function formatPondaxisWeighingType(tipo?: string | null): string {
@@ -193,7 +212,9 @@ export interface PondaxisStation {
   nome?: string;
   codigo?: string;
   status?: string;
-  tipo?: string;
+  tipo?: "RODOVIARIA" | "CURRAL" | "ESTOQUE" | string;
+  perfil_operacional?: "RODOVIARIO_SACARIA" | "RODOVIARIO_SIMPLES" | "PECUARIA" | "ESTOQUE" | string | null;
+  capacidade_maxima_kg?: number | string | null;
   ultima_atividade_em?: string | null;
 }
 
@@ -226,6 +247,8 @@ export interface PondaxisOrderContext {
   fornecedor_nome?: string;
   deposito_nome?: string;
   quantidade_cabecas?: number;
+  peso_previsto_kg?: number;
+  fracionado?: boolean;
   observacoes?: string;
   [key: string]: unknown;
 }
