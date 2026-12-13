@@ -38,8 +38,11 @@ from .service import (
 router = APIRouter(prefix="/tara", tags=["Integração Pondaxis"])
 
 
-def _error(exc: TaraApiError | TaraNotConfigured) -> HTTPException:
+def tara_http_exception(exc: TaraApiError | TaraNotConfigured) -> HTTPException:
     return HTTPException(status_code=exc.status_code if isinstance(exc, TaraApiError) else 409, detail=exc.detail if isinstance(exc, TaraApiError) else str(exc))
+
+
+_error = tara_http_exception
 
 
 @router.get("/config", response_model=TaraConfigResponse, dependencies=[Depends(require_tenant_permission("integrations:view"))])

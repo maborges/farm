@@ -83,3 +83,17 @@ async def test_evento_duplicado_por_event_id_nao_publica_novamente(monkeypatch) 
     monkeypatch.setattr("integracoes.balanca.webhook.enqueue_domain_event", publish)
     assert await accept_event(Session(), envelope) is False
     publish.assert_not_awaited()
+
+
+def test_webhook_credential_response_aceita_balanca_account_id_do_orm() -> None:
+    from datetime import datetime, timezone
+    from types import SimpleNamespace
+    from integracoes.balanca.webhook_router import BalancaWebhookCredentialResponse
+
+    account_id = uuid4()
+    now = datetime.now(timezone.utc)
+    orm_row = SimpleNamespace(balanca_account_id=account_id, status="ATIVO", rotated_at=now)
+    parsed = BalancaWebhookCredentialResponse.model_validate(orm_row, from_attributes=True)
+    assert parsed.account_id == account_id
+    assert parsed.status == "ATIVO"
+    assert parsed.rotated_at == now

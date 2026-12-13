@@ -200,6 +200,7 @@ export interface PondaxisEvent {
 }
 
 export interface PondaxisWebhook {
+  account_id?: string | null;
   target_url: string;
   status?: string;
   is_active?: boolean;

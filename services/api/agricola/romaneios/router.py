@@ -107,8 +107,15 @@ async def solicitar_pesagem_balanca(
     user: dict = Depends(require_role(["agronomo", "admin", "operador"])),
 ):
     """Vincula o romaneio a uma pesagem oficial na estação de balança."""
+    from integracoes.tara.client import TaraApiError
+    from integracoes.tara.router import tara_http_exception
+    from integracoes.tara.service import TaraNotConfigured
+
     svc = RomaneioService(session, tenant_id)
-    ordem = await svc.solicitar_pesagem_balanca(id, dados)
+    try:
+        ordem = await svc.solicitar_pesagem_balanca(id, dados)
+    except (TaraApiError, TaraNotConfigured) as exc:
+        raise tara_http_exception(exc) from exc
     return SolicitarPesagemBalancaResponse(ordem_pesagem_id=ordem["id"], status=ordem["status"])
 
 

@@ -51,19 +51,24 @@ async def solicitar_pesagem_balanca(
 ):
     """Vincula a comercialização a uma pesagem oficial na estação de balança
     (venda de carga)."""
+    from integracoes.tara.client import TaraApiError
+    from integracoes.tara.router import tara_http_exception
     from integracoes.tara.schemas import TaraOrderCreate
-    from integracoes.tara.service import resolve_client
+    from integracoes.tara.service import TaraNotConfigured, resolve_client
 
-    ordem = await (await resolve_client(session, str(tenant_id))).create_order(
-        TaraOrderCreate(
-            client_system="deepfarms",
-            client_tenant_id=str(tenant_id),
-            external_reference=f"financeiro:comercializacao:{comercializacao_id}",
-            correlation_id=f"comercializacao-pesagem:{comercializacao_id}",
-            subject_type="VEICULO",
-            tipo_pesagem="DUPLA",
-        ).model_dump(mode="json"),
-    )
+    try:
+        ordem = await (await resolve_client(session, str(tenant_id))).create_order(
+            TaraOrderCreate(
+                client_system="deepfarms",
+                client_tenant_id=str(tenant_id),
+                external_reference=f"financeiro:comercializacao:{comercializacao_id}",
+                correlation_id=f"comercializacao-pesagem:{comercializacao_id}",
+                subject_type="VEICULO",
+                tipo_pesagem="DUPLA",
+            ).model_dump(mode="json"),
+        )
+    except (TaraApiError, TaraNotConfigured) as exc:
+        raise tara_http_exception(exc) from exc
     return {"ordem_pesagem_id": ordem["id"], "status": ordem["status"]}
 
 

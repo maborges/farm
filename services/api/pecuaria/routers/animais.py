@@ -162,19 +162,24 @@ async def solicitar_pesagem_balanca(
     db: AsyncSession = Depends(get_session),
 ):
     """Vincula o animal a uma pesagem oficial na estação de balança (curral)."""
+    from integracoes.tara.client import TaraApiError
+    from integracoes.tara.router import tara_http_exception
     from integracoes.tara.schemas import TaraOrderCreate
-    from integracoes.tara.service import resolve_client
+    from integracoes.tara.service import TaraNotConfigured, resolve_client
 
-    ordem = await (await resolve_client(db, str(tenant_id))).create_order(
-        TaraOrderCreate(
-            client_system="deepfarms",
-            client_tenant_id=str(tenant_id),
-            external_reference=f"pecuaria:animal:{animal_id}",
-            correlation_id=f"pecuaria-pesagem:{animal_id}",
-            subject_type="ANIMAL",
-            tipo_pesagem="UNICA",
-        ).model_dump(mode="json"),
-    )
+    try:
+        ordem = await (await resolve_client(db, str(tenant_id))).create_order(
+            TaraOrderCreate(
+                client_system="deepfarms",
+                client_tenant_id=str(tenant_id),
+                external_reference=f"pecuaria:animal:{animal_id}",
+                correlation_id=f"pecuaria-pesagem:{animal_id}",
+                subject_type="ANIMAL",
+                tipo_pesagem="UNICA",
+            ).model_dump(mode="json"),
+        )
+    except (TaraApiError, TaraNotConfigured) as exc:
+        raise tara_http_exception(exc) from exc
     return SolicitarPesagemBalancaResponse(ordem_pesagem_id=ordem["id"], status=ordem["status"])
 
 

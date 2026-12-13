@@ -1069,7 +1069,17 @@ export function TaraWebhooks() {
     queryFn: () => apiFetch<PondaxisWebhook>("/integracoes/tara/webhooks", { suppressErrorLog: true }),
     retry: false,
   });
+  const localCreds = useQuery({
+    queryKey: ["balanca-webhook-credentials"],
+    queryFn: () =>
+      apiFetch<Array<{ account_id: string; status: string; rotated_at: string | null }>>(
+        "/integracoes/balanca/webhook-credentials",
+        { suppressErrorLog: true }
+      ),
+    retry: false,
+  });
   const [target, setTarget] = useState("");
+  const [accountId, setAccountId] = useState("");
   const [secret, setSecret] = useState("");
   const [isActive, setIsActive] = useState(true);
   const [eventTypes, setEventTypes] = useState<string[]>([
@@ -1077,22 +1087,59 @@ export function TaraWebhooks() {
     "balanca.alerta.antifraude.v1",
   ]);
 
+  const knownAccountId =
+    accountId.trim() ||
+    webhook.data?.account_id ||
+    localCreds.data?.[0]?.account_id ||
+    "";
+
   const save = useMutation({
-    mutationFn: () =>
-      apiFetch<PondaxisWebhook>("/integracoes/tara/webhooks", {
+    mutationFn: async () => {
+      const savedWebhook = await apiFetch<PondaxisWebhook>("/integracoes/tara/webhooks", {
         method: "PUT",
         body: {
           target_url: (target || webhook.data?.target_url || "").trim(),
           ...(secret ? { hmac_secret: secret } : {}),
+          is_active: isActive,
           event_types: eventTypes,
           max_attempts: webhook.data?.max_attempts ?? 8,
           retry_base_seconds: webhook.data?.retry_base_seconds ?? 2,
         },
-      }),
-    onSuccess: () => {
+      });
+      const resolvedAccountId = (
+        accountId.trim() ||
+        savedWebhook?.account_id ||
+        webhook.data?.account_id ||
+        localCreds.data?.[0]?.account_id ||
+        ""
+      ).trim();
+      let localSynced = false;
+      if (secret && resolvedAccountId) {
+        await apiFetch("/integracoes/balanca/webhook-credentials", {
+          method: "PUT",
+          body: { account_id: resolvedAccountId, secret },
+        });
+        localSynced = true;
+      }
+      return { savedWebhook, localSynced, hadSecret: Boolean(secret) };
+    },
+    onSuccess: ({ localSynced, hadSecret }) => {
       setSecret("");
       cache.invalidateQueries({ queryKey: ["tara-webhook"] });
-      toast({ title: "Webhook salvo no Pondaxis." });
+      cache.invalidateQueries({ queryKey: ["balanca-webhook-credentials"] });
+      if (hadSecret && !localSynced) {
+        toast({
+          title: "Webhook salvo no Pondaxis, mas falta o UUID da Conta.",
+          description: "Informe o UUID da Conta Pondaxis para gravar o segredo HMAC localmente no DeepFarms.",
+          variant: "destructive",
+        });
+        return;
+      }
+      toast({
+        title: localSynced
+          ? "Webhook salvo no Pondaxis e segredo HMAC sincronizado."
+          : "Webhook salvo no Pondaxis.",
+      });
     },
     onError: (err) => {
       toast({
@@ -1112,7 +1159,7 @@ export function TaraWebhooks() {
       <CardHeader>
         <CardTitle className="text-base">Destino do Webhook (Pondaxis)</CardTitle>
         <CardDescription className="text-xs">
-          O segredo HMAC (mínimo 16 caracteres) é enviado somente ao salvar e validado via SHA-256 no receptor `/api/webhooks/pondaxis`.
+          O segredo HMAC (mínimo 32 caracteres) é enviado somente ao salvar e validado via SHA-256 no receptor `/api/webhooks/pondaxis`.
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
@@ -1150,6 +1197,19 @@ export function TaraWebhooks() {
             <p className="text-[11px] text-muted-foreground">
               O Pondaxis exige protocolo <code>https://</code>. Em desenvolvimento local, use um túnel HTTPS (ex.: <code>cloudflared</code>/<code>ngrok</code>) apontando para <code>http://localhost:3004/api/webhooks/pondaxis</code>.
             </p>
+          </div>
+          <div className="space-y-1.5 md:col-span-2">
+            <Label htmlFor="webhook-account-id" className="text-xs">
+              UUID da Conta Pondaxis {localCreds.data?.[0]?.account_id ? "(sincronizado localmente)" : "(para validar HMAC recebido)"}
+            </Label>
+            <Input
+              id="webhook-account-id"
+              type="text"
+              placeholder={knownAccountId || "00000000-0000-0000-0000-000000000000"}
+              value={accountId}
+              onChange={(e) => setAccountId(e.target.value)}
+              className="h-8 text-xs rounded-sm font-mono"
+            />
           </div>
           <div className="space-y-1.5 md:col-span-2">
             <Label htmlFor="webhook-secret" className="text-xs">
