@@ -134,3 +134,18 @@ class OrderStationUpdate(BaseModel):
     """Redirecionamento de estação para ordem pendente ou em pesagem."""
 
     estacao_id: str | None = None
+
+
+class TaraOrderUpdate(BaseModel):
+    """Atualização de contexto, correlação ou estação em ordem pendente/em pesagem."""
+
+    correlation_id: str | None = Field(default=None, min_length=1, max_length=120)
+    estacao_id: str | None = Field(default=None, min_length=1, max_length=120)
+    contexto: dict[str, Any] | None = None
+
+
+class TaraOrderCancelRequest(BaseModel):
+    """Cancelamento ou aborto de ordem de pesagem."""
+
+    motivo: str | None = Field(default=None, max_length=500)
+    abort_in_progress: bool = False

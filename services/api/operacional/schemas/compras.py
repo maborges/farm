@@ -153,7 +153,59 @@ class RecebimentoCreate(BaseModel):
     numero_nf: Optional[str] = Field(None, max_length=50)
     chave_nfe: Optional[str] = Field(None, max_length=60)
     observacoes: Optional[str] = Field(None, max_length=500)
+    divergencia_justificativa: Optional[str] = Field(None, max_length=500)
+    tolerancia_percentual: float = Field(5.0, ge=0, le=100)
     itens: Optional[List[ItemRecebimentoCreate]] = None
+
+
+class RecusaEntregaItem(BaseModel):
+    item_pedido_id: uuid.UUID
+    quantidade_recusada: float = Field(..., gt=0)
+    motivo: Literal["AVARIA", "FORA_SPEC", "VENCIDO", "QUANTIDADE_ERRADA", "SEM_PEDIDO", "OUTRO"]
+    observacao: Optional[str] = Field(None, max_length=500)
+
+
+class RecusaEntregaRequest(BaseModel):
+    itens: List[RecusaEntregaItem] = Field(..., min_length=1)
+    observacao_geral: Optional[str] = Field(None, max_length=500)
+
+
+class EncerrarSaldoRequest(BaseModel):
+    item_pedido_id: Optional[uuid.UUID] = None
+    motivo: str = Field(..., min_length=3, max_length=500)
+
+
+class FechamentoFiscalItem(BaseModel):
+    item_pedido_id: uuid.UUID
+    preco_real_unitario: float = Field(..., gt=0)
+
+
+class FechamentoFiscalRequest(BaseModel):
+    numero_nf: Optional[str] = Field(None, max_length=50)
+    chave_nfe: Optional[str] = Field(None, max_length=60)
+    observacoes: Optional[str] = Field(None, max_length=500)
+    itens: Optional[List[FechamentoFiscalItem]] = None
+
+
+class PrevisaoEntregaUpdate(BaseModel):
+    data_previsao_entrega: Optional[datetime] = None
+    observacao: Optional[str] = Field(None, max_length=500)
+
+
+class RecebimentoEventoResponse(BaseModel):
+    id: uuid.UUID
+    pedido_id: uuid.UUID
+    recebimento_id: Optional[uuid.UUID] = None
+    item_pedido_id: Optional[uuid.UUID] = None
+    devolucao_id: Optional[uuid.UUID] = None
+    tipo_evento: str
+    quantidade: Optional[float] = None
+    motivo: Optional[str] = None
+    observacao: Optional[str] = None
+    metadata_json: Optional[dict] = None
+    usuario_id: Optional[uuid.UUID] = None
+    created_at: datetime
+    model_config = ConfigDict(from_attributes=True)
 
 
 class EstornoRecebimentoRequest(BaseModel):
@@ -177,6 +229,9 @@ class RecebimentoResponse(BaseModel):
     numero_nf: Optional[str]
     chave_nfe: Optional[str]
     observacoes: Optional[str]
+    status_conferencia: str = "AGUARDANDO_FECHAMENTO"
+    fechado_fiscal_em: Optional[datetime] = None
+    divergencia_justificativa: Optional[str] = None
     itens: List[ItemRecebimentoResponse] = []
     model_config = ConfigDict(from_attributes=True)
 
@@ -350,12 +405,49 @@ class ItemPedidoResponse(BaseModel):
     preco_estimado_unitario: float
     valor_total: float
     quantidade_recebida: float
+    quantidade_recusada: float = 0.0
     status_item: str
     requer_pesagem: bool = False
     peso_bruto_kg: Optional[float] = None
     peso_tara_kg: Optional[float] = None
     peso_liquido_kg: Optional[float] = None
 
+    model_config = ConfigDict(from_attributes=True)
+
+
+class ExpedicaoItemResponse(BaseModel):
+    id: uuid.UUID
+    produto_id: uuid.UUID
+    produto_nome: Optional[str] = None
+    deposito_id: Optional[uuid.UUID] = None
+    deposito_nome: Optional[str] = None
+    quantidade_solicitada: float
+    unidade: str
+    quantidade_recebida: float
+    quantidade_recusada: float = 0.0
+    status_item: str
+    requer_pesagem: bool = False
+    peso_bruto_kg: Optional[float] = None
+    peso_tara_kg: Optional[float] = None
+    peso_liquido_kg: Optional[float] = None
+    model_config = ConfigDict(from_attributes=True)
+
+
+class ExpedicaoPedidoResponse(BaseModel):
+    id: uuid.UUID
+    numero: Optional[str] = None
+    fornecedor_nome: str
+    deposito_nome: Optional[str] = None
+    endereco_entrega: Optional[str] = None
+    status: str
+    peso_bruto_kg: Optional[float] = None
+    peso_tara_kg: Optional[float] = None
+    peso_liquido_kg: Optional[float] = None
+    data_previsao_entrega: Optional[datetime] = None
+    itens: List[ExpedicaoItemResponse] = []
+    recebimentos: List[RecebimentoResponse] = []
+    created_at: datetime
+    updated_at: datetime
     model_config = ConfigDict(from_attributes=True)
 
 
@@ -394,6 +486,7 @@ class PedidoCompraResponse(BaseModel):
     peso_bruto_kg: Optional[float] = None
     peso_tara_kg: Optional[float] = None
     peso_liquido_kg: Optional[float] = None
+    data_previsao_entrega: Optional[datetime] = None
 
     status: str
     created_at: datetime

@@ -18,6 +18,8 @@ from operacional.models.compras import (
 )
 from operacional.schemas.compras import (
     RecebimentoCreate, RecebimentoResponse, EstornoRecebimentoRequest,
+    RecusaEntregaRequest, EncerrarSaldoRequest, FechamentoFiscalRequest,
+    PrevisaoEntregaUpdate, RecebimentoEventoResponse, ExpedicaoPedidoResponse,
     DevolucaoCreate, DevolucaoStatusUpdate, DevolucaoResponse,
     SolicitacaoCompraCreate, SolicitacaoCompraResponse, SolicitacaoCompraStatusUpdate,
     SolicitacaoItemCreate,
@@ -38,6 +40,7 @@ from operacional.schemas.estoque import EntradaEstoqueRequest, LoteCreate
 from operacional.models.estoque import LoteEstoque, SaldoEstoque
 from pydantic import BaseModel, Field
 from operacional.services.compras_service import ComprasService
+from operacional.services.compras_recebimento_service import ComprasRecebimentoService
 
 router = APIRouter(prefix="/compras", tags=["Operacional — Compras"], dependencies=[Depends(require_module("O3_COMPRAS"))])
 
@@ -270,6 +273,7 @@ class SolicitarPesagemPedidoRequest(BaseModel):
     placa: str | None = None
     motorista_documento: str | None = None
     observacoes: str | None = None
+    data_previsao_entrega: datetime | None = None
 
 
 class SolicitarPesagemItemRequest(BaseModel):
@@ -279,6 +283,7 @@ class SolicitarPesagemItemRequest(BaseModel):
     fracionado: bool = False
     sacaria_codigo: str | None = None
     observacoes: str | None = None
+    data_previsao_entrega: datetime | None = None
 
 
 class ItemRequerPesagemUpdate(BaseModel):
@@ -301,9 +306,10 @@ async def solicitar_pesagem_balanca(
     from integracoes.tara.schemas import TaraOrderCreate
     from integracoes.tara.service import TaraNotConfigured, resolve_client
 
-    tenant_id = str(tenant.id)
+    tenant_uuid = tenant.id
+    tenant_id = str(tenant_uuid)
     pedido = await session.get(PedidoCompra, pedido_id)
-    if not pedido or pedido.tenant_id != tenant.id:
+    if not pedido or pedido.tenant_id != tenant_uuid:
         raise HTTPException(status_code=404, detail="Pedido de compra não encontrado")
 
     itens_nomes = (
@@ -321,6 +327,11 @@ async def solicitar_pesagem_balanca(
     fornecedor_nome = pedido.fornecedor_nome
     descricao = f"Pedido {pedido_numero or 'de Compra'} — {fornecedor_nome}"
 
+    if req.data_previsao_entrega is not None:
+        pedido.data_previsao_entrega = req.data_previsao_entrega
+        session.add(pedido)
+    previsao_entrega = req.data_previsao_entrega or pedido.data_previsao_entrega
+
     try:
         client = await resolve_client(session, tenant_id)
         ordem = await client.create_order(
@@ -334,6 +345,7 @@ async def solicitar_pesagem_balanca(
                 tipo_pesagem=req.tipo_pesagem,
                 natureza_operacao=natureza,
                 modalidade="MULTIPLA" if req.tipo_pesagem == "MULTIPLA" else None,
+                data_agendada=previsao_entrega.isoformat() if previsao_entrega else None,
                 contexto={
                     "descricao": descricao,
                     "tipo_balanca": "RODOVIARIA",
@@ -345,11 +357,19 @@ async def solicitar_pesagem_balanca(
                     **({"placa": req.placa} if req.placa else {}),
                     **({"motorista_documento": req.motorista_documento} if req.motorista_documento else {}),
                     **({"observacoes": req.observacoes} if req.observacoes else {}),
+                    **({"data_previsao_entrega": previsao_entrega.isoformat()} if previsao_entrega else {}),
                 },
             ).model_dump(mode="json", exclude_none=True),
         )
     except (TaraApiError, TaraNotConfigured) as exc:
         raise tara_http_exception(exc) from exc
+    await ComprasRecebimentoService(session, tenant_uuid).registrar_evento(
+        pedido_id=pedido_id,
+        tipo_evento="PESAGEM_SOLICITADA",
+        motivo=f"ORDEM:{ordem['id']}",
+        metadata_json={"ordem_pesagem_id": str(ordem["id"]), "tipo_pesagem": req.tipo_pesagem},
+    )
+    await session.commit()
     return {"ordem_pesagem_id": ordem["id"], "status": ordem["status"]}
 
 
@@ -408,6 +428,11 @@ async def solicitar_pesagem_item_balanca(
         **({"observacoes": req.observacoes} if req.observacoes else {}),
     }
 
+    if req.data_previsao_entrega is not None:
+        pedido.data_previsao_entrega = req.data_previsao_entrega
+        session.add(pedido)
+    previsao_entrega = req.data_previsao_entrega or pedido.data_previsao_entrega
+
     try:
         client = await resolve_client(session, tenant_id)
         ordem = await client.create_order(
@@ -419,11 +444,23 @@ async def solicitar_pesagem_item_balanca(
                 subject_type="PRODUTO",
                 estacao_id=req.estacao_id,
                 tipo_pesagem=req.tipo_pesagem,
-                contexto=contexto,
+                data_agendada=previsao_entrega.isoformat() if previsao_entrega else None,
+                contexto={
+                    **contexto,
+                    **({"data_previsao_entrega": previsao_entrega.isoformat()} if previsao_entrega else {}),
+                },
             ).model_dump(mode="json", exclude_none=True),
         )
     except (TaraApiError, TaraNotConfigured) as exc:
         raise tara_http_exception(exc) from exc
+    await ComprasRecebimentoService(session, tenant_uuid).registrar_evento(
+        pedido_id=pedido_id,
+        item_pedido_id=item_id,
+        tipo_evento="PESAGEM_SOLICITADA",
+        motivo=f"ORDEM:{ordem['id']}",
+        metadata_json={"ordem_pesagem_id": str(ordem["id"]), "tipo_pesagem": req.tipo_pesagem},
+    )
+    await session.commit()
     return {"ordem_pesagem_id": ordem["id"], "status": ordem["status"]}
 
 
@@ -502,27 +539,277 @@ async def estornar_recebimento_pedido(
     return await svc._enriquecer_pedido(pedido)
 
 
+@router.get(
+    "/expedicao/fila",
+    response_model=List[ExpedicaoPedidoResponse],
+    dependencies=[Depends(require_tenant_permission("estoque:movimentacoes:view"))],
+)
+async def listar_fila_expedicao(
+    tenant: Tenant = Depends(get_current_tenant),
+    session: AsyncSession = Depends(get_session),
+):
+    """Lista pedidos aguardando recebimento pela expedição (sem expor valores financeiros)."""
+    svc = ComprasRecebimentoService(session, tenant.id)
+    return await svc.listar_fila_expedicao()
+
+
+@router.patch(
+    "/pedidos/{pedido_id}/previsao-entrega",
+    status_code=200,
+    dependencies=[Depends(require_tenant_permission("estoque:movimentacoes:create"))],
+)
+async def atualizar_previsao_entrega_pedido(
+    pedido_id: uuid.UUID,
+    data: PrevisaoEntregaUpdate,
+    tenant: Tenant = Depends(get_current_tenant),
+    claims: dict = Depends(get_current_user_claims),
+    session: AsyncSession = Depends(get_session),
+):
+    """Define ou atualiza a data/hora de previsão de chegada da carga pela expedição."""
+    svc = ComprasRecebimentoService(session, tenant.id)
+    try:
+        pedido = await svc.atualizar_previsao_entrega(
+            pedido_id,
+            data_previsao_entrega=data.data_previsao_entrega,
+            observacao=data.observacao,
+            usuario_id=claims.get("sub"),
+        )
+    except BusinessRuleError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    await session.commit()
+    return {
+        "id": str(pedido.id),
+        "data_previsao_entrega": pedido.data_previsao_entrega.isoformat() if pedido.data_previsao_entrega else None,
+    }
+
+
+@router.post(
+    "/pedidos/{pedido_id}/conferir-expedicao",
+    status_code=200,
+    dependencies=[Depends(require_tenant_permission("estoque:movimentacoes:create"))],
+)
+async def conferir_recebimento_expedicao(
+    pedido_id: uuid.UUID,
+    data: RecebimentoCreate,
+    tenant: Tenant = Depends(get_current_tenant),
+    claims: dict = Depends(get_current_user_claims),
+    session: AsyncSession = Depends(get_session),
+):
+    """Registra conferência física da expedição: dá entrada imediata no estoque e deixa o fechamento fiscal pendente."""
+    svc = ComprasService(session, tenant.id)
+    try:
+        pedido = await svc.receber_pedido(
+            pedido_id,
+            data=data,
+            recebido_por_id=claims.get("sub"),
+            fechar_fiscal=False,
+        )
+    except BusinessRuleError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    if not pedido:
+        raise HTTPException(status_code=404, detail="Pedido não encontrado")
+
+    await session.commit()
+    return {
+        "message": "Conferência da expedição registrada; estoque atualizado e aguardando fechamento fiscal",
+        "pedido_id": str(pedido.id),
+        "status": pedido.status,
+    }
+
+
+@router.post(
+    "/pedidos/{pedido_id}/recusar-entrega",
+    status_code=200,
+    dependencies=[Depends(require_tenant_permission("estoque:movimentacoes:create"))],
+)
+async def recusar_entrega_pedido(
+    pedido_id: uuid.UUID,
+    data: RecusaEntregaRequest,
+    tenant: Tenant = Depends(get_current_tenant),
+    claims: dict = Depends(get_current_user_claims),
+    session: AsyncSession = Depends(get_session),
+):
+    """Registra recusa de entrega no ato (total ou por item) sem gerar estoque nem despesa."""
+    svc = ComprasRecebimentoService(session, tenant.id)
+    try:
+        pedido = await svc.recusar_entrega(pedido_id, data, usuario_id=claims.get("sub"))
+    except BusinessRuleError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    await session.commit()
+    return {
+        "message": "Recusa de entrega registrada",
+        "pedido_id": str(pedido.id),
+        "status": pedido.status,
+    }
+
+
+@router.post(
+    "/pedidos/{pedido_id}/encerrar-saldo",
+    status_code=200,
+    dependencies=[Depends(require_tenant_permission("operacional:*"))],
+)
+async def encerrar_saldo_pedido(
+    pedido_id: uuid.UUID,
+    data: EncerrarSaldoRequest,
+    tenant: Tenant = Depends(get_current_tenant),
+    claims: dict = Depends(get_current_user_claims),
+    session: AsyncSession = Depends(get_session),
+):
+    """Encerra o saldo pendente de um pedido parcial quando não haverá nova entrega."""
+    svc = ComprasRecebimentoService(session, tenant.id)
+    try:
+        pedido = await svc.encerrar_saldo_pedido(pedido_id, data, usuario_id=claims.get("sub"))
+    except BusinessRuleError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    await session.commit()
+    return {
+        "message": "Saldo remanescente encerrado",
+        "pedido_id": str(pedido.id),
+        "status": pedido.status,
+    }
+
+
+@router.post(
+    "/recebimentos/{recebimento_id}/fechar-fiscal",
+    response_model=RecebimentoResponse,
+    dependencies=[Depends(require_tenant_permission("operacional:*"))],
+)
+async def fechar_fiscal_recebimento(
+    recebimento_id: uuid.UUID,
+    data: FechamentoFiscalRequest,
+    tenant: Tenant = Depends(get_current_tenant),
+    claims: dict = Depends(get_current_user_claims),
+    session: AsyncSession = Depends(get_session),
+):
+    """Valida NF/preço real de uma conferência da expedição e libera a Despesa financeira."""
+    svc = ComprasRecebimentoService(session, tenant.id)
+    try:
+        recebimento = await svc.fechar_fiscal_recebimento(
+            recebimento_id, data, usuario_id=claims.get("sub")
+        )
+    except BusinessRuleError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    await session.commit()
+    await session.refresh(recebimento)
+    return recebimento
+
+
+@router.get(
+    "/pedidos/{pedido_id}/recebimentos",
+    response_model=List[RecebimentoResponse],
+    dependencies=[Depends(require_tenant_permission("estoque:movimentacoes:view"))],
+)
+async def listar_recebimentos_pedido(
+    pedido_id: uuid.UUID,
+    tenant: Tenant = Depends(get_current_tenant),
+    session: AsyncSession = Depends(get_session),
+):
+    """Lista os recebimentos (parciais ou totais) de um pedido com seus itens e status fiscal."""
+    pedido = await session.get(PedidoCompra, pedido_id)
+    if not pedido or pedido.tenant_id != tenant.id:
+        raise HTTPException(status_code=404, detail="Pedido não encontrado")
+    recebimentos = list(
+        (
+            await session.execute(
+                select(RecebimentoParcial)
+                .where(RecebimentoParcial.pedido_id == pedido.id)
+                .order_by(RecebimentoParcial.data_recebimento.desc())
+            )
+        )
+        .scalars()
+        .all()
+    )
+    resultado = []
+    for rec in recebimentos:
+        itens_rec = list(
+            (
+                await session.execute(
+                    select(ItemRecebimento).where(ItemRecebimento.recebimento_id == rec.id)
+                )
+            )
+            .scalars()
+            .all()
+        )
+        resultado.append(
+            {
+                "id": rec.id,
+                "pedido_id": rec.pedido_id,
+                "data_recebimento": rec.data_recebimento,
+                "numero_nf": rec.numero_nf,
+                "chave_nfe": rec.chave_nfe,
+                "observacoes": rec.observacoes,
+                "status_conferencia": rec.status_conferencia,
+                "fechado_fiscal_em": rec.fechado_fiscal_em,
+                "divergencia_justificativa": rec.divergencia_justificativa,
+                "itens": itens_rec,
+            }
+        )
+    return resultado
+
+
+@router.get(
+    "/pedidos/{pedido_id}/eventos-recebimento",
+    response_model=List[RecebimentoEventoResponse],
+    dependencies=[Depends(require_tenant_permission("estoque:movimentacoes:view"))],
+)
+async def listar_eventos_recebimento_pedido(
+    pedido_id: uuid.UUID,
+    tenant: Tenant = Depends(get_current_tenant),
+    session: AsyncSession = Depends(get_session),
+):
+    """Lista a timeline auditável de eventos de recebimento, pesagem, recusa e devolução."""
+    svc = ComprasRecebimentoService(session, tenant.id)
+    return await svc.listar_eventos_pedido(pedido_id)
+
+
+@router.post(
+    "/devolucoes",
+    response_model=DevolucaoResponse,
+    status_code=201,
+    dependencies=[Depends(require_tenant_permission("operacional:*"))],
+)
+async def criar_devolucao(
+    data: DevolucaoCreate,
+    tenant: Tenant = Depends(get_current_tenant),
+    claims: dict = Depends(get_current_user_claims),
+    session: AsyncSession = Depends(get_session),
+):
+    """Cria uma devolução ao fornecedor vinculada ao lote/pedido."""
+    svc = ComprasRecebimentoService(session, tenant.id)
+    devolucao = await svc.criar_devolucao(data, usuario_id=claims.get("sub"))
+    await session.commit()
+    await session.refresh(devolucao)
+    return devolucao
+
+
+@router.patch(
+    "/devolucoes/{dev_id}/status",
+    response_model=DevolucaoResponse,
+    dependencies=[Depends(require_tenant_permission("operacional:*"))],
+)
 async def atualizar_status_devolucao(
     dev_id: uuid.UUID,
     data: DevolucaoStatusUpdate,
-    tenant: Tenant,
-    session: AsyncSession,
-
-    _permission: None = Depends(require_tenant_permission("operacional:compras:list"))):
+    tenant: Tenant = Depends(get_current_tenant),
+    session: AsyncSession = Depends(get_session),
+):
     svc = ComprasService(session, tenant.id)
     if data.status == "CONCLUIDA":
         devolucao = await svc.concluir_devolucao(dev_id)
         if not devolucao:
-            raise BusinessRuleError("Devolução não encontrada")
+            raise HTTPException(status_code=404, detail="Devolução não encontrada")
+        await session.commit()
         return devolucao
 
     devolucao = await session.get(DevolucaoFornecedor, dev_id)
     if not devolucao or devolucao.tenant_id != tenant.id:
-        raise BusinessRuleError("Devolução não encontrada")
+        raise HTTPException(status_code=404, detail="Devolução não encontrada")
 
     devolucao.status = data.status
+    if data.numero_nf_devolucao is not None:
+        devolucao.numero_nf_devolucao = data.numero_nf_devolucao
     session.add(devolucao)
-    await session.flush()
+    await session.commit()
     return devolucao
 
 

@@ -365,6 +365,7 @@ export const MODULOS_OPERACIONAIS: SidebarModuleGroup[] = [
           { href: '/suprimentos/saldos', icon: Activity, label: 'Saldos de Estoque', tip: 'Saldos', permission: 'estoque:saldo:view' },
           { href: '/suprimentos/estoque', icon: Package, label: 'Almoxarifado', tip: 'Inventário', permission: 'estoque:movimentacoes:view', essential: true },
           { href: '/suprimentos/lotes', icon: Layers, label: 'Lotes de Estoque', tip: 'Lotes', permission: 'estoque:lotes:view' },
+          { href: '/suprimentos/recebimentos', icon: ClipboardCheck, label: 'Recebimento (Expedição)', tip: 'Conferência de Entregas', permission: 'estoque:movimentacoes:view' },
           { href: '/suprimentos/requisicoes', icon: FileCheck, label: 'Requisições', tip: 'Requisições', permission: 'estoque:movimentacoes:view' },
         ],
       },

@@ -21,7 +21,9 @@ from .schemas import (
     TaraConfigResponse,
     TaraConfigUpsert,
     TaraOperatorCreate,
+    TaraOrderCancelRequest,
     TaraOrderCreate,
+    TaraOrderUpdate,
     TaraWeighingPage,
     WeighingReconcileRequest,
 )
@@ -85,6 +87,22 @@ async def create_order(payload: TaraOrderCreate, tenant_id: UUID = Depends(get_t
 async def redirect_order_station(order_id: str, payload: OrderStationUpdate, tenant_id: UUID = Depends(get_tenant_id), db: AsyncSession = Depends(get_session)) -> Any:
     try:
         return await (await resolve_client(db, str(tenant_id))).redirect_order_station(order_id, payload.estacao_id)
+    except (TaraApiError, TaraNotConfigured) as exc:
+        raise _error(exc) from exc
+
+
+@router.patch("/orders/{order_id}", dependencies=[Depends(require_tenant_permission("balanca:write"))])
+async def update_order(order_id: str, payload: TaraOrderUpdate, tenant_id: UUID = Depends(get_tenant_id), db: AsyncSession = Depends(get_session)) -> Any:
+    try:
+        return await (await resolve_client(db, str(tenant_id))).update_order(order_id, payload.model_dump(mode="json", exclude_none=True))
+    except (TaraApiError, TaraNotConfigured) as exc:
+        raise _error(exc) from exc
+
+
+@router.post("/orders/{order_id}/cancel", dependencies=[Depends(require_tenant_permission("balanca:write"))])
+async def cancel_order(order_id: str, payload: TaraOrderCancelRequest, tenant_id: UUID = Depends(get_tenant_id), db: AsyncSession = Depends(get_session)) -> Any:
+    try:
+        return await (await resolve_client(db, str(tenant_id))).cancel_order(order_id, payload.model_dump(mode="json", exclude_none=True))
     except (TaraApiError, TaraNotConfigured) as exc:
         raise _error(exc) from exc
 

@@ -92,6 +92,7 @@ Registre novas features no arquivo do módulo e acrescente o título no índice 
 - Monitoramento Vegetativo NDVI (`/dashboard/agricola/ndvi` e `/agricola/safras/[id]/ndvi`)
 - Modelos Fitossanitários Base (Referência Embrapa/UFV) e Trava de Uso Personalizado
 - Jornada Guiada da Safra, Painel Executivo do Produtor e Consolidação Operacional
+- Eventos de Recebimento de Pedido de Compra (Expedição, Pesagem, Recusa, Parcial e Fechamento Fiscal)
 
 ### [Financeiro e Gestão (viabilidade, caixa, CapEx, planos e maturidade)](docs/features/financeiro-gestao.md)
 

@@ -903,6 +903,14 @@ class ComprasService:
         devolucao.status = "CONCLUIDA"
         self.session.add(devolucao)
         await self.session.flush()
+
+        from operacional.services.compras_recebimento_service import ComprasRecebimentoService
+
+        valor_devolvido = sum(
+            float(p["item"].quantidade) * float(p["custo_unitario"]) for p in reversoes_preparadas
+        )
+        rec_svc = ComprasRecebimentoService(self.session, self.tenant_id)
+        await rec_svc.ajustar_financeiro_devolucao(devolucao, valor_devolvido)
         return devolucao
 
     async def criar_solicitacao(
@@ -1293,11 +1301,17 @@ class ComprasService:
                     "Trate a devolução pelo próprio pedido, se necessário."
                 )
             pedidos_enviados: list[PedidoCompra] = []
+            from operacional.services.compras_recebimento_service import ComprasRecebimentoService
+
+            rec_svc = ComprasRecebimentoService(self.session, self.tenant_id)
             for pedido in pedidos:
                 if pedido.status != "CANCELADO":
                     estava_enviado = pedido.status in ("ENVIADO", "CONFIRMADO")
                     pedido.status = "CANCELADO"
                     self.session.add(pedido)
+                    await rec_svc.cancelar_pesagens_abertas_pedido(
+                        pedido.id, motivo="Solicitação de compra cancelada"
+                    )
                     if estava_enviado:
                         pedidos_enviados.append(pedido)
 
@@ -2197,6 +2211,17 @@ class ComprasService:
         pedido.peso_tara_kg = peso_tara_kg
         pedido.peso_liquido_kg = peso_bruto_kg - peso_tara_kg
         await self.session.flush()
+
+        from operacional.services.compras_recebimento_service import ComprasRecebimentoService
+
+        rec_svc = ComprasRecebimentoService(self.session, self.tenant_id)
+        await rec_svc.registrar_evento(
+            pedido_id=pedido.id,
+            tipo_evento="PESAGEM_VINCULADA",
+            quantidade=float(pedido.peso_liquido_kg),
+            motivo="BALANCA_RODOVIARIA",
+            metadata_json={"peso_bruto_kg": peso_bruto_kg, "peso_tara_kg": peso_tara_kg},
+        )
         return pedido
 
     async def atualizar_peso_balanca_item(
@@ -2221,6 +2246,18 @@ class ComprasService:
         item.peso_tara_kg = peso_tara_kg
         item.peso_liquido_kg = peso_bruto_kg - peso_tara_kg
         await self.session.flush()
+
+        from operacional.services.compras_recebimento_service import ComprasRecebimentoService
+
+        rec_svc = ComprasRecebimentoService(self.session, self.tenant_id)
+        await rec_svc.registrar_evento(
+            pedido_id=item.pedido_id,
+            item_pedido_id=item.id,
+            tipo_evento="PESAGEM_VINCULADA",
+            quantidade=float(item.peso_liquido_kg),
+            motivo="BALANCA_ESTOQUE",
+            metadata_json={"peso_bruto_kg": peso_bruto_kg, "peso_tara_kg": peso_tara_kg},
+        )
         return item
 
     async def receber_pedido(
@@ -2228,8 +2265,12 @@ class ComprasService:
         pedido_id: uuid.UUID,
         data: RecebimentoCreate | None = None,
         recebido_por_id: uuid.UUID | None = None,
+        fechar_fiscal: bool = True,
     ) -> PedidoCompra:
         """Marca o pedido como recebido e materializa recebimento + estoque."""
+        from operacional.services.compras_recebimento_service import ComprasRecebimentoService
+
+        rec_svc = ComprasRecebimentoService(self.session, self.tenant_id)
         # 1. Buscar pedido
         pedido = await self.session.get(PedidoCompra, pedido_id)
         if not pedido or pedido.tenant_id != self.tenant_id:
@@ -2276,6 +2317,25 @@ class ComprasService:
             revertidos_ids = {row[0] for row in (await self.session.execute(stmt_revertidos)).all()}
         existing_mov = any(m.id not in revertidos_ids for m in compra_movs)
 
+        tolerancia_pct = float(getattr(recebimento_data, "tolerancia_percentual", 5.0) or 5.0)
+        justificativa_div = getattr(recebimento_data, "divergencia_justificativa", None)
+        itens_divergentes: list[tuple[uuid.UUID, float]] = []
+
+        if not existing_mov or pedido.status == "RECEBIDO_PARCIAL":
+            for item_data in recebimento_data.itens:
+                item_model = item_data if hasattr(item_data, "item_pedido_id") else type("ItemRecebimentoCompat", (), item_data)()
+                item_alvo = item_pedido
+                if getattr(item_model, "item_pedido_id", None):
+                    item_alvo = await self.session.get(ItemPedidoCompra, item_model.item_pedido_id) or item_pedido
+                rec_svc.validar_pesagem_obrigatoria(pedido, item_alvo)
+                if rec_svc.validar_divergencia_quantidade(
+                    item_alvo,
+                    float(item_model.quantidade_recebida),
+                    tolerancia_pct,
+                    justificativa_div,
+                ):
+                    itens_divergentes.append((item_alvo.id, float(item_model.quantidade_recebida)))
+
         recebimento = RecebimentoParcial(
             pedido_id=pedido.id,
             data_recebimento=datetime.now(timezone.utc),
@@ -2283,6 +2343,10 @@ class ComprasService:
             chave_nfe=recebimento_data.chave_nfe,
             recebido_por_id=recebido_por_id,
             observacoes=recebimento_data.observacoes,
+            status_conferencia="FECHADO" if fechar_fiscal else "AGUARDANDO_FECHAMENTO",
+            fechado_fiscal_por_id=recebido_por_id if fechar_fiscal else None,
+            fechado_fiscal_em=datetime.now(timezone.utc) if fechar_fiscal else None,
+            divergencia_justificativa=justificativa_div,
         )
         self.session.add(recebimento)
         await self.session.flush()
@@ -2345,7 +2409,36 @@ class ComprasService:
         self.session.add(pedido)
         await self.session.flush()
         await self._atualizar_situacao_solicitacao_por_recebimento(pedido.solicitacao_id)
-        await self._garantir_despesa_financeira_compra(pedido, recebimento=recebimento)
+        if fechar_fiscal:
+            await self._garantir_despesa_financeira_compra(pedido, recebimento=recebimento)
+
+        await rec_svc.registrar_evento(
+            pedido_id=pedido.id,
+            recebimento_id=recebimento.id,
+            tipo_evento="RECEBIMENTO_PARCIAL" if pedido.status == "RECEBIDO_PARCIAL" else "CONFERENCIA_EXPEDICAO",
+            motivo=f"NF {recebimento.numero_nf}" if recebimento.numero_nf else None,
+            observacao=recebimento_data.observacoes,
+            usuario_id=recebido_por_id,
+        )
+        for item_div_id, qtd_div in itens_divergentes:
+            await rec_svc.registrar_evento(
+                pedido_id=pedido.id,
+                recebimento_id=recebimento.id,
+                item_pedido_id=item_div_id,
+                tipo_evento="DIVERGENCIA_QUANTIDADE",
+                quantidade=qtd_div,
+                motivo="RECEBIMENTO_A_MAIOR",
+                observacao=justificativa_div,
+                usuario_id=recebido_por_id,
+            )
+        if fechar_fiscal:
+            await rec_svc.registrar_evento(
+                pedido_id=pedido.id,
+                recebimento_id=recebimento.id,
+                tipo_evento="FECHAMENTO_FISCAL",
+                motivo=f"NF {recebimento.numero_nf}" if recebimento.numero_nf else "FECHAMENTO_AUTOMATICO",
+                usuario_id=recebido_por_id,
+            )
 
         return await self._enriquecer_pedido(pedido)
 
@@ -2589,6 +2682,16 @@ class ComprasService:
         await self.session.flush()
 
         from core.services.audit_service import write_audit_log
+        from operacional.services.compras_recebimento_service import ComprasRecebimentoService
+
+        await ComprasRecebimentoService(self.session, self.tenant_id).registrar_evento(
+            pedido_id=pedido.id,
+            tipo_evento="ESTORNO",
+            motivo="ESTORNO_RECEBIMENTO",
+            observacao=motivo.strip(),
+            usuario_id=usuario_id,
+        )
+
         await write_audit_log(
             self.session,
             tenant_id=self.tenant_id,
@@ -2650,6 +2753,11 @@ class ComprasService:
 
         if novo_status == "CANCELADO":
             await self._reabrir_cotacoes_concorrentes(pedido)
+            from operacional.services.compras_recebimento_service import ComprasRecebimentoService
+
+            await ComprasRecebimentoService(self.session, self.tenant_id).cancelar_pesagens_abertas_pedido(
+                pedido.id, motivo="Pedido de compra cancelado"
+            )
 
         return await self._enriquecer_pedido(pedido)
 

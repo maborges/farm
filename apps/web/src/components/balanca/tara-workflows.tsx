@@ -15,11 +15,13 @@ import {
   RotateCcw,
   ShieldAlert,
   Stamp,
+  XCircle,
 } from "lucide-react";
 import { apiFetch } from "@/lib/api";
 import {
   ANTIFRAUD_CODE_META,
   filterCompatibleStations,
+  formatPondaxisOrderOrigin,
   formatPondaxisOrderLabel,
   formatPondaxisScaleType,
   formatPondaxisWeighingType,
@@ -122,6 +124,9 @@ export function TaraOrders() {
   const [selectedOrderId, setSelectedOrderId] = useState<string | null>(null);
   const [redirectTarget, setRedirectTarget] = useState<PondaxisOrder | null>(null);
   const [redirectStationId, setRedirectStationId] = useState<string>("");
+  const [cancelTarget, setCancelTarget] = useState<PondaxisOrder | null>(null);
+  const [cancelMotivo, setCancelMotivo] = useState<string>("");
+  const [abortInProgress, setAbortInProgress] = useState<boolean>(false);
   const [markForm, setMarkForm] = useState({ pesagem_entrada_id: "", pesagem_saida_id: "", justificativa: "" });
   const [form, setForm] = useState(INITIAL_ORDER_FORM);
 
@@ -239,6 +244,31 @@ export function TaraOrders() {
     onError: (err) => {
       toast({
         title: "Não foi possível redirecionar estação",
+        description: getPondaxisErrorMessage(err),
+        variant: "destructive",
+      });
+    },
+  });
+
+  const cancelOrder = useMutation({
+    mutationFn: ({ orderId, motivo, abort }: { orderId: string; motivo: string; abort: boolean }) =>
+      apiFetch(`/integracoes/tara/orders/${encodeURIComponent(orderId)}/cancel`, {
+        method: "POST",
+        body: {
+          ...(motivo.trim() ? { motivo: motivo.trim() } : {}),
+          abort_in_progress: abort,
+        },
+      }),
+    onSuccess: () => {
+      setCancelTarget(null);
+      setCancelMotivo("");
+      setAbortInProgress(false);
+      cache.invalidateQueries({ queryKey: ["tara-orders"] });
+      toast({ title: "Ordem cancelada no Pondaxis." });
+    },
+    onError: (err) => {
+      toast({
+        title: "Não foi possível cancelar a ordem",
         description: getPondaxisErrorMessage(err),
         variant: "destructive",
       });
@@ -415,24 +445,44 @@ export function TaraOrders() {
                       {row.contexto?.lote_codigo ? ` · Lote: ${row.contexto.lote_codigo}` : ""}
                       {` · ${formatDateTime(row.created_at)}`}
                     </p>
+                    <p className="text-xs text-muted-foreground">
+                      Processo gerador: {formatPondaxisOrderOrigin(row)}
+                      {row.contexto?.pedido_numero ? ` · Código do pedido ${row.contexto.pedido_numero}` : ""}
+                      {row.contexto?.fornecedor_nome ? ` · ${row.contexto.fornecedor_nome}` : ""}
+                    </p>
                   </div>
                   <div className="flex items-center gap-2">
                     <Badge variant="secondary" className="rounded-sm text-xs">
                       {row.status}
                     </Badge>
                     {["ABERTA", "PENDENTE", "EM_PESAGEM", "EM_ANDAMENTO"].includes((row.status || "").toUpperCase()) && (
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        className="h-7 w-7 p-0 rounded-sm"
-                        title="Redirecionar estação"
-                        onClick={() => {
-                          setRedirectTarget(row);
-                          setRedirectStationId("");
-                        }}
-                      >
-                        <ArrowLeftRight className="h-3.5 w-3.5" />
-                      </Button>
+                      <>
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          className="h-7 w-7 p-0 rounded-sm"
+                          title="Redirecionar estação"
+                          onClick={() => {
+                            setRedirectTarget(row);
+                            setRedirectStationId("");
+                          }}
+                        >
+                          <ArrowLeftRight className="h-3.5 w-3.5" />
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          className="h-7 w-7 p-0 rounded-sm text-destructive hover:text-destructive"
+                          title="Cancelar ordem"
+                          onClick={() => {
+                            setCancelTarget(row);
+                            setCancelMotivo("");
+                            setAbortInProgress(false);
+                          }}
+                        >
+                          <XCircle className="h-3.5 w-3.5" />
+                        </Button>
+                      </>
                     )}
                     <Button
                       size="sm"
@@ -836,6 +886,64 @@ export function TaraOrders() {
         </DialogContent>
       </Dialog>
 
+      <Dialog open={Boolean(cancelTarget)} onOpenChange={(open) => !open && setCancelTarget(null)}>
+        <DialogContent className="max-h-[calc(100dvh-2rem)] w-[calc(100vw-2rem)] max-w-md gap-0 rounded-sm p-0">
+          <DialogHeader className="border-b px-4 py-4 pr-12 sm:px-6">
+            <DialogTitle>Cancelar Ordem de Pesagem</DialogTitle>
+            <DialogDescription>
+              {cancelTarget ? formatPondaxisOrderLabel(cancelTarget) : ""}
+            </DialogDescription>
+          </DialogHeader>
+          <DialogBody className="px-4 py-4 sm:px-6 space-y-3">
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="cancel-motivo" className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
+                Motivo do cancelamento (opcional)
+              </Label>
+              <Input
+                id="cancel-motivo"
+                maxLength={500}
+                placeholder="Ex.: Caminhão não compareceu / pedido cancelado"
+                className="h-8 text-xs rounded-sm"
+                value={cancelMotivo}
+                onChange={(e) => setCancelMotivo(e.target.value)}
+              />
+            </div>
+            <div className="flex items-center gap-2">
+              <Checkbox
+                id="cancel-abort"
+                checked={abortInProgress}
+                onCheckedChange={(checked) => setAbortInProgress(Boolean(checked))}
+              />
+              <Label htmlFor="cancel-abort" className="text-xs cursor-pointer">
+                Abortar pesagem já em andamento (preserva capturas intermediárias)
+              </Label>
+            </div>
+          </DialogBody>
+          <DialogFooter className="shrink-0 px-4 sm:px-6">
+            <Button size="sm" variant="outline" className="rounded-sm text-xs" onClick={() => setCancelTarget(null)}>
+              Voltar
+            </Button>
+            <Button
+              size="sm"
+              variant="outline"
+              className="rounded-sm text-xs gap-1 text-destructive border-destructive/40 hover:bg-destructive/10"
+              disabled={cancelOrder.isPending}
+              onClick={() =>
+                cancelTarget &&
+                cancelOrder.mutate({
+                  orderId: cancelTarget.id,
+                  motivo: cancelMotivo,
+                  abort: abortInProgress,
+                })
+              }
+            >
+              {cancelOrder.isPending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <XCircle className="h-3.5 w-3.5" />}
+              Confirmar Cancelamento
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
       <Dialog open={Boolean(selectedOrderId)} onOpenChange={(open) => !open && setSelectedOrderId(null)}>
         <DialogContent className="max-h-[calc(100dvh-2rem)] w-[calc(100vw-2rem)] max-w-2xl gap-0 rounded-sm p-0">
           <DialogHeader className="border-b px-4 py-4 pr-12 sm:px-6">
@@ -850,7 +958,10 @@ export function TaraOrders() {
           ) : orderDetailQuery.data ? (
             <div className="space-y-4 text-xs">
               <div className="grid grid-cols-2 gap-2 rounded-sm border p-3">
-                <div><span className="text-muted-foreground">Referência:</span> <strong>{orderDetailQuery.data.external_reference || orderDetailQuery.data.referencia_externa || "—"}</strong></div>
+                <div><span className="text-muted-foreground">Processo gerador:</span> <strong>{formatPondaxisOrderOrigin(orderDetailQuery.data)}</strong></div>
+                {orderDetailQuery.data.contexto?.pedido_numero && (
+                  <div><span className="text-muted-foreground">Código do pedido:</span> <strong>{orderDetailQuery.data.contexto.pedido_numero}</strong></div>
+                )}
                 <div><span className="text-muted-foreground">Status:</span> <Badge variant="secondary" className="rounded-sm text-[11px]">{orderDetailQuery.data.status}</Badge></div>
                 <div><span className="text-muted-foreground">Tipo:</span> {orderDetailQuery.data.subject_type} · {orderDetailQuery.data.tipo_pesagem}</div>
                 <div><span className="text-muted-foreground">Natureza:</span> {orderDetailQuery.data.natureza_operacao || "—"}</div>
@@ -1282,6 +1393,8 @@ export function TaraEvents() {
 
 const AVAILABLE_EVENT_TYPES = [
   { id: "balanca.pesagem.concluida.v1", label: "Pesagem concluída (balanca.pesagem.concluida.v1)" },
+  { id: "balanca.pesagem.etapa_registrada.v1", label: "Etapa intermediária registrada (balanca.pesagem.etapa_registrada.v1)" },
+  { id: "balanca.ordem.cancelada.v1", label: "Ordem cancelada / abortada (balanca.ordem.cancelada.v1)" },
   { id: "balanca.alerta.antifraude.v1", label: "Alerta antifraude / CONTRAN (balanca.alerta.antifraude.v1)" },
 ];
 

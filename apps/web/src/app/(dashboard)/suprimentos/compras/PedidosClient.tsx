@@ -20,7 +20,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import {
-  Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogBody,
+  Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogFooter, DialogBody,
 } from "@/components/ui/dialog";
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, 
@@ -158,6 +158,22 @@ export function PedidosClient({ initialData }: { initialData: Pedido[] }) {
     pedidoId: null,
     motivo: "",
   });
+  const [encerrarSaldoDialog, setEncerrarSaldoDialog] = useState<{
+    open: boolean;
+    pedidoId: string | null;
+    motivo: string;
+  }>({ open: false, pedidoId: null, motivo: "" });
+  const [fechamentoFiscalDialog, setFechamentoFiscalDialog] = useState<{
+    open: boolean;
+    pedidoId: string | null;
+    recebimentoId: string | null;
+    numeroNf: string;
+  }>({ open: false, pedidoId: null, recebimentoId: null, numeroNf: "" });
+  const [pesagemDialog, setPesagemDialog] = useState<{
+    open: boolean;
+    pedidoId: string | null;
+    dataPrevisao: string;
+  }>({ open: false, pedidoId: null, dataPrevisao: "" });
   const queryClient = useQueryClient();
   const menuItemClass = "gap-2 text-xs";
   const menuIconClass = "size-4 shrink-0";
@@ -192,13 +208,20 @@ export function PedidosClient({ initialData }: { initialData: Pedido[] }) {
   });
 
   const solicitarPesagemMutation = useMutation({
-    mutationFn: (id: string) =>
-      apiFetch(`/compras/pedidos/${id}/solicitar-pesagem-balanca`, { method: "POST" }),
+    mutationFn: ({ id, dataPrevisao }: { id: string; dataPrevisao?: string }) =>
+      apiFetch(`/compras/pedidos/${id}/solicitar-pesagem-balanca`, {
+        method: "POST",
+        body: JSON.stringify({
+          tipo_pesagem: "DUPLA",
+          data_previsao_entrega: dataPrevisao ? new Date(dataPrevisao).toISOString() : undefined,
+        }),
+      }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["compras-pedidos"] });
       toast.success("Pesagem solicitada à balança!");
+      setPesagemDialog({ open: false, pedidoId: null, dataPrevisao: "" });
     },
-    onError: (e: any) => toast.error(e?.message || "Falha ao solicitar pesagem."),
+    onError: (e: unknown) => toast.error(e instanceof Error ? e.message : "Falha ao solicitar pesagem."),
   });
 
   const estornarRecebimentoMutation = useMutation({
@@ -212,7 +235,35 @@ export function PedidosClient({ initialData }: { initialData: Pedido[] }) {
       toast.success("Recebimento estornado — pedido voltou ao status anterior.");
       setEstornoDialog({ open: false, pedidoId: null, motivo: "" });
     },
-    onError: (e: any) => toast.error(e?.message || "Falha ao estornar recebimento."),
+    onError: (e: unknown) => toast.error(e instanceof Error ? e.message : "Falha ao estornar recebimento."),
+  });
+
+  const encerrarSaldoMutation = useMutation({
+    mutationFn: ({ id, motivo }: { id: string; motivo: string }) =>
+      apiFetch(`/compras/pedidos/${id}/encerrar-saldo`, {
+        method: "POST",
+        body: JSON.stringify({ motivo }),
+      }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["compras-pedidos"] });
+      toast.success("Saldo remanescente encerrado com sucesso.");
+      setEncerrarSaldoDialog({ open: false, pedidoId: null, motivo: "" });
+    },
+    onError: (e: unknown) => toast.error(e instanceof Error ? e.message : "Falha ao encerrar saldo."),
+  });
+
+  const fecharFiscalMutation = useMutation({
+    mutationFn: ({ recebimentoId, numeroNf }: { recebimentoId: string; numeroNf: string }) =>
+      apiFetch(`/compras/recebimentos/${recebimentoId}/fechar-fiscal`, {
+        method: "POST",
+        body: JSON.stringify({ numero_nf: numeroNf.trim() || undefined }),
+      }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["compras-pedidos"] });
+      toast.success("Fechamento fiscal concluído e despesa financeira gerada!");
+      setFechamentoFiscalDialog({ open: false, pedidoId: null, recebimentoId: null, numeroNf: "" });
+    },
+    onError: (e: unknown) => toast.error(e instanceof Error ? e.message : "Falha ao concluir fechamento fiscal."),
   });
 
   const updateCondicoesMutation = useMutation({
@@ -481,6 +532,41 @@ export function PedidosClient({ initialData }: { initialData: Pedido[] }) {
                       >
                         <CheckCircle2 data-icon="inline-start" className={cn(menuIconClass, "text-emerald-600")} /> Confirmar Recebimento
                       </DropdownMenuItem>
+                      {pedido.status === "RECEBIDO_PARCIAL" && (
+                        <DropdownMenuItem
+                          className={cn(menuItemClass, "text-amber-600")}
+                          onClick={() => setEncerrarSaldoDialog({ open: true, pedidoId: pedido.id, motivo: "" })}
+                        >
+                          <CheckCircle2 data-icon="inline-start" className={cn(menuIconClass, "text-amber-600")} /> Encerrar Saldo Restante
+                        </DropdownMenuItem>
+                      )}
+                      {["RECEBIDO_PARCIAL", "RECEBIDO"].includes(pedido.status) && (
+                        <DropdownMenuItem
+                          className={cn(menuItemClass, "text-emerald-700")}
+                          onClick={async () => {
+                            try {
+                              const recs = await apiFetch<Array<{ id: string; status_conferencia: string; numero_nf?: string | null }>>(
+                                `/compras/pedidos/${pedido.id}/recebimentos`
+                              );
+                              const pendente = recs.find((r) => r.status_conferencia === "AGUARDANDO_FECHAMENTO");
+                              if (!pendente) {
+                                toast.info("Todos os recebimentos deste pedido já estão fechados fiscalmente.");
+                                return;
+                              }
+                              setFechamentoFiscalDialog({
+                                open: true,
+                                pedidoId: pedido.id,
+                                recebimentoId: pendente.id,
+                                numeroNf: pendente.numero_nf || "",
+                              });
+                            } catch {
+                              toast.error("Falha ao consultar recebimentos do pedido.");
+                            }
+                          }}
+                        >
+                          <CheckCircle2 data-icon="inline-start" className={cn(menuIconClass, "text-emerald-700")} /> Fechamento Fiscal
+                        </DropdownMenuItem>
+                      )}
                       {pedido.status === "RECEBIDO" && (
                         <DropdownMenuItem
                           className={cn(menuItemClass, "text-amber-600")}
@@ -491,7 +577,7 @@ export function PedidosClient({ initialData }: { initialData: Pedido[] }) {
                       )}
                       <DropdownMenuItem
                         className={cn(menuItemClass, "text-blue-600")}
-                        onClick={() => solicitarPesagemMutation.mutate(pedido.id)}
+                        onClick={() => setPesagemDialog({ open: true, pedidoId: pedido.id, dataPrevisao: "" })}
                         disabled={
                           ["CANCELADO", "RECUSADO_FORNECEDOR"].includes(pedido.status) ||
                           pedido.peso_liquido_kg != null ||
@@ -824,6 +910,148 @@ export function PedidosClient({ initialData }: { initialData: Pedido[] }) {
               </Button>
             </DialogFooter>
           </form>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog
+        open={encerrarSaldoDialog.open}
+        onOpenChange={(open) => !open && setEncerrarSaldoDialog({ open: false, pedidoId: null, motivo: "" })}
+      >
+        <DialogContent className="sm:max-w-md rounded-sm">
+          <DialogHeader>
+            <DialogTitle>Encerrar saldo restante?</DialogTitle>
+            <DialogDescription>
+              Os itens parciais serão marcados como encerrados e o pedido não receberá novas entregas.
+            </DialogDescription>
+          </DialogHeader>
+          <Input
+            className="h-8 rounded-sm text-xs"
+            placeholder="Motivo do encerramento (ex: fornecedor não entregará o restante)"
+            value={encerrarSaldoDialog.motivo}
+            onChange={(e) => setEncerrarSaldoDialog((d) => ({ ...d, motivo: e.target.value }))}
+          />
+          <DialogFooter>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              onClick={() => setEncerrarSaldoDialog({ open: false, pedidoId: null, motivo: "" })}
+            >
+              Cancelar
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              disabled={encerrarSaldoDialog.motivo.trim().length < 3 || encerrarSaldoMutation.isPending}
+              onClick={() =>
+                encerrarSaldoDialog.pedidoId &&
+                encerrarSaldoMutation.mutate({
+                  id: encerrarSaldoDialog.pedidoId,
+                  motivo: encerrarSaldoDialog.motivo.trim(),
+                })
+              }
+            >
+              Confirmar Encerramento
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog
+        open={fechamentoFiscalDialog.open}
+        onOpenChange={(open) =>
+          !open && setFechamentoFiscalDialog({ open: false, pedidoId: null, recebimentoId: null, numeroNf: "" })
+        }
+      >
+        <DialogContent className="sm:max-w-md rounded-sm">
+          <DialogHeader>
+            <DialogTitle>Fechamento Fiscal do Recebimento</DialogTitle>
+            <DialogDescription>
+              Confirme o número da Nota Fiscal para validar o recebimento da expedição e gerar a despesa no Financeiro.
+            </DialogDescription>
+          </DialogHeader>
+          <Input
+            className="h-8 rounded-sm text-xs"
+            placeholder="Número da NF"
+            value={fechamentoFiscalDialog.numeroNf}
+            onChange={(e) => setFechamentoFiscalDialog((d) => ({ ...d, numeroNf: e.target.value }))}
+          />
+          <DialogFooter>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              onClick={() =>
+                setFechamentoFiscalDialog({ open: false, pedidoId: null, recebimentoId: null, numeroNf: "" })
+              }
+            >
+              Cancelar
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              disabled={fecharFiscalMutation.isPending}
+              onClick={() =>
+                fechamentoFiscalDialog.recebimentoId &&
+                fecharFiscalMutation.mutate({
+                  recebimentoId: fechamentoFiscalDialog.recebimentoId,
+                  numeroNf: fechamentoFiscalDialog.numeroNf,
+                })
+              }
+            >
+              Concluir Fechamento Fiscal
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog
+        open={pesagemDialog.open}
+        onOpenChange={(open) => !open && setPesagemDialog({ open: false, pedidoId: null, dataPrevisao: "" })}
+      >
+        <DialogContent className="sm:max-w-md rounded-sm">
+          <DialogHeader>
+            <DialogTitle>Solicitar Pesagem na Balança</DialogTitle>
+            <DialogDescription>
+              Informe opcionalmente a data e hora prevista de chegada da carga para organizar a fila da balança e expedição.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-1">
+            <Label className="text-xs font-medium">Previsão de chegada (opcional)</Label>
+            <Input
+              type="datetime-local"
+              className="h-8 rounded-sm text-xs"
+              value={pesagemDialog.dataPrevisao}
+              onChange={(e) => setPesagemDialog((d) => ({ ...d, dataPrevisao: e.target.value }))}
+            />
+          </div>
+          <DialogFooter>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              onClick={() => setPesagemDialog({ open: false, pedidoId: null, dataPrevisao: "" })}
+            >
+              Cancelar
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              disabled={solicitarPesagemMutation.isPending}
+              onClick={() =>
+                pesagemDialog.pedidoId &&
+                solicitarPesagemMutation.mutate({
+                  id: pesagemDialog.pedidoId,
+                  dataPrevisao: pesagemDialog.dataPrevisao || undefined,
+                })
+              }
+            >
+              Confirmar Solicitação
+            </Button>
+          </DialogFooter>
         </DialogContent>
       </Dialog>
 

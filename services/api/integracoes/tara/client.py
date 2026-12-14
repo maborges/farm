@@ -245,5 +245,13 @@ class TaraClient:
         """Redireciona uma ordem para outra estação compatível (PATCH /v1/orders/{id}/station)."""
         return await self._request("PATCH", f"/v1/orders/{order_id}/station", json={"estacao_id": estacao_id})
 
+    async def update_order(self, order_id: str, payload: dict[str, Any]) -> Any:
+        """Atualiza contexto/correlação/estação de uma ordem (PATCH /v1/orders/{id})."""
+        return await self._request("PATCH", f"/v1/orders/{order_id}", json=payload)
+
+    async def cancel_order(self, order_id: str, payload: dict[str, Any]) -> Any:
+        """Cancela ou aborta uma ordem de pesagem (POST /v1/orders/{id}/cancel)."""
+        return await self._request("POST", f"/v1/orders/{order_id}/cancel", json=payload)
+
 
 PondaxisClient = TaraClient

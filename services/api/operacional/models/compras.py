@@ -69,6 +69,7 @@ class PedidoCompra(Base):
     peso_bruto_kg: Mapped[float | None] = mapped_column(Numeric(12, 3), nullable=True)
     peso_tara_kg: Mapped[float | None] = mapped_column(Numeric(12, 3), nullable=True)
     peso_liquido_kg: Mapped[float | None] = mapped_column(Numeric(12, 3), nullable=True)
+    data_previsao_entrega: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
     updated_at: Mapped[datetime] = mapped_column(
@@ -111,8 +112,9 @@ class ItemPedidoCompra(Base):
     preco_estimado_unitario: Mapped[float] = mapped_column(Float, default=0.0)
     valor_total: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)
     quantidade_recebida: Mapped[float] = mapped_column(Float, default=0.0)
+    quantidade_recusada: Mapped[float] = mapped_column(Float, default=0.0, server_default="0")
     preco_real_unitario: Mapped[float | None] = mapped_column(Float, nullable=True)
-    # PENDENTE, PARCIAL, COMPLETO, CANCELADO
+    # PENDENTE, PARCIAL, COMPLETO, ENCERRADO, CANCELADO
     status_item: Mapped[str] = mapped_column(String(20), default="PENDENTE")
     requer_pesagem: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     peso_bruto_kg: Mapped[float | None] = mapped_column(Numeric(12, 3), nullable=True)
@@ -132,6 +134,30 @@ class RecebimentoParcial(Base):
     chave_nfe: Mapped[str | None] = mapped_column(String(60), nullable=True)
     recebido_por_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("usuarios.id"), nullable=True)
     observacoes: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    # AGUARDANDO_FECHAMENTO, FECHADO, ESTORNADO
+    status_conferencia: Mapped[str] = mapped_column(String(30), nullable=False, default="AGUARDANDO_FECHAMENTO", server_default="AGUARDANDO_FECHAMENTO")
+    fechado_fiscal_por_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("usuarios.id"), nullable=True)
+    fechado_fiscal_em: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    divergencia_justificativa: Mapped[str | None] = mapped_column(String(500), nullable=True)
+
+
+class RecebimentoEvento(Base):
+    """Trilha auditável de eventos de recebimento, pesagem, recusa, divergência e devolução."""
+    __tablename__ = "compras_recebimentos_eventos"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    tenant_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("tenants.id", ondelete="CASCADE"), index=True)
+    pedido_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("compras_pedidos.id", ondelete="CASCADE"), index=True)
+    recebimento_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("compras_recebimentos.id", ondelete="SET NULL"), nullable=True)
+    item_pedido_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("compras_itens_pedido.id", ondelete="SET NULL"), nullable=True)
+    devolucao_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("compras_devolucoes.id", ondelete="SET NULL"), nullable=True)
+    tipo_evento: Mapped[str] = mapped_column(String(40), nullable=False, index=True)
+    quantidade: Mapped[float | None] = mapped_column(Float, nullable=True)
+    motivo: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    observacao: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    metadata_json: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    usuario_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("usuarios.id"), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
 
 
 class ItemRecebimento(Base):

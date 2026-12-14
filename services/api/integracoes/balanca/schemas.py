@@ -23,6 +23,8 @@ class BalancaEventEnvelope(BaseModel):
     capture_id: str | None = Field(default=None, max_length=120)
     event_type: Literal[
         "balanca.pesagem.concluida.v1",
+        "balanca.pesagem.etapa_registrada.v1",
+        "balanca.ordem.cancelada.v1",
         "balanca.alerta.antifraude.v1",
         "tara.webhook.test.v1",
     ]

@@ -180,3 +180,52 @@ def test_completed_weighing_metadata_propaga_contexto_ajustado_e_multipla() -> N
     assert meta["origem_tipo"] == "PECUARIA_LOTE"
     assert meta["contexto"]["quantidade_cabecas"] == 21
     assert meta["peso_liquido_kg"] == "8400"
+
+
+@pytest.mark.asyncio
+async def test_update_e_cancel_order_no_tara_client(monkeypatch) -> None:
+    from integracoes.tara.client import TaraApiError, TaraClient
+
+    client = TaraClient("https://pondaxis.local", "cid", "csecret")
+    req_mock = AsyncMock(return_value={"id": "ord-1", "status": "PENDENTE"})
+    monkeypatch.setattr(client, "_request", req_mock)
+
+    await client.update_order("ord-1", {"contexto": {"placa": "ABC1D23"}})
+    req_mock.assert_awaited_with("PATCH", "/v1/orders/ord-1", json={"contexto": {"placa": "ABC1D23"}})
+
+    await client.cancel_order("ord-1", {"motivo": "Desistência", "abort_in_progress": False})
+    req_mock.assert_awaited_with(
+        "POST", "/v1/orders/ord-1/cancel", json={"motivo": "Desistência", "abort_in_progress": False}
+    )
+
+    monkeypatch.setattr(client, "_request", AsyncMock(side_effect=TaraApiError(409, "Ordem em pesagem")))
+    with pytest.raises(TaraApiError) as exc_info:
+        await client.cancel_order("ord-1", {"abort_in_progress": False})
+    assert exc_info.value.status_code == 409
+
+
+@pytest.mark.parametrize(
+    ("event_type", "expected_entity_type"),
+    [
+        ("balanca.pesagem.etapa_registrada.v1", "etapa_pesagem"),
+        ("balanca.ordem.cancelada.v1", "ordem_pesagem"),
+    ],
+)
+def test_novos_eventos_webhook_sao_aceitos_no_envelope_e_domain_event(
+    event_type: str, expected_entity_type: str
+) -> None:
+    from integracoes.balanca.schemas import BalancaEventEnvelope
+    from integracoes.balanca.webhook import to_domain_event
+
+    envelope = BalancaEventEnvelope(
+        event_id=uuid4(),
+        event_type=event_type,
+        occurred_at=datetime.now(timezone.utc),
+        account_id=uuid4(),
+        client_tenant_id=str(uuid4()),
+        external_reference=f"operacional:compra:{uuid4()}:abcd1234",
+        payload={"etapa": "CHEGADA"},
+    )
+    domain_event = to_domain_event(envelope)
+    assert domain_event.event_type == event_type
+    assert domain_event.entity_type == expected_entity_type

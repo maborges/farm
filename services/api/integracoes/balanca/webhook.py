@@ -120,13 +120,18 @@ def to_domain_event(envelope: BalancaEventEnvelope) -> DomainEvent:
     tenant_id = _uuid_or_bad_request(envelope.client_tenant_id, "client_tenant_id")
     correlation_id = _optional_uuid(envelope.correlation_id)
     entity_id = envelope.entity_id or envelope.event_id
+    entity_type_map = {
+        "balanca.alerta.antifraude.v1": "alerta_antifraude",
+        "balanca.ordem.cancelada.v1": "ordem_pesagem",
+        "balanca.pesagem.etapa_registrada.v1": "etapa_pesagem",
+    }
     return DomainEvent(
         event_id=envelope.event_id,
         tenant_id=tenant_id,
         domain="OPERACAO_PESAGEM",
         event_type=envelope.event_type,
         source_type="tara",
-        entity_type="alerta_antifraude" if envelope.event_type == "balanca.alerta.antifraude.v1" else "pesagem",
+        entity_type=entity_type_map.get(envelope.event_type, "pesagem"),
         entity_id=entity_id,
         occurred_at=envelope.occurred_at,
         correlation_id=correlation_id,

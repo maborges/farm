@@ -100,6 +100,11 @@ function translateTechnicalReference(ref?: string | null): string | null {
   return null;
 }
 
+export function formatPondaxisOrderOrigin(order: PondaxisOrder): string {
+  const ref = order.external_reference || order.referencia_externa;
+  return translateTechnicalReference(ref) || "Ordem criada manualmente";
+}
+
 export function formatPondaxisOrderLabel(order: PondaxisOrder): string {
   const ctx = order.contexto;
   if (typeof ctx?.descricao === "string" && ctx.descricao.trim()) {
@@ -138,6 +143,12 @@ export function formatPondaxisOrderLabel(order: PondaxisOrder): string {
 export function formatPondaxisWeighingLabel(row: PondaxisWeighing): string {
   const ctx = row.contexto as Record<string, unknown> | null | undefined;
   if (typeof ctx?.descricao === "string" && ctx.descricao.trim()) return ctx.descricao.trim();
+  if (typeof ctx?.pedido_numero === "string" && ctx.pedido_numero.trim()) {
+    const fornecedor = typeof ctx.fornecedor_nome === "string" ? ctx.fornecedor_nome.trim() : "";
+    return fornecedor
+      ? `Pedido ${ctx.pedido_numero.trim()} — ${fornecedor}`
+      : `Pedido ${ctx.pedido_numero.trim()}`;
+  }
   if (typeof ctx?.produto_nome === "string" && ctx.produto_nome.trim()) return ctx.produto_nome.trim();
   if (typeof ctx?.lote_nome === "string" && ctx.lote_nome.trim()) return `Lote ${ctx.lote_nome.trim()}`;
   if (typeof ctx?.animal_brinco === "string" && ctx.animal_brinco.trim()) return `Animal ${ctx.animal_brinco.trim()}`;
@@ -158,6 +169,9 @@ export function formatPondaxisWeighingSubtitle(row: PondaxisWeighing): string {
     null;
   const scaleType = formatPondaxisScaleType(ctx, row.subject_type);
   const parts = [scaleType];
+  if (typeof ctx?.pedido_numero === "string" && ctx.pedido_numero.trim()) {
+    parts.push(`Pedido ${ctx.pedido_numero.trim()}`);
+  }
   if (placa) parts.push(`Placa ${placa}`);
   if (typeof ctx?.fornecedor_nome === "string" && ctx.fornecedor_nome.trim()) {
     parts.push(ctx.fornecedor_nome.trim());

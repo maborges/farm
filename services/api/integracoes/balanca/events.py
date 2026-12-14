@@ -5,6 +5,8 @@ from uuid import UUID
 
 
 BALANCA_COMPLETED_EVENT = "balanca.pesagem.concluida.v1"
+BALANCA_STEP_REGISTERED_EVENT = "balanca.pesagem.etapa_registrada.v1"
+BALANCA_ORDER_CANCELED_EVENT = "balanca.ordem.cancelada.v1"
 
 _REFERENCE_TYPES = {
     "agricola:romaneio": "COLHEITA",
