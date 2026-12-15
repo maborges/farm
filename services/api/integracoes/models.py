@@ -565,3 +565,167 @@ class ExternalRecordAssociationHistory(Base):
 
     link = relationship("ExternalRecordAssociation", foreign_keys=[link_id], lazy="noload")
     job = relationship("IntegrationJob", foreign_keys=[job_id], lazy="noload")
+
+
+class PondaxisCampoCaptura(Base):
+    """Catálogo de Campos Dinâmicos de Captura do DeepFarms sincronizados para o Pondaxis."""
+
+    __tablename__ = "pondaxis_campos_captura"
+    __table_args__ = (
+        UniqueConstraint("tenant_id", "chave", name="uq_pondaxis_campos_captura_tenant_chave"),
+        Index("ix_pondaxis_campos_captura_tenant_status", "tenant_id", "status"),
+    )
+
+    id = Column(UUIDType(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    tenant_id = Column(UUIDType(as_uuid=True), _tenant_fk(), nullable=False, index=True)
+    pondaxis_id = Column(String(64), nullable=True, index=True)
+    chave = Column(String(120), nullable=False)
+    rotulo = Column(String(160), nullable=False)
+    tipo = Column(String(20), nullable=False)  # TEXTO, NUMERO, BOOLEANO, SELECAO
+    opcoes = Column(JSON, nullable=True)
+    unidade = Column(String(30), nullable=True)
+    valor_padrao = Column(String(255), nullable=True)
+    obrigatorio_padrao = Column(Boolean, nullable=False, default=False)
+    etapas_padrao = Column(JSON, nullable=False, default=list)
+    direcoes_padrao = Column(JSON, nullable=False, default=list)
+    status = Column(String(20), nullable=False, default="ATIVO")  # ATIVO, INATIVO
+    last_synced_at = Column(DateTime(timezone=True), nullable=True)
+    created_at = Column(DateTime(timezone=True), default=datetime.utcnow, nullable=False)
+    updated_at = Column(DateTime(timezone=True), default=datetime.utcnow, onupdate=datetime.utcnow, nullable=False)
+
+    estacoes = relationship(
+        "PondaxisEstacaoCampoCaptura",
+        back_populates="campo_captura",
+        cascade="all, delete-orphan",
+        lazy="noload",
+    )
+
+
+class PondaxisEstacaoCampoCaptura(Base):
+    """Associação ordenada de campos de captura a uma estação Pondaxis."""
+
+    __tablename__ = "pondaxis_estacoes_campos_captura"
+    __table_args__ = (
+        UniqueConstraint(
+            "tenant_id",
+            "station_id",
+            "campo_captura_id",
+            name="uq_pondaxis_estacao_campo_captura",
+        ),
+        Index("ix_pondaxis_estacao_campos_tenant_station", "tenant_id", "station_id"),
+    )
+
+    id = Column(UUIDType(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    tenant_id = Column(UUIDType(as_uuid=True), _tenant_fk(), nullable=False, index=True)
+    station_id = Column(String(120), nullable=False, index=True)
+    campo_captura_id = Column(
+        UUIDType(as_uuid=True),
+        ForeignKey("pondaxis_campos_captura.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    ordem = Column(Integer, nullable=False, default=0)
+    obrigatorio = Column(Boolean, nullable=True)
+    etapas = Column(JSON, nullable=True)
+    created_at = Column(DateTime(timezone=True), default=datetime.utcnow, nullable=False)
+    updated_at = Column(DateTime(timezone=True), default=datetime.utcnow, onupdate=datetime.utcnow, nullable=False)
+
+    campo_captura = relationship(
+        "PondaxisCampoCaptura",
+        back_populates="estacoes",
+        foreign_keys=[campo_captura_id],
+        lazy="noload",
+    )
+
+
+class PondaxisGrupoCaptura(Base):
+    """Grupo reutilizável de Campos de Captura com etapas e direções padrão."""
+
+    __tablename__ = "pondaxis_grupos_captura"
+    __table_args__ = (
+        UniqueConstraint("tenant_id", "nome", name="uq_pondaxis_grupos_captura_tenant_nome"),
+        Index("ix_pondaxis_grupos_captura_tenant_status", "tenant_id", "status"),
+    )
+
+    id = Column(UUIDType(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    tenant_id = Column(UUIDType(as_uuid=True), _tenant_fk(), nullable=False, index=True)
+    pondaxis_id = Column(String(64), nullable=True, index=True)
+    nome = Column(String(140), nullable=False)
+    descricao = Column(String(255), nullable=True)
+    etapas_padrao = Column(JSON, nullable=False, default=list)
+    direcoes_padrao = Column(JSON, nullable=False, default=list)
+    status = Column(String(20), nullable=False, default="ATIVO")
+    created_at = Column(DateTime(timezone=True), default=datetime.utcnow, nullable=False)
+    updated_at = Column(DateTime(timezone=True), default=datetime.utcnow, onupdate=datetime.utcnow, nullable=False)
+
+    itens = relationship(
+        "PondaxisGrupoCampoItem",
+        back_populates="grupo",
+        cascade="all, delete-orphan",
+        lazy="noload",
+    )
+    produtos = relationship(
+        "PondaxisProdutoGrupoCaptura",
+        back_populates="grupo",
+        cascade="all, delete-orphan",
+        lazy="noload",
+    )
+
+
+class PondaxisGrupoCampoItem(Base):
+    """Associação ordenada de um Campo de Captura dentro de um Grupo."""
+
+    __tablename__ = "pondaxis_grupos_campos_itens"
+    __table_args__ = (
+        UniqueConstraint("grupo_id", "campo_captura_id", name="uq_pondaxis_grupo_campo_item"),
+        Index("ix_pondaxis_grupo_campo_itens_tenant_grupo", "tenant_id", "grupo_id"),
+    )
+
+    id = Column(UUIDType(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    tenant_id = Column(UUIDType(as_uuid=True), _tenant_fk(), nullable=False, index=True)
+    grupo_id = Column(
+        UUIDType(as_uuid=True),
+        ForeignKey("pondaxis_grupos_captura.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    campo_captura_id = Column(
+        UUIDType(as_uuid=True),
+        ForeignKey("pondaxis_campos_captura.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    ordem = Column(Integer, nullable=False, default=0)
+    obrigatorio = Column(Boolean, nullable=False, default=False)
+    etapas = Column(JSON, nullable=True)
+    direcoes = Column(JSON, nullable=True)
+    created_at = Column(DateTime(timezone=True), default=datetime.utcnow, nullable=False)
+    updated_at = Column(DateTime(timezone=True), default=datetime.utcnow, onupdate=datetime.utcnow, nullable=False)
+
+    grupo = relationship("PondaxisGrupoCaptura", back_populates="itens", foreign_keys=[grupo_id], lazy="noload")
+    campo_captura = relationship("PondaxisCampoCaptura", foreign_keys=[campo_captura_id], lazy="noload")
+
+
+class PondaxisProdutoGrupoCaptura(Base):
+    """Associação ordenada (0, 1 ou N) de Grupos de Captura a um Produto."""
+
+    __tablename__ = "pondaxis_produtos_grupos_captura"
+    __table_args__ = (
+        UniqueConstraint("tenant_id", "produto_id", "grupo_id", name="uq_pondaxis_produto_grupo_captura"),
+        Index("ix_pondaxis_produto_grupos_tenant_produto", "tenant_id", "produto_id"),
+    )
+
+    id = Column(UUIDType(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    tenant_id = Column(UUIDType(as_uuid=True), _tenant_fk(), nullable=False, index=True)
+    produto_id = Column(
+        UUIDType(as_uuid=True),
+        ForeignKey("cadastros_produtos.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    grupo_id = Column(
+        UUIDType(as_uuid=True),
+        ForeignKey("pondaxis_grupos_captura.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    ordem = Column(Integer, nullable=False, default=0)
+    created_at = Column(DateTime(timezone=True), default=datetime.utcnow, nullable=False)
+    updated_at = Column(DateTime(timezone=True), default=datetime.utcnow, onupdate=datetime.utcnow, nullable=False)
+
+    grupo = relationship("PondaxisGrupoCaptura", back_populates="produtos", foreign_keys=[grupo_id], lazy="noload")

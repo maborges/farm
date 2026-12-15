@@ -343,11 +343,39 @@ async def _collect_catalog_items(db: AsyncSession, tenant_id: str, kind: Catalog
             }
             for cat in CategoriaAnimal
         ]
+    if kind == "campos-captura":
+        from integracoes.models import PondaxisCampoCaptura
+        rows = (
+            await db.execute(
+                select(PondaxisCampoCaptura)
+                .where(PondaxisCampoCaptura.tenant_id == tenant_id)
+                .order_by(PondaxisCampoCaptura.chave.asc())
+            )
+        ).scalars().all()
+        return [
+            {
+                "external_id": str(r.id),
+                "chave": r.chave,
+                "rotulo": r.rotulo,
+                "tipo": r.tipo,
+                "opcoes": r.opcoes if r.tipo == "SELECAO" else None,
+                "unidade": r.unidade,
+                "valor_padrao": r.valor_padrao,
+                "obrigatorio_padrao": bool(r.obrigatorio_padrao),
+                "etapas_padrao": list(r.etapas_padrao or []),
+                "direcoes_padrao": list(r.direcoes_padrao or []),
+                "status": r.status,
+            }
+            for r in rows
+        ]
     return []
 
 
 async def sync_deepfarms_catalog(db: AsyncSession, tenant_id: str, kind: CatalogKind) -> dict[str, object]:
     """Coleta cadastros do DeepFarms e envia em lote para /v1/catalogs/{kind}/import."""
+    if kind == "campos-captura":
+        from .campos_captura_service import sync_all_campos_captura
+        return await sync_all_campos_captura(db, tenant_id)
     await db.execute(text("SELECT set_config('app.current_tenant_id', :tenant, true)"), {"tenant": tenant_id})
     items = await _collect_catalog_items(db, tenant_id, kind)
     if not items:

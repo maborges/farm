@@ -20,7 +20,7 @@ from operacional.schemas.compras import (
     RecebimentoCreate, RecebimentoResponse, EstornoRecebimentoRequest,
     RecusaEntregaRequest, EncerrarSaldoRequest, FechamentoFiscalRequest,
     PrevisaoEntregaUpdate, RecebimentoEventoResponse, ExpedicaoPedidoResponse,
-    DevolucaoCreate, DevolucaoStatusUpdate, DevolucaoResponse,
+    DevolucaoCreate, DevolucaoRegistrarNfRequest, DevolucaoStatusUpdate, DevolucaoResponse,
     SolicitacaoCompraCreate, SolicitacaoCompraResponse, SolicitacaoCompraStatusUpdate,
     SolicitacaoItemCreate,
     SolicitacaoItemUpdate,
@@ -311,21 +311,55 @@ async def solicitar_pesagem_balanca(
     pedido = await session.get(PedidoCompra, pedido_id)
     if not pedido or pedido.tenant_id != tenant_uuid:
         raise HTTPException(status_code=404, detail="Pedido de compra não encontrado")
+    if pedido.status in {"RECEBIDO", "CANCELADO", "RECUSADO_FORNECEDOR"}:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Não é possível solicitar pesagem para pedido com status {pedido.status}.",
+        )
+    req = dados or SolicitarPesagemPedidoRequest()
+    try:
+        await ComprasRecebimentoService(session, tenant_uuid).validar_nova_solicitacao_pesagem(
+            pedido,
+            placa=req.placa,
+            fracionado=req.fracionado,
+            peso_previsto_kg=req.peso_previsto_kg,
+        )
+    except BusinessRuleError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
 
-    itens_nomes = (
+    itens_rows = (
         await session.execute(
-            select(Produto.nome)
-            .join(ItemPedidoCompra, ItemPedidoCompra.produto_id == Produto.id)
+            select(ItemPedidoCompra, Produto)
+            .join(Produto, ItemPedidoCompra.produto_id == Produto.id)
             .where(ItemPedidoCompra.pedido_id == pedido_id)
         )
-    ).scalars().all()
+    ).all()
+    itens_contexto = [
+        {
+            "produto_nome": prod.nome,
+            **({"produto_codigo": prod.codigo_interno or prod.sku} if (prod.codigo_interno or prod.sku) else {}),
+            "quantidade": float(item.quantidade_solicitada),
+            "unidade": item.unidade,
+        }
+        for item, prod in itens_rows
+    ]
+    itens_nomes = [item["produto_nome"] for item in itens_contexto]
     itens_resumo = ", ".join(itens_nomes[:3]) + ("..." if len(itens_nomes) > 3 else "")
-    req = dados or SolicitarPesagemPedidoRequest()
+    produto_nome = itens_resumo or None
+    produto_codigo = itens_contexto[0].get("produto_codigo") if len(itens_contexto) == 1 else None
     sessao = uuid.uuid4().hex[:8]
     natureza = req.natureza_operacao or ("RECEBIMENTO" if req.tipo_pesagem == "MULTIPLA" else None)
     pedido_numero = pedido.numero
     fornecedor_nome = pedido.fornecedor_nome
-    descricao = f"Pedido {pedido_numero or 'de Compra'} — {fornecedor_nome}"
+    descricao = (
+        f"Pedido {pedido_numero or 'de Compra'} · {produto_nome} · {fornecedor_nome}"
+        if produto_nome
+        else f"Pedido {pedido_numero or 'de Compra'} · {fornecedor_nome}"
+    )
+
+    produto_ids = [item.produto_id for item, _ in itens_rows if getattr(item, "produto_id", None)]
+    from integracoes.tara.grupos_captura_service import resolver_campos_captura_para_produtos
+    campos_captura = await resolver_campos_captura_para_produtos(session, tenant_id, produto_ids)
 
     if req.data_previsao_entrega is not None:
         pedido.data_previsao_entrega = req.data_previsao_entrega
@@ -351,6 +385,9 @@ async def solicitar_pesagem_balanca(
                     "tipo_balanca": "RODOVIARIA",
                     "pedido_numero": pedido_numero,
                     "fornecedor_nome": fornecedor_nome,
+                    **({"produto_nome": produto_nome} if produto_nome else {}),
+                    **({"produto_codigo": produto_codigo} if produto_codigo else {}),
+                    **({"itens": itens_contexto} if len(itens_contexto) > 1 else {}),
                     "itens_resumo": itens_resumo or None,
                     **({"peso_previsto_kg": req.peso_previsto_kg} if req.peso_previsto_kg is not None else {}),
                     **({"fracionado": True} if req.fracionado else {}),
@@ -358,6 +395,7 @@ async def solicitar_pesagem_balanca(
                     **({"motorista_documento": req.motorista_documento} if req.motorista_documento else {}),
                     **({"observacoes": req.observacoes} if req.observacoes else {}),
                     **({"data_previsao_entrega": previsao_entrega.isoformat()} if previsao_entrega else {}),
+                    **({"campos_captura": campos_captura} if campos_captura else {}),
                 },
             ).model_dump(mode="json", exclude_none=True),
         )
@@ -367,7 +405,13 @@ async def solicitar_pesagem_balanca(
         pedido_id=pedido_id,
         tipo_evento="PESAGEM_SOLICITADA",
         motivo=f"ORDEM:{ordem['id']}",
-        metadata_json={"ordem_pesagem_id": str(ordem["id"]), "tipo_pesagem": req.tipo_pesagem},
+        metadata_json={
+            "ordem_pesagem_id": str(ordem["id"]),
+            "tipo_pesagem": req.tipo_pesagem,
+            "placa": req.placa.strip().upper() if req.placa else None,
+            "fracionado": bool(req.fracionado),
+            "peso_previsto_kg": req.peso_previsto_kg,
+        },
     )
     await session.commit()
     return {"ordem_pesagem_id": ordem["id"], "status": ordem["status"]}
@@ -391,7 +435,8 @@ async def solicitar_pesagem_item_balanca(
     from integracoes.tara.service import TaraNotConfigured, resolve_client
     from operacional.models.estoque import Deposito
 
-    tenant_id = str(tenant.id)
+    tenant_uuid = tenant.id
+    tenant_id = str(tenant_uuid)
     row = (
         await session.execute(
             select(ItemPedidoCompra, PedidoCompra, Produto, Deposito)
@@ -401,7 +446,7 @@ async def solicitar_pesagem_item_balanca(
             .where(
                 ItemPedidoCompra.id == item_id,
                 ItemPedidoCompra.pedido_id == pedido_id,
-                PedidoCompra.tenant_id == tenant.id,
+                PedidoCompra.tenant_id == tenant_uuid,
             )
         )
     ).first()
@@ -409,10 +454,28 @@ async def solicitar_pesagem_item_balanca(
         raise HTTPException(status_code=404, detail="Item do pedido não encontrado")
 
     item, pedido, produto, deposito = row
+    if pedido.status in {"RECEBIDO", "CANCELADO", "RECUSADO_FORNECEDOR"} or item.status_item in {
+        "COMPLETO",
+        "ENCERRADO",
+        "CANCELADO",
+    }:
+        raise HTTPException(
+            status_code=400,
+            detail="Não é possível solicitar pesagem para item/pedido já concluído ou cancelado.",
+        )
     req = dados or SolicitarPesagemItemRequest()
+    try:
+        await ComprasRecebimentoService(session, tenant_uuid).validar_nova_solicitacao_pesagem(
+            pedido,
+            item_pedido_id=item_id,
+            fracionado=req.fracionado,
+            peso_previsto_kg=req.peso_previsto_kg,
+        )
+    except BusinessRuleError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
     sessao = uuid.uuid4().hex[:8]
     contexto = {
-        "descricao": f"Estoque: {produto.nome} ({pedido.numero or pedido.fornecedor_nome})",
+        "descricao": f"Pedido {pedido.numero or 'de Compra'} · {produto.nome} · {pedido.fornecedor_nome}",
         "tipo_balanca": "ESTOQUE",
         "modo_pesagem": "PRODUTO_ESTOQUE",
         "pedido_numero": pedido.numero,
@@ -427,6 +490,11 @@ async def solicitar_pesagem_item_balanca(
         **({"sacaria_codigo": req.sacaria_codigo} if req.sacaria_codigo else {}),
         **({"observacoes": req.observacoes} if req.observacoes else {}),
     }
+
+    from integracoes.tara.grupos_captura_service import resolver_campos_captura_para_produtos
+    campos_captura = await resolver_campos_captura_para_produtos(
+        session, tenant_id, [item.produto_id] if getattr(item, "produto_id", None) else []
+    )
 
     if req.data_previsao_entrega is not None:
         pedido.data_previsao_entrega = req.data_previsao_entrega
@@ -448,6 +516,7 @@ async def solicitar_pesagem_item_balanca(
                 contexto={
                     **contexto,
                     **({"data_previsao_entrega": previsao_entrega.isoformat()} if previsao_entrega else {}),
+                    **({"campos_captura": campos_captura} if campos_captura else {}),
                 },
             ).model_dump(mode="json", exclude_none=True),
         )
@@ -458,10 +527,44 @@ async def solicitar_pesagem_item_balanca(
         item_pedido_id=item_id,
         tipo_evento="PESAGEM_SOLICITADA",
         motivo=f"ORDEM:{ordem['id']}",
-        metadata_json={"ordem_pesagem_id": str(ordem["id"]), "tipo_pesagem": req.tipo_pesagem},
+        metadata_json={
+            "ordem_pesagem_id": str(ordem["id"]),
+            "tipo_pesagem": req.tipo_pesagem,
+            "fracionado": bool(req.fracionado),
+            "peso_previsto_kg": req.peso_previsto_kg,
+        },
     )
     await session.commit()
     return {"ordem_pesagem_id": ordem["id"], "status": ordem["status"]}
+
+
+class CancelarPesagemRequest(BaseModel):
+    motivo: str = Field("Solicitação de pesagem cancelada pelo usuário", min_length=3, max_length=255)
+
+
+@router.post(
+    "/pedidos/{pedido_id}/cancelar-pesagem",
+    status_code=200,
+    dependencies=[Depends(require_tenant_permission("operacional:*"))],
+)
+async def cancelar_pesagem_pedido(
+    pedido_id: uuid.UUID,
+    dados: CancelarPesagemRequest | None = Body(default=None),
+    tenant: Tenant = Depends(get_current_tenant),
+    claims: dict = Depends(get_current_user_claims),
+    session: AsyncSession = Depends(get_session),
+):
+    """Cancela apenas as ordens de pesagem em aberto no Pondaxis, sem cancelar o Pedido de Compra."""
+    tenant_uuid = tenant.id
+    pedido = await session.get(PedidoCompra, pedido_id)
+    if not pedido or pedido.tenant_id != tenant_uuid:
+        raise HTTPException(status_code=404, detail="Pedido de compra não encontrado")
+    motivo = dados.motivo if dados else "Solicitação de pesagem cancelada pelo usuário"
+    canceladas = await ComprasRecebimentoService(session, tenant_uuid).cancelar_pesagens_abertas_pedido(
+        pedido_id, motivo=motivo, usuario_id=claims.get("sub")
+    )
+    await session.commit()
+    return {"pedido_id": str(pedido_id), "ordens_canceladas": canceladas}
 
 
 @router.patch("/pedidos/{pedido_id}/itens/{item_id}/requer-pesagem", status_code=200,
@@ -760,6 +863,44 @@ async def listar_eventos_recebimento_pedido(
     """Lista a timeline auditável de eventos de recebimento, pesagem, recusa e devolução."""
     svc = ComprasRecebimentoService(session, tenant.id)
     return await svc.listar_eventos_pedido(pedido_id)
+
+
+@router.get(
+    "/devolucoes",
+    response_model=List[DevolucaoResponse],
+    dependencies=[Depends(require_tenant_permission("operacional:*"))],
+)
+async def listar_devolucoes(
+    pendente_nf: bool = Query(False),
+    tenant: Tenant = Depends(get_current_tenant),
+    session: AsyncSession = Depends(get_session),
+):
+    """Lista devoluções e recusas fiscais pendentes de emissão de NF-e de devolução."""
+    svc = ComprasRecebimentoService(session, tenant.id)
+    return await svc.listar_devolucoes(pendente_nf=pendente_nf)
+
+
+@router.patch(
+    "/devolucoes/{dev_id}/registrar-nf",
+    response_model=DevolucaoResponse,
+    dependencies=[Depends(require_tenant_permission("operacional:*"))],
+)
+async def registrar_nf_devolucao(
+    dev_id: uuid.UUID,
+    data: DevolucaoRegistrarNfRequest,
+    tenant: Tenant = Depends(get_current_tenant),
+    claims: dict = Depends(get_current_user_claims),
+    session: AsyncSession = Depends(get_session),
+):
+    """Registra número, chave e data da NF-e de devolução emitida em emissor externo."""
+    svc = ComprasRecebimentoService(session, tenant.id)
+    try:
+        devolucao = await svc.registrar_nf_devolucao(dev_id, data, usuario_id=claims.get("sub"))
+    except BusinessRuleError as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
+    await session.commit()
+    await session.refresh(devolucao)
+    return devolucao
 
 
 @router.post(

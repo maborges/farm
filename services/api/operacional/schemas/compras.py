@@ -36,6 +36,8 @@ ORIGENS_COM_ID_OBRIGATORIO = frozenset({
 ORIGENS_SEM_ID_OBRIGATORIO = frozenset({
     "REPOSICAO_ESTOQUE",
     "PECUARIA",
+    "AGRICULTURA",
+    "COMERCIAL",
     "ADMINISTRATIVO",
     "TREINAMENTO",
     "MANUAL",
@@ -168,6 +170,9 @@ class RecusaEntregaItem(BaseModel):
 class RecusaEntregaRequest(BaseModel):
     itens: List[RecusaEntregaItem] = Field(..., min_length=1)
     observacao_geral: Optional[str] = Field(None, max_length=500)
+    numero_nf_origem: Optional[str] = Field(None, max_length=50)
+    chave_nfe_origem: Optional[str] = Field(None, max_length=60)
+    exige_nf_devolucao: bool = False
 
 
 class EncerrarSaldoRequest(BaseModel):
@@ -259,9 +264,17 @@ class DevolucaoStatusUpdate(BaseModel):
     numero_nf_devolucao: Optional[str] = Field(None, max_length=50)
 
 
+class DevolucaoRegistrarNfRequest(BaseModel):
+    numero_nf_devolucao: str = Field(..., min_length=1, max_length=50)
+    chave_nfe_devolucao: Optional[str] = Field(None, max_length=60)
+    data_emissao_nf_devolucao: Optional[datetime] = None
+    observacoes: Optional[str] = Field(None, max_length=500)
+
+
 class ItemDevolucaoResponse(BaseModel):
     id: uuid.UUID
     produto_id: uuid.UUID
+    produto_nome: Optional[str] = None
     deposito_origem_id: uuid.UUID
     quantidade: float
     custo_unitario: float
@@ -273,11 +286,17 @@ class DevolucaoResponse(BaseModel):
     id: uuid.UUID
     tenant_id: uuid.UUID
     fornecedor_id: uuid.UUID
+    fornecedor_nome: Optional[str] = None
     pedido_id: Optional[uuid.UUID]
+    pedido_numero: Optional[str] = None
     data_devolucao: datetime
     motivo: str
     status: str
+    tipo_origem: str = "POS_ENTRADA"
+    chave_nfe_origem: Optional[str] = None
     numero_nf_devolucao: Optional[str]
+    chave_nfe_devolucao: Optional[str] = None
+    data_emissao_nf_devolucao: Optional[datetime] = None
     observacoes: Optional[str]
     itens: List[ItemDevolucaoResponse] = []
     model_config = ConfigDict(from_attributes=True)
@@ -398,6 +417,7 @@ class ItemPedidoResponse(BaseModel):
     id: uuid.UUID
     produto_id: uuid.UUID
     produto_nome: Optional[str] = None
+    produto_tipo: Optional[str] = None
     deposito_id: Optional[uuid.UUID] = None
     deposito_nome: Optional[str] = None
     quantidade_solicitada: float
@@ -419,6 +439,7 @@ class ExpedicaoItemResponse(BaseModel):
     id: uuid.UUID
     produto_id: uuid.UUID
     produto_nome: Optional[str] = None
+    produto_tipo: Optional[str] = None
     deposito_id: Optional[uuid.UUID] = None
     deposito_nome: Optional[str] = None
     quantidade_solicitada: float

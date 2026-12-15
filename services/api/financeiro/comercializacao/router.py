@@ -51,10 +51,33 @@ async def solicitar_pesagem_balanca(
 ):
     """Vincula a comercialização a uma pesagem oficial na estação de balança
     (venda de carga)."""
+    from core.cadastros.commodities.models import Commodity
+    from core.cadastros.pessoas.models import Pessoa
+    from sqlalchemy import select
+    from .models import ComercializacaoCommodity
     from integracoes.tara.client import TaraApiError
     from integracoes.tara.router import tara_http_exception
     from integracoes.tara.schemas import TaraOrderCreate
     from integracoes.tara.service import TaraNotConfigured, resolve_client
+
+    row = (
+        await session.execute(
+            select(ComercializacaoCommodity, Commodity, Pessoa)
+            .join(Commodity, ComercializacaoCommodity.commodity_id == Commodity.id)
+            .outerjoin(Pessoa, ComercializacaoCommodity.comprador_id == Pessoa.id)
+            .where(
+                ComercializacaoCommodity.id == comercializacao_id,
+                ComercializacaoCommodity.tenant_id == tenant_id,
+            )
+        )
+    ).first()
+    if not row:
+        raise HTTPException(http_status.HTTP_404_NOT_FOUND, "Comercialização não encontrada")
+
+    comercializacao, commodity, comprador = row
+    contrato_ref = comercializacao.numero_contrato or str(comercializacao.id)[:8]
+    comprador_nome = comprador.nome if comprador else "Comprador"
+    descricao = f"Venda {contrato_ref} · {commodity.nome} · {comprador_nome}"
 
     try:
         ordem = await (await resolve_client(session, str(tenant_id))).create_order(
@@ -65,7 +88,16 @@ async def solicitar_pesagem_balanca(
                 correlation_id=f"comercializacao-pesagem:{comercializacao_id}",
                 subject_type="VEICULO",
                 tipo_pesagem="DUPLA",
-            ).model_dump(mode="json"),
+                natureza_operacao="EXPEDICAO",
+                contexto={
+                    "descricao": descricao,
+                    "tipo_balanca": "RODOVIARIA",
+                    "produto_nome": commodity.nome,
+                    "produto_codigo": commodity.codigo,
+                    "numero_contrato": comercializacao.numero_contrato,
+                    "comprador_nome": comprador_nome,
+                },
+            ).model_dump(mode="json", exclude_none=True),
         )
     except (TaraApiError, TaraNotConfigured) as exc:
         raise tara_http_exception(exc) from exc

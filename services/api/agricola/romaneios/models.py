@@ -1,5 +1,5 @@
 from sqlalchemy.orm import Mapped, mapped_column, relationship
-from sqlalchemy import String, Numeric, Boolean, Date, Text, ForeignKey, text, Uuid
+from sqlalchemy import String, Numeric, Boolean, Date, Text, ForeignKey, text, Uuid, JSON
 from uuid import UUID
 import uuid
 from datetime import datetime, date
@@ -56,6 +56,7 @@ class RomaneioColheita(Base):
     qualidade_status: Mapped[str | None] = mapped_column(String(50), nullable=True)
     peso_desconto_qualidade_kg: Mapped[float] = mapped_column(Numeric(12, 3), default=0, nullable=False, server_default="0")
     peso_liquido_comercial_kg: Mapped[float | None] = mapped_column(Numeric(12, 3), nullable=True)
+    dados_captura_json: Mapped[dict | None] = mapped_column(JSON, nullable=True)
 
     destino: Mapped[str | None] = mapped_column(String(30)) # ARMAZEM, TERCESIRO...
     armazem_id: Mapped[UUID | None] = mapped_column(Uuid, nullable=True)

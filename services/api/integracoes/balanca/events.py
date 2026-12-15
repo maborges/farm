@@ -43,12 +43,23 @@ def completed_weighing_metadata(event: Any) -> dict[str, Any]:
     except ValueError:
         return metadata
 
+    contexto = payload.get("contexto") or metadata.get("contexto") or {}
+    if not isinstance(contexto, dict):
+        contexto = {}
+    raw_dados_captura = contexto.get("dados_captura")
+    if not isinstance(raw_dados_captura, dict):
+        raw_dados_captura = payload.get("dados_captura")
+    dados_captura = dict(raw_dados_captura) if isinstance(raw_dados_captura, dict) else {}
+
     normalized = {
         **metadata,
         "origem_tipo": origin_type,
         "origem_id": origin_id,
         "sessao_pesagem": sessao,
-        "contexto": payload.get("contexto") or metadata.get("contexto") or {},
+        "contexto": contexto,
+        "dados_captura": dados_captura,
+        "etapa": payload.get("etapa"),
+        "ordem_pesagem_id": payload.get("ordem_id") or payload.get("ordem_pesagem_id"),
         "peso_bruto_kg": payload.get("peso_bruto_kg", payload.get("peso_aferido_kg")),
         "peso_tara_kg": payload.get("peso_tara_kg", "0"),
         "peso_liquido_kg": payload.get("peso_liquido_kg"),

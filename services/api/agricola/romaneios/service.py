@@ -310,6 +310,57 @@ class RomaneioService(BaseService[RomaneioColheita]):
         updated = await self.update(id, patch)
         return updated
 
+    async def aplicar_dados_captura_balanca(
+        self,
+        id: UUID,
+        dados_captura: dict,
+        *,
+        peso_bruto_kg: float | None = None,
+        tara_kg: float | None = None,
+    ) -> RomaneioColheita:
+        """Persiste dados_captura no romaneio e recalcula descontos e peso líquido classificado."""
+        from operacional.services.classificacao_captura_service import (
+            extrair_numero,
+            mesclar_dados_captura,
+        )
+
+        romaneio = await self.get_or_fail(id)
+        merged_captura = mesclar_dados_captura(getattr(romaneio, "dados_captura_json", None), dados_captura)
+
+        umidade_pct = extrair_numero(merged_captura, "umidade_pct", "umidade")
+        impureza_pct = extrair_numero(merged_captura, "impureza_pct", "impureza")
+        avariados_pct = extrair_numero(merged_captura, "avariados_pct", "avariados")
+        broca_pct = extrair_numero(merged_captura, "broca_pct", "broca")
+
+        update_kwargs: dict = {"dados_captura_json": merged_captura}
+        if peso_bruto_kg is not None:
+            update_kwargs["peso_bruto_kg"] = peso_bruto_kg
+        if tara_kg is not None:
+            update_kwargs["tara_kg"] = tara_kg
+        if umidade_pct is not None:
+            update_kwargs["umidade_pct"] = umidade_pct
+        if impureza_pct is not None:
+            update_kwargs["impureza_pct"] = impureza_pct
+        if avariados_pct is not None:
+            update_kwargs["avariados_pct"] = avariados_pct
+
+        updated = await self.atualizar(id, RomaneioColheitaUpdate(**update_kwargs))
+
+        # Aplica desconto adicional de defeitos (broca/avariados) sobre o peso_liquido_padrao_kg
+        pct_defeitos = min(100.0, max(0.0, broca_pct or 0.0) + max(0.0, avariados_pct or 0.0))
+        if pct_defeitos > 0 and updated.peso_liquido_padrao_kg is not None:
+            peso_base = float(updated.peso_liquido_padrao_kg)
+            desconto_qualidade = round(peso_base * (pct_defeitos / 100.0), 3)
+            peso_comercial = round(max(0.0, peso_base - desconto_qualidade), 3)
+            updated.peso_desconto_qualidade_kg = desconto_qualidade
+            updated.peso_liquido_comercial_kg = peso_comercial
+            await self.session.flush()
+        elif updated.peso_liquido_padrao_kg is not None and updated.peso_liquido_comercial_kg is None:
+            updated.peso_liquido_comercial_kg = float(updated.peso_liquido_padrao_kg)
+            await self.session.flush()
+
+        return updated
+
     async def solicitar_pesagem_balanca(self, romaneio_id: UUID, dados: SolicitarPesagemBalancaRequest):
         """Solicita pesagem oficial na Balança para este romaneio — módulo
         desacoplado, chamado só por referência (origem_tipo/origem_id). Quando

@@ -44,6 +44,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Separator } from "@/components/ui/separator";
 import { useToast } from "@/hooks/use-toast";
+import { PondaxisStationCaptureFieldsPanel } from "@/components/balanca/pondaxis-capture-fields";
 import { TaraWeighingsTable } from "@/components/balanca/tara-weighings-table";
 
 type StationForm = { activation_code: string };
@@ -941,6 +942,8 @@ export function TaraConsole({
               )}
             </CardContent>
           </Card>
+
+          <PondaxisStationCaptureFieldsPanel stations={toArray<PondaxisStation>(stationsQuery.data)} />
 
           <Card className="rounded-sm">
             <CardHeader>

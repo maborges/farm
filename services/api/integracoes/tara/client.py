@@ -253,5 +253,17 @@ class TaraClient:
         """Cancela ou aborta uma ordem de pesagem (POST /v1/orders/{id}/cancel)."""
         return await self._request("POST", f"/v1/orders/{order_id}/cancel", json=payload)
 
+    async def get_station_capture_fields(self, station_id: str) -> Any:
+        """Consulta os campos de captura associados a uma estação (GET /v1/stations/{station_id}/capture-fields)."""
+        return await self._request("GET", f"/v1/stations/{station_id}/capture-fields")
+
+    async def put_station_capture_fields(self, station_id: str, campos_captura: list[dict[str, Any]]) -> Any:
+        """Associa campos de captura a uma estação mantendo ordem e sobrescritas (PUT /v1/stations/{station_id}/capture-fields)."""
+        return await self._request(
+            "PUT",
+            f"/v1/stations/{station_id}/capture-fields",
+            json={"campos_captura": campos_captura},
+        )
+
 
 PondaxisClient = TaraClient

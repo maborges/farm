@@ -64,6 +64,14 @@ class TaraOrderCreate(BaseModel):
                 raise ValueError("natureza_operacao é obrigatória para pesagem MULTIPLA")
             if self.modalidade not in (None, "MULTIPLA"):
                 raise ValueError("modalidade deve ser MULTIPLA quando tipo_pesagem for MULTIPLA")
+        if isinstance(self.contexto, dict) and "campos_captura" in self.contexto and self.contexto["campos_captura"] is not None:
+            raw_fields = self.contexto["campos_captura"]
+            if not isinstance(raw_fields, list):
+                raise ValueError("contexto.campos_captura deve ser uma lista")
+            self.contexto["campos_captura"] = [
+                CampoCapturaOrdem.model_validate(item).model_dump(mode="json")
+                for item in raw_fields
+            ]
         return self
 
 
@@ -99,7 +107,142 @@ CatalogKind = Literal[
     "veiculos",
     "lotes",
     "categorias",
+    "campos-captura",
 ]
+
+TipoCampoCaptura = Literal["TEXTO", "NUMERO", "BOOLEANO", "SELECAO"]
+EtapaCampoCaptura = Literal[
+    "UNICA",
+    "CHEGADA",
+    "POS_DESCARGA",
+    "SAIDA",
+    "PRE_OPERACAO",
+    "INTERMEDIARIA",
+    "POS_OPERACAO",
+]
+DirecaoCampoCaptura = Literal["ENTRADA", "INTERNA", "SAIDA"]
+StatusCampoCaptura = Literal["ATIVO", "INATIVO"]
+
+
+class _CampoCapturaBase(BaseModel):
+    chave: str = Field(min_length=1, max_length=120, pattern=r"^[a-zA-Z0-9_.-]+$")
+    rotulo: str = Field(min_length=1, max_length=160)
+    tipo: TipoCampoCaptura
+    opcoes: list[str] | None = None
+    unidade: str | None = Field(default=None, max_length=30)
+    valor_padrao: str | None = Field(default=None, max_length=255)
+
+    @model_validator(mode="after")
+    def validar_opcoes_selecao(self) -> "_CampoCapturaBase":
+        if self.tipo == "SELECAO":
+            opcoes_limpas = [o.strip() for o in (self.opcoes or []) if isinstance(o, str) and o.strip()]
+            if not opcoes_limpas:
+                raise ValueError("opcoes é obrigatório e não pode ser vazio quando tipo = SELECAO")
+            self.opcoes = opcoes_limpas
+        elif self.opcoes is not None:
+            self.opcoes = [o.strip() for o in self.opcoes if isinstance(o, str) and o.strip()] or None
+        return self
+
+
+class CampoCapturaCreate(_CampoCapturaBase):
+    """Cadastro de Campo Dinâmico de Captura no DeepFarms."""
+
+    obrigatorio_padrao: bool = False
+    etapas_padrao: list[EtapaCampoCaptura] = Field(default_factory=list)
+    direcoes_padrao: list[DirecaoCampoCaptura] = Field(default_factory=list)
+    status: StatusCampoCaptura = "ATIVO"
+
+
+class CampoCapturaUpdate(BaseModel):
+    """Atualização parcial de Campo Dinâmico de Captura."""
+
+    rotulo: str | None = Field(default=None, min_length=1, max_length=160)
+    tipo: TipoCampoCaptura | None = None
+    opcoes: list[str] | None = None
+    unidade: str | None = Field(default=None, max_length=30)
+    valor_padrao: str | None = Field(default=None, max_length=255)
+    obrigatorio_padrao: bool | None = None
+    etapas_padrao: list[EtapaCampoCaptura] | None = None
+    direcoes_padrao: list[DirecaoCampoCaptura] | None = None
+    status: StatusCampoCaptura | None = None
+
+
+class CampoCapturaResponse(CampoCapturaCreate):
+    """Representação persistida de Campo Dinâmico de Captura."""
+
+    id: str
+    tenant_id: str
+    pondaxis_id: str | None = None
+    last_synced_at: str | None = None
+
+
+class CampoCapturaOrdem(_CampoCapturaBase):
+    """Campo pontual enviado em contexto.campos_captura no POST /v1/orders."""
+
+    obrigatorio: bool = False
+    etapas: list[EtapaCampoCaptura] = Field(default_factory=list)
+    direcoes: list[DirecaoCampoCaptura] = Field(default_factory=list)
+
+
+class EstacaoCampoCapturaItem(BaseModel):
+    """Associação de um campo de captura a uma estação Pondaxis."""
+
+    campo_captura_id: str = Field(min_length=1, max_length=64)
+    ordem: int = Field(default=0, ge=0)
+    obrigatorio: bool | None = None
+    etapas: list[EtapaCampoCaptura] | None = None
+
+
+class EstacaoCamposCapturaPut(BaseModel):
+    """Payload para associar campos de captura a uma estação Pondaxis."""
+
+    campos_captura: list[EstacaoCampoCapturaItem] = Field(default_factory=list)
+    sincronizar_pondaxis: bool = True
+
+
+class GrupoCampoItemInput(BaseModel):
+    """Campo de captura associado a um grupo com ordem e sobrescritas opcionais."""
+
+    campo_captura_id: str = Field(min_length=1, max_length=64)
+    ordem: int = Field(default=0, ge=0)
+    obrigatorio: bool = False
+    etapas: list[EtapaCampoCaptura] | None = None
+    direcoes: list[DirecaoCampoCaptura] | None = None
+
+
+class GrupoCapturaCreate(BaseModel):
+    """Cadastro de Grupo de Campos de Captura com etapas e direções padrão."""
+
+    nome: str = Field(min_length=1, max_length=140)
+    descricao: str | None = Field(default=None, max_length=255)
+    etapas_padrao: list[EtapaCampoCaptura] = Field(default_factory=list)
+    direcoes_padrao: list[DirecaoCampoCaptura] = Field(default_factory=list)
+    status: StatusCampoCaptura = "ATIVO"
+    itens: list[GrupoCampoItemInput] = Field(default_factory=list)
+
+
+class GrupoCapturaUpdate(BaseModel):
+    """Atualização parcial de Grupo de Campos de Captura e seus itens."""
+
+    nome: str | None = Field(default=None, min_length=1, max_length=140)
+    descricao: str | None = Field(default=None, max_length=255)
+    etapas_padrao: list[EtapaCampoCaptura] | None = None
+    direcoes_padrao: list[DirecaoCampoCaptura] | None = None
+    status: StatusCampoCaptura | None = None
+    itens: list[GrupoCampoItemInput] | None = None
+
+
+class ProdutoGrupoItemInput(BaseModel):
+    """Grupo vinculado a um produto."""
+
+    grupo_id: str = Field(min_length=1, max_length=64)
+    ordem: int = Field(default=0, ge=0)
+
+
+class ProdutoGruposCapturaPut(BaseModel):
+    """Associação ordenada (0, 1 ou N) de grupos de captura a um produto."""
+
+    grupos: list[ProdutoGrupoItemInput] = Field(default_factory=list)
 
 
 class CatalogImportRequest(BaseModel):

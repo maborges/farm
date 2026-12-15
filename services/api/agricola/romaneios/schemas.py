@@ -1,7 +1,7 @@
 from pydantic import BaseModel, Field, ConfigDict
 from uuid import UUID
 from datetime import date, datetime
-from typing import Optional
+from typing import Any, Optional
 
 class RomaneioColheitaCreate(BaseModel):
     safra_id: UUID
@@ -40,6 +40,7 @@ class RomaneioColheitaUpdate(BaseModel):
     destino: str | None = None
     preco_saca: float | None = None
     observacoes: str | None = None
+    dados_captura_json: dict[str, Any] | None = None
 
 
 class SolicitarPesagemBalancaRequest(BaseModel):

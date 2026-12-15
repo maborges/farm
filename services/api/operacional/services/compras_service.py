@@ -373,7 +373,7 @@ class ComprasService:
         rateios: list[RateioCreate] = []
         if produto.tipo == "SERVICO" and pedido.solicitacao_id is not None:
             solicitacao = await self.session.get(SolicitacaoCompra, pedido.solicitacao_id)
-            if solicitacao and solicitacao.origem_tipo == "SAFRA" and solicitacao.origem_id is not None:
+            if solicitacao and solicitacao.origem_tipo in ("SAFRA", "AGRICULTURA") and solicitacao.origem_id is not None:
                 from financeiro.schemas.despesa_schema import RateioCreate
                 rateios = [
                     RateioCreate(
@@ -980,7 +980,7 @@ class ComprasService:
             raise BusinessRuleError(f"origem_id é obrigatório para origem_tipo={origem_tipo}.")
         if origem_id is None:
             return
-        if origem_tipo == "SAFRA":
+        if origem_tipo in ("SAFRA", "AGRICULTURA"):
             await validate_safra_in_tenant(self.session, tenant_id=self.tenant_id, safra_id=origem_id)
             return
         if origem_tipo == "TALHAO":
@@ -1196,6 +1196,8 @@ class ComprasService:
         rotulos_gerais = {
             "REPOSICAO_ESTOQUE": "Reposição de Estoque",
             "PECUARIA": "Pecuária",
+            "AGRICULTURA": "Agricultura",
+            "COMERCIAL": "Comercial (Compra para Revenda)",
             "ADMINISTRATIVO": "Administrativo / Escritório",
             "TREINAMENTO": "Treinamento",
             "MANUAL": "Solicitação Manual",
@@ -1207,14 +1209,16 @@ class ComprasService:
 
         descricoes: dict[tuple[str, uuid.UUID], str] = {}
 
-        if safra_ids := ids_por_tipo.get("SAFRA"):
+        if safra_ids := (ids_por_tipo.get("SAFRA", set()) | ids_por_tipo.get("AGRICULTURA", set())):
             from agricola.safras.models import Safra
             safras = (await self.session.execute(
                 select(Safra).where(Safra.tenant_id == self.tenant_id, Safra.id.in_(safra_ids))
             )).scalars().all()
             for safra in safras:
                 partes = [p for p in (safra.ano_safra, safra.cultura) if p]
-                descricoes[("SAFRA", safra.id)] = " / ".join(partes) or str(safra.id)
+                texto = " / ".join(partes) or str(safra.id)
+                descricoes[("SAFRA", safra.id)] = texto
+                descricoes[("AGRICULTURA", safra.id)] = texto
 
         if os_ids := ids_por_tipo.get("ORDEM_SERVICO"):
             from operacional.models.frota import OrdemServico
@@ -2168,15 +2172,16 @@ class ComprasService:
         from operacional.models.estoque import Deposito
 
         stmt = (
-            select(ItemPedidoCompra, Produto.nome, Deposito.nome)
+            select(ItemPedidoCompra, Produto.nome, Produto.tipo, Deposito.nome)
             .join(Produto, ItemPedidoCompra.produto_id == Produto.id)
             .outerjoin(Deposito, ItemPedidoCompra.deposito_id == Deposito.id)
             .where(ItemPedidoCompra.pedido_id == pedido_id)
         )
         result = await self.session.execute(stmt)
         itens = []
-        for item, p_nome, d_nome in result.all():
+        for item, p_nome, p_tipo, d_nome in result.all():
             item.produto_nome = p_nome
+            item.produto_tipo = p_tipo
             item.deposito_nome = d_nome
             itens.append(item)
         return itens
@@ -2195,13 +2200,21 @@ class ComprasService:
         return deposito_id, deposito_nome or "Depósito vinculado ao item", endereco
 
     async def atualizar_peso_balanca(
-        self, pedido_id: uuid.UUID, peso_bruto_kg: float, peso_tara_kg: float
+        self,
+        pedido_id: uuid.UUID,
+        peso_bruto_kg: float,
+        peso_tara_kg: float,
+        dados_captura: dict | None = None,
     ) -> PedidoCompra:
         """Peso oficial medido na balança para o pedido (ex.: caminhão de outro
         produtor entregando grão). Só flush — sem commit — para poder ser chamado
         a partir de um event subscriber (ver balanca.pesagem.concluida), onde o
         outbox relay é quem controla e comita a transação."""
         from core.exceptions import EntityNotFoundError
+        from operacional.services.classificacao_captura_service import (
+            calcular_classificacao_recebimento,
+            mesclar_dados_captura,
+        )
 
         pedido = await self.session.get(PedidoCompra, pedido_id)
         if not pedido or pedido.tenant_id != self.tenant_id:
@@ -2209,26 +2222,47 @@ class ComprasService:
 
         pedido.peso_bruto_kg = peso_bruto_kg
         pedido.peso_tara_kg = peso_tara_kg
-        pedido.peso_liquido_kg = peso_bruto_kg - peso_tara_kg
+        peso_liquido = peso_bruto_kg - peso_tara_kg
+        pedido.peso_liquido_kg = peso_liquido
+
+        merged_captura = mesclar_dados_captura(getattr(pedido, "dados_captura_json", None), dados_captura)
+        if merged_captura:
+            pedido.dados_captura_json = merged_captura
+            classif = calcular_classificacao_recebimento(peso_liquido, merged_captura)
+            pedido.desconto_classificacao_kg = classif.desconto_total_kg
+            pedido.peso_liquido_classificado_kg = classif.peso_liquido_classificado_kg
         await self.session.flush()
 
         from operacional.services.compras_recebimento_service import ComprasRecebimentoService
 
         rec_svc = ComprasRecebimentoService(self.session, self.tenant_id)
+        meta: dict = {"peso_bruto_kg": peso_bruto_kg, "peso_tara_kg": peso_tara_kg}
+        if merged_captura:
+            meta["dados_captura"] = merged_captura
+            meta["desconto_classificacao_kg"] = float(pedido.desconto_classificacao_kg or 0)
+            meta["peso_liquido_classificado_kg"] = float(pedido.peso_liquido_classificado_kg or peso_liquido)
         await rec_svc.registrar_evento(
             pedido_id=pedido.id,
             tipo_evento="PESAGEM_VINCULADA",
-            quantidade=float(pedido.peso_liquido_kg),
+            quantidade=float(pedido.peso_liquido_classificado_kg or pedido.peso_liquido_kg),
             motivo="BALANCA_RODOVIARIA",
-            metadata_json={"peso_bruto_kg": peso_bruto_kg, "peso_tara_kg": peso_tara_kg},
+            metadata_json=meta,
         )
         return pedido
 
     async def atualizar_peso_balanca_item(
-        self, item_pedido_id: uuid.UUID, peso_bruto_kg: float, peso_tara_kg: float
+        self,
+        item_pedido_id: uuid.UUID,
+        peso_bruto_kg: float,
+        peso_tara_kg: float,
+        dados_captura: dict | None = None,
     ) -> ItemPedidoCompra:
         """Grava o peso oficial medido na balança de estoque para um item do pedido."""
         from core.exceptions import EntityNotFoundError
+        from operacional.services.classificacao_captura_service import (
+            calcular_classificacao_recebimento,
+            mesclar_dados_captura,
+        )
 
         stmt = (
             select(ItemPedidoCompra)
@@ -2244,7 +2278,104 @@ class ComprasService:
 
         item.peso_bruto_kg = peso_bruto_kg
         item.peso_tara_kg = peso_tara_kg
-        item.peso_liquido_kg = peso_bruto_kg - peso_tara_kg
+        peso_liquido = peso_bruto_kg - peso_tara_kg
+        item.peso_liquido_kg = peso_liquido
+
+        merged_captura = mesclar_dados_captura(getattr(item, "dados_captura_json", None), dados_captura)
+        if merged_captura:
+            item.dados_captura_json = merged_captura
+            classif = calcular_classificacao_recebimento(peso_liquido, merged_captura)
+            item.desconto_classificacao_kg = classif.desconto_total_kg
+            item.peso_liquido_classificado_kg = classif.peso_liquido_classificado_kg
+        await self.session.flush()
+
+        from operacional.services.compras_recebimento_service import ComprasRecebimentoService
+
+        rec_svc = ComprasRecebimentoService(self.session, self.tenant_id)
+        meta: dict = {"peso_bruto_kg": peso_bruto_kg, "peso_tara_kg": peso_tara_kg}
+        if merged_captura:
+            meta["dados_captura"] = merged_captura
+            meta["desconto_classificacao_kg"] = float(item.desconto_classificacao_kg or 0)
+            meta["peso_liquido_classificado_kg"] = float(item.peso_liquido_classificado_kg or peso_liquido)
+        await rec_svc.registrar_evento(
+            pedido_id=item.pedido_id,
+            item_pedido_id=item.id,
+            tipo_evento="PESAGEM_VINCULADA",
+            quantidade=float(item.peso_liquido_classificado_kg or item.peso_liquido_kg),
+            motivo="BALANCA_ESTOQUE",
+            metadata_json=meta,
+        )
+        return item
+
+    async def registrar_captura_etapa_balanca(
+        self,
+        pedido_id: uuid.UUID,
+        dados_captura: dict,
+        *,
+        etapa: str | None = None,
+    ) -> PedidoCompra:
+        """Persiste dados_captura recebidos em etapa intermediária (etapa_registrada)."""
+        from core.exceptions import EntityNotFoundError
+        from operacional.services.classificacao_captura_service import (
+            calcular_classificacao_recebimento,
+            mesclar_dados_captura,
+        )
+
+        pedido = await self.session.get(PedidoCompra, pedido_id)
+        if not pedido or pedido.tenant_id != self.tenant_id:
+            raise EntityNotFoundError(f"Pedido de compra {pedido_id} não encontrado.")
+
+        merged_captura = mesclar_dados_captura(getattr(pedido, "dados_captura_json", None), dados_captura)
+        pedido.dados_captura_json = merged_captura
+        if pedido.peso_liquido_kg is not None:
+            classif = calcular_classificacao_recebimento(float(pedido.peso_liquido_kg), merged_captura)
+            pedido.desconto_classificacao_kg = classif.desconto_total_kg
+            pedido.peso_liquido_classificado_kg = classif.peso_liquido_classificado_kg
+        await self.session.flush()
+
+        from operacional.services.compras_recebimento_service import ComprasRecebimentoService
+
+        rec_svc = ComprasRecebimentoService(self.session, self.tenant_id)
+        await rec_svc.registrar_evento(
+            pedido_id=pedido.id,
+            tipo_evento="CLASSIFICACAO_CAPTURA",
+            motivo=etapa or "ETAPA_BALANCA",
+            metadata_json={"etapa": etapa, "dados_captura": merged_captura},
+        )
+        return pedido
+
+    async def registrar_captura_etapa_balanca_item(
+        self,
+        item_pedido_id: uuid.UUID,
+        dados_captura: dict,
+        *,
+        etapa: str | None = None,
+    ) -> ItemPedidoCompra:
+        """Persiste dados_captura recebidos em etapa intermediária para um item do pedido."""
+        from core.exceptions import EntityNotFoundError
+        from operacional.services.classificacao_captura_service import (
+            calcular_classificacao_recebimento,
+            mesclar_dados_captura,
+        )
+
+        stmt = (
+            select(ItemPedidoCompra)
+            .join(PedidoCompra, ItemPedidoCompra.pedido_id == PedidoCompra.id)
+            .where(
+                ItemPedidoCompra.id == item_pedido_id,
+                PedidoCompra.tenant_id == self.tenant_id,
+            )
+        )
+        item = (await self.session.execute(stmt)).scalar_one_or_none()
+        if not item:
+            raise EntityNotFoundError(f"Item de pedido {item_pedido_id} não encontrado.")
+
+        merged_captura = mesclar_dados_captura(getattr(item, "dados_captura_json", None), dados_captura)
+        item.dados_captura_json = merged_captura
+        if item.peso_liquido_kg is not None:
+            classif = calcular_classificacao_recebimento(float(item.peso_liquido_kg), merged_captura)
+            item.desconto_classificacao_kg = classif.desconto_total_kg
+            item.peso_liquido_classificado_kg = classif.peso_liquido_classificado_kg
         await self.session.flush()
 
         from operacional.services.compras_recebimento_service import ComprasRecebimentoService
@@ -2253,10 +2384,9 @@ class ComprasService:
         await rec_svc.registrar_evento(
             pedido_id=item.pedido_id,
             item_pedido_id=item.id,
-            tipo_evento="PESAGEM_VINCULADA",
-            quantidade=float(item.peso_liquido_kg),
-            motivo="BALANCA_ESTOQUE",
-            metadata_json={"peso_bruto_kg": peso_bruto_kg, "peso_tara_kg": peso_tara_kg},
+            tipo_evento="CLASSIFICACAO_CAPTURA",
+            motivo=etapa or "ETAPA_BALANCA",
+            metadata_json={"etapa": etapa, "dados_captura": merged_captura},
         )
         return item
 

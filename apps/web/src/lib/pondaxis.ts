@@ -207,7 +207,83 @@ export type PondaxisCatalogKind =
   | "motoristas"
   | "veiculos"
   | "lotes"
-  | "categorias";
+  | "categorias"
+  | "campos-captura";
+
+export type CampoCapturaTipo = "TEXTO" | "NUMERO" | "BOOLEANO" | "SELECAO";
+export type CampoCapturaEtapa =
+  | "UNICA"
+  | "CHEGADA"
+  | "POS_DESCARGA"
+  | "SAIDA"
+  | "PRE_OPERACAO"
+  | "INTERMEDIARIA"
+  | "POS_OPERACAO";
+export type CampoCapturaDirecao = "ENTRADA" | "INTERNA" | "SAIDA";
+
+export interface PondaxisCampoCaptura {
+  id: string;
+  tenant_id: string;
+  pondaxis_id?: string | null;
+  chave: string;
+  rotulo: string;
+  tipo: CampoCapturaTipo;
+  opcoes?: string[] | null;
+  unidade?: string | null;
+  valor_padrao?: string | null;
+  obrigatorio_padrao: boolean;
+  etapas_padrao: CampoCapturaEtapa[];
+  direcoes_padrao: CampoCapturaDirecao[];
+  status: "ATIVO" | "INATIVO";
+  last_synced_at?: string | null;
+}
+
+export interface PondaxisEstacaoCampoCaptura {
+  id?: string;
+  station_id: string;
+  campo_captura_id: string;
+  pondaxis_campo_id?: string | null;
+  chave: string;
+  rotulo: string;
+  tipo: CampoCapturaTipo;
+  ordem: number;
+  obrigatorio?: boolean | null;
+  etapas?: CampoCapturaEtapa[] | null;
+  obrigatorio_efetivo?: boolean;
+  etapas_efetivas?: CampoCapturaEtapa[];
+}
+
+export interface PondaxisGrupoCampoItem {
+  id?: string;
+  campo_captura_id: string;
+  chave: string;
+  rotulo: string;
+  tipo: CampoCapturaTipo;
+  ordem: number;
+  obrigatorio: boolean;
+  etapas?: CampoCapturaEtapa[] | null;
+  direcoes?: CampoCapturaDirecao[] | null;
+}
+
+export interface PondaxisGrupoCaptura {
+  id: string;
+  tenant_id: string;
+  pondaxis_id?: string | null;
+  nome: string;
+  descricao?: string | null;
+  etapas_padrao: CampoCapturaEtapa[];
+  direcoes_padrao: CampoCapturaDirecao[];
+  status: "ATIVO" | "INATIVO";
+  itens: PondaxisGrupoCampoItem[];
+}
+
+export interface PondaxisProdutoGrupoCaptura {
+  id?: string;
+  produto_id: string;
+  grupo_id: string;
+  ordem: number;
+  grupo: PondaxisGrupoCaptura;
+}
 
 export interface PondaxisConfig {
   id: number;

@@ -69,6 +69,9 @@ class PedidoCompra(Base):
     peso_bruto_kg: Mapped[float | None] = mapped_column(Numeric(12, 3), nullable=True)
     peso_tara_kg: Mapped[float | None] = mapped_column(Numeric(12, 3), nullable=True)
     peso_liquido_kg: Mapped[float | None] = mapped_column(Numeric(12, 3), nullable=True)
+    desconto_classificacao_kg: Mapped[float | None] = mapped_column(Numeric(12, 3), nullable=True)
+    peso_liquido_classificado_kg: Mapped[float | None] = mapped_column(Numeric(12, 3), nullable=True)
+    dados_captura_json: Mapped[dict | None] = mapped_column(JSON, nullable=True)
     data_previsao_entrega: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
@@ -120,6 +123,9 @@ class ItemPedidoCompra(Base):
     peso_bruto_kg: Mapped[float | None] = mapped_column(Numeric(12, 3), nullable=True)
     peso_tara_kg: Mapped[float | None] = mapped_column(Numeric(12, 3), nullable=True)
     peso_liquido_kg: Mapped[float | None] = mapped_column(Numeric(12, 3), nullable=True)
+    desconto_classificacao_kg: Mapped[float | None] = mapped_column(Numeric(12, 3), nullable=True)
+    peso_liquido_classificado_kg: Mapped[float | None] = mapped_column(Numeric(12, 3), nullable=True)
+    dados_captura_json: Mapped[dict | None] = mapped_column(JSON, nullable=True)
 
     pedido: Mapped["PedidoCompra"] = relationship(back_populates="itens")
 
@@ -186,9 +192,13 @@ class DevolucaoFornecedor(Base):
     data_devolucao: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
     # DEFEITO, QUANTIDADE_ERRADA, FORA_SPEC, VENCIDO, OUTRO
     motivo: Mapped[str] = mapped_column(String(30), nullable=False)
-    # ABERTA, ENVIADA, CONCLUIDA, RECUSADA
+    # ABERTA, PENDENTE_NF, ENVIADA, CONCLUIDA, RECUSADA
     status: Mapped[str] = mapped_column(String(20), default="ABERTA")
+    tipo_origem: Mapped[str] = mapped_column(String(30), default="POS_ENTRADA", server_default="POS_ENTRADA")
+    chave_nfe_origem: Mapped[str | None] = mapped_column(String(60), nullable=True)
     numero_nf_devolucao: Mapped[str | None] = mapped_column(String(50), nullable=True)
+    chave_nfe_devolucao: Mapped[str | None] = mapped_column(String(60), nullable=True)
+    data_emissao_nf_devolucao: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     observacoes: Mapped[str | None] = mapped_column(String(500), nullable=True)
 
 

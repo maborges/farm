@@ -12,7 +12,11 @@ from events.base import DomainEvent, EventSubscriber, EventSubscriberResult
 from events.registry import register_event_subscriber
 
 from operacional.services.compras_service import ComprasService
-from integracoes.balanca.events import BALANCA_COMPLETED_EVENT, completed_weighing_metadata
+from integracoes.balanca.events import (
+    BALANCA_COMPLETED_EVENT,
+    BALANCA_STEP_REGISTERED_EVENT,
+    completed_weighing_metadata,
+)
 
 
 @register_event_subscriber
@@ -23,7 +27,12 @@ class ComprasBalancaEventSubscriber(EventSubscriber):
     o recebimento em si (`receber_pedido`) continua manual."""
 
     subscriber_name = "compras-balanca"
-    event_types = ("balanca.pesagem.concluida", BALANCA_COMPLETED_EVENT)
+    event_types = (
+        "balanca.pesagem.concluida",
+        BALANCA_COMPLETED_EVENT,
+        "balanca.pesagem.etapa_registrada",
+        BALANCA_STEP_REGISTERED_EVENT,
+    )
 
     async def handle(self, event: DomainEvent) -> EventSubscriberResult:
         started = perf_counter()
@@ -42,18 +51,48 @@ class ComprasBalancaEventSubscriber(EventSubscriber):
 
         await self._set_rls_context(event)
 
+        dados_captura = metadata.get("dados_captura") or {}
+        is_step_event = event.event_type in ("balanca.pesagem.etapa_registrada", BALANCA_STEP_REGISTERED_EVENT)
+        svc = ComprasService(self.session, event.tenant_id)
+
+        if is_step_event:
+            if not isinstance(dados_captura, dict) or not dados_captura:
+                return self._result(event, "ignored", started, ignored=1, reason="etapa sem dados_captura")
+            etapa = metadata.get("etapa")
+            try:
+                if origem_tipo == "COMPRA_ITEM":
+                    await svc.registrar_captura_etapa_balanca_item(
+                        uuid.UUID(origem_id), dados_captura, etapa=etapa
+                    )
+                else:
+                    await svc.registrar_captura_etapa_balanca(
+                        uuid.UUID(origem_id), dados_captura, etapa=etapa
+                    )
+            except EntityNotFoundError:
+                return self._result(event, "ignored", started, ignored=1, reason="pedido não encontrado")
+            return self._result(event, "processed", started, updated=1)
+
         try:
             peso_bruto = Decimal(metadata["peso_bruto_kg"])
             peso_tara = Decimal(metadata["peso_tara_kg"])
         except (KeyError, InvalidOperation) as exc:
             return self._result(event, "failed", started, errors=1, reason=f"payload inválido: {exc}")
 
-        svc = ComprasService(self.session, event.tenant_id)
         try:
             if origem_tipo == "COMPRA_ITEM":
-                await svc.atualizar_peso_balanca_item(uuid.UUID(origem_id), float(peso_bruto), float(peso_tara))
+                if dados_captura:
+                    await svc.atualizar_peso_balanca_item(
+                        uuid.UUID(origem_id), float(peso_bruto), float(peso_tara), dados_captura=dados_captura
+                    )
+                else:
+                    await svc.atualizar_peso_balanca_item(uuid.UUID(origem_id), float(peso_bruto), float(peso_tara))
             else:
-                await svc.atualizar_peso_balanca(uuid.UUID(origem_id), float(peso_bruto), float(peso_tara))
+                if dados_captura:
+                    await svc.atualizar_peso_balanca(
+                        uuid.UUID(origem_id), float(peso_bruto), float(peso_tara), dados_captura=dados_captura
+                    )
+                else:
+                    await svc.atualizar_peso_balanca(uuid.UUID(origem_id), float(peso_bruto), float(peso_tara))
         except EntityNotFoundError:
             return self._result(event, "ignored", started, ignored=1, reason="pedido não encontrado")
 

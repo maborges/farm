@@ -12,10 +12,16 @@ from core.dependencies import get_session, get_tenant_id, require_tenant_permiss
 
 from .client import TaraApiError
 from .schemas import (
+    CampoCapturaCreate,
+    CampoCapturaUpdate,
     CatalogImportRequest,
     CatalogKind,
     DeliveryAckRequest,
+    EstacaoCamposCapturaPut,
+    GrupoCapturaCreate,
+    GrupoCapturaUpdate,
     OfficialMarkCreate,
+    ProdutoGruposCapturaPut,
     OrderStationUpdate,
     TaraClientRegistration,
     TaraConfigResponse,
@@ -319,3 +325,161 @@ async def sync_catalog_from_deepfarms(kind: CatalogKind, tenant_id: UUID = Depen
         return await sync_deepfarms_catalog(db, str(tenant_id), kind)
     except (TaraApiError, TaraNotConfigured) as exc:
         raise _error(exc) from exc
+
+
+@router.get("/campos-captura", dependencies=[Depends(require_tenant_permission("balanca:read"))])
+async def list_campos_captura_endpoint(
+    status: str | None = None,
+    tenant_id: UUID = Depends(get_tenant_id),
+    db: AsyncSession = Depends(get_session),
+) -> list[dict[str, Any]]:
+    from .campos_captura_service import list_campos_captura
+    return await list_campos_captura(db, str(tenant_id), status=status)
+
+
+@router.post("/campos-captura", status_code=201, dependencies=[Depends(require_tenant_permission("balanca:write"))])
+async def create_campo_captura_endpoint(
+    payload: CampoCapturaCreate,
+    tenant_id: UUID = Depends(get_tenant_id),
+    db: AsyncSession = Depends(get_session),
+) -> dict[str, Any]:
+    from .campos_captura_service import create_campo_captura
+    return await create_campo_captura(db, str(tenant_id), payload)
+
+
+@router.patch("/campos-captura/{campo_id}", dependencies=[Depends(require_tenant_permission("balanca:write"))])
+async def update_campo_captura_endpoint(
+    campo_id: UUID,
+    payload: CampoCapturaUpdate,
+    tenant_id: UUID = Depends(get_tenant_id),
+    db: AsyncSession = Depends(get_session),
+) -> dict[str, Any]:
+    from .campos_captura_service import update_campo_captura
+    return await update_campo_captura(db, str(tenant_id), campo_id, payload)
+
+
+@router.delete("/campos-captura/{campo_id}", status_code=204, dependencies=[Depends(require_tenant_permission("balanca:write"))])
+async def delete_campo_captura_endpoint(
+    campo_id: UUID,
+    tenant_id: UUID = Depends(get_tenant_id),
+    db: AsyncSession = Depends(get_session),
+) -> None:
+    from .campos_captura_service import delete_campo_captura
+    await delete_campo_captura(db, str(tenant_id), campo_id)
+
+
+@router.post("/campos-captura/sync", dependencies=[Depends(require_tenant_permission("balanca:write"))])
+async def sync_all_campos_captura_endpoint(
+    tenant_id: UUID = Depends(get_tenant_id),
+    db: AsyncSession = Depends(get_session),
+) -> dict[str, Any]:
+    from .campos_captura_service import sync_all_campos_captura
+    try:
+        return await sync_all_campos_captura(db, str(tenant_id))
+    except (TaraApiError, TaraNotConfigured) as exc:
+        raise _error(exc) from exc
+
+
+@router.post("/campos-captura/{campo_id}/sync", dependencies=[Depends(require_tenant_permission("balanca:write"))])
+async def sync_single_campo_captura_endpoint(
+    campo_id: UUID,
+    tenant_id: UUID = Depends(get_tenant_id),
+    db: AsyncSession = Depends(get_session),
+) -> dict[str, Any]:
+    from .campos_captura_service import sync_campo_captura
+    try:
+        return await sync_campo_captura(db, str(tenant_id), campo_id)
+    except (TaraApiError, TaraNotConfigured) as exc:
+        raise _error(exc) from exc
+
+
+@router.get("/stations/{station_id}/capture-fields", dependencies=[Depends(require_tenant_permission("balanca:read"))])
+async def get_station_capture_fields_endpoint(
+    station_id: str,
+    source: str = Query(default="local", pattern="^(local|pondaxis)$"),
+    tenant_id: UUID = Depends(get_tenant_id),
+    db: AsyncSession = Depends(get_session),
+) -> Any:
+    if source == "pondaxis":
+        try:
+            return await (await resolve_client(db, str(tenant_id))).get_station_capture_fields(station_id)
+        except (TaraApiError, TaraNotConfigured) as exc:
+            raise _error(exc) from exc
+    from .campos_captura_service import get_station_capture_fields_config
+    return await get_station_capture_fields_config(db, str(tenant_id), station_id)
+
+
+@router.put("/stations/{station_id}/capture-fields", dependencies=[Depends(require_tenant_permission("balanca:write"))])
+async def put_station_capture_fields_endpoint(
+    station_id: str,
+    payload: EstacaoCamposCapturaPut,
+    tenant_id: UUID = Depends(get_tenant_id),
+    db: AsyncSession = Depends(get_session),
+) -> dict[str, Any]:
+    from .campos_captura_service import put_station_capture_fields_config
+    try:
+        return await put_station_capture_fields_config(db, str(tenant_id), station_id, payload)
+    except (TaraApiError, TaraNotConfigured) as exc:
+        raise _error(exc) from exc
+
+
+@router.get("/grupos-captura", dependencies=[Depends(require_tenant_permission("balanca:read"))])
+async def list_grupos_captura_endpoint(
+    status: str | None = None,
+    tenant_id: UUID = Depends(get_tenant_id),
+    db: AsyncSession = Depends(get_session),
+) -> list[dict[str, Any]]:
+    from .grupos_captura_service import list_grupos_captura
+    return await list_grupos_captura(db, str(tenant_id), status=status)
+
+
+@router.post("/grupos-captura", status_code=201, dependencies=[Depends(require_tenant_permission("balanca:write"))])
+async def create_grupo_captura_endpoint(
+    payload: GrupoCapturaCreate,
+    tenant_id: UUID = Depends(get_tenant_id),
+    db: AsyncSession = Depends(get_session),
+) -> dict[str, Any]:
+    from .grupos_captura_service import create_grupo_captura
+    return await create_grupo_captura(db, str(tenant_id), payload)
+
+
+@router.patch("/grupos-captura/{grupo_id}", dependencies=[Depends(require_tenant_permission("balanca:write"))])
+async def update_grupo_captura_endpoint(
+    grupo_id: UUID,
+    payload: GrupoCapturaUpdate,
+    tenant_id: UUID = Depends(get_tenant_id),
+    db: AsyncSession = Depends(get_session),
+) -> dict[str, Any]:
+    from .grupos_captura_service import update_grupo_captura
+    return await update_grupo_captura(db, str(tenant_id), grupo_id, payload)
+
+
+@router.delete("/grupos-captura/{grupo_id}", status_code=204, dependencies=[Depends(require_tenant_permission("balanca:write"))])
+async def delete_grupo_captura_endpoint(
+    grupo_id: UUID,
+    tenant_id: UUID = Depends(get_tenant_id),
+    db: AsyncSession = Depends(get_session),
+) -> None:
+    from .grupos_captura_service import delete_grupo_captura
+    await delete_grupo_captura(db, str(tenant_id), grupo_id)
+
+
+@router.get("/produtos/{produto_id}/grupos-captura", dependencies=[Depends(require_tenant_permission("balanca:read"))])
+async def get_produto_grupos_captura_endpoint(
+    produto_id: UUID,
+    tenant_id: UUID = Depends(get_tenant_id),
+    db: AsyncSession = Depends(get_session),
+) -> list[dict[str, Any]]:
+    from .grupos_captura_service import get_produto_grupos_captura
+    return await get_produto_grupos_captura(db, str(tenant_id), produto_id)
+
+
+@router.put("/produtos/{produto_id}/grupos-captura", dependencies=[Depends(require_tenant_permission("balanca:write"))])
+async def put_produto_grupos_captura_endpoint(
+    produto_id: UUID,
+    payload: ProdutoGruposCapturaPut,
+    tenant_id: UUID = Depends(get_tenant_id),
+    db: AsyncSession = Depends(get_session),
+) -> list[dict[str, Any]]:
+    from .grupos_captura_service import put_produto_grupos_captura
+    return await put_produto_grupos_captura(db, str(tenant_id), produto_id, payload)

@@ -141,6 +141,8 @@ const ORIGEM_TIPO_LABELS: Record<string, string> = {
   ADMINISTRATIVO: "Administrativo / Escritório",
   TREINAMENTO: "Treinamento",
   PECUARIA: "Pecuária",
+  AGRICULTURA: "Agricultura",
+  COMERCIAL: "Comercial (Compra para Revenda)",
   REPOSICAO_ESTOQUE: "Reposição de Estoque",
   SAFRA: "Safra",
   ORDEM_SERVICO: "Ordem de Serviço",
@@ -805,7 +807,8 @@ export function SolicitacoesClient({ initialData }: { initialData: Solicitacao[]
                                   <SelectItem value="ADMINISTRATIVO" className="text-xs">Administrativo / Escritório</SelectItem>
                                   <SelectItem value="TREINAMENTO" className="text-xs">Treinamento</SelectItem>
                                   <SelectItem value="PECUARIA" className="text-xs">Pecuária</SelectItem>
-                                  <SelectItem value="SAFRA" className="text-xs">Safra</SelectItem>
+                                  <SelectItem value="AGRICULTURA" className="text-xs">Agricultura</SelectItem>
+                                  <SelectItem value="COMERCIAL" className="text-xs">Comercial (Compra para Revenda)</SelectItem>
                                   <SelectItem value="ORDEM_SERVICO" className="text-xs">Ordem de serviço</SelectItem>
                                   <SelectItem value="EQUIPAMENTO" className="text-xs">Equipamento / Veículo</SelectItem>
                                   <SelectItem value="ESTRUTURA" className="text-xs">Estrutura da fazenda</SelectItem>
@@ -816,7 +819,7 @@ export function SolicitacoesClient({ initialData }: { initialData: Solicitacao[]
                             </FormItem>
                           )}
                         />
-                        {form.watch("origem_tipo") === "SAFRA" ? (
+                        {form.watch("origem_tipo") === "AGRICULTURA" || form.watch("origem_tipo") === "SAFRA" ? (
                           <FormField
                             control={form.control}
                             name="origem_id"

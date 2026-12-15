@@ -262,3 +262,376 @@ async def test_cancelar_pesagens_abertas_pedido_cancela_apenas_ordens_pendentes(
     assert len(eventos) == 1
     assert eventos[0].tipo_evento == "PESAGEM_CANCELADA"
     assert eventos[0].metadata_json == {"ordem_pesagem_id": "ord-2"}
+
+
+@pytest.mark.asyncio
+async def test_solicitar_pesagem_balanca_envia_produto_no_contexto() -> None:
+    from operacional.routers.compras import SolicitarPesagemPedidoRequest, solicitar_pesagem_balanca
+
+    tenant_id = uuid.uuid4()
+    pedido_id = uuid.uuid4()
+    tenant = SimpleNamespace(id=tenant_id)
+    pedido = SimpleNamespace(
+        id=pedido_id,
+        tenant_id=tenant_id,
+        numero="PED-2026-000006",
+        fornecedor_nome="FORNECEDOR LTDA",
+        status="ENVIADO",
+        peso_liquido_kg=None,
+        data_previsao_entrega=None,
+    )
+    item = SimpleNamespace(quantidade_solicitada=15000.0, quantidade_recebida=0.0, peso_liquido_kg=None, unidade="KG")
+    produto = SimpleNamespace(nome="Farelo de Soja", codigo_interno="FS-01", sku="SKU-FS")
+
+    session = AsyncMock()
+    session.add = MagicMock()
+    session.get.return_value = pedido
+    session.execute.side_effect = [
+        _ScalarListResult([]),
+        _ScalarListResult([item]),
+        SimpleNamespace(all=lambda: [(item, produto)]),
+    ]
+
+    mock_client = AsyncMock()
+    mock_client.create_order = AsyncMock(return_value={"id": "ord-99", "status": "ABERTA"})
+
+    with patch("integracoes.tara.service.resolve_client", AsyncMock(return_value=mock_client)):
+        res = await solicitar_pesagem_balanca(
+            pedido_id=pedido_id,
+            dados=SolicitarPesagemPedidoRequest(tipo_pesagem="DUPLA"),
+            tenant=tenant,
+            session=session,
+        )
+
+    assert res["ordem_pesagem_id"] == "ord-99"
+    payload = mock_client.create_order.call_args.args[0]
+    ctx = payload["contexto"]
+    assert ctx["produto_nome"] == "Farelo de Soja"
+    assert ctx["produto_codigo"] == "FS-01"
+    assert "Farelo de Soja" in ctx["descricao"]
+    assert "PED-2026-000006" in ctx["descricao"]
+    assert "FORNECEDOR LTDA" in ctx["descricao"]
+
+
+@pytest.mark.asyncio
+async def test_solicitar_pesagem_balanca_multiplos_itens_envia_lista_itens() -> None:
+    from operacional.routers.compras import SolicitarPesagemPedidoRequest, solicitar_pesagem_balanca
+
+    tenant_id = uuid.uuid4()
+    pedido_id = uuid.uuid4()
+    tenant = SimpleNamespace(id=tenant_id)
+    pedido = SimpleNamespace(
+        id=pedido_id,
+        tenant_id=tenant_id,
+        numero="PED-2026-000007",
+        fornecedor_nome="AGRO SUL",
+        status="ENVIADO",
+        peso_liquido_kg=None,
+        data_previsao_entrega=None,
+    )
+    item1 = SimpleNamespace(quantidade_solicitada=10.0, quantidade_recebida=0.0, peso_liquido_kg=None, unidade="TON")
+    item2 = SimpleNamespace(quantidade_solicitada=5.0, quantidade_recebida=0.0, peso_liquido_kg=None, unidade="TON")
+    rows = [
+        (item1, SimpleNamespace(nome="Milho Grão", codigo_interno="MG-1", sku=None)),
+        (item2, SimpleNamespace(nome="Farelo de Soja", codigo_interno=None, sku="FS-2")),
+    ]
+
+    session = AsyncMock()
+    session.add = MagicMock()
+    session.get.return_value = pedido
+    session.execute.side_effect = [
+        _ScalarListResult([]),
+        _ScalarListResult([item1, item2]),
+        SimpleNamespace(all=lambda: rows),
+    ]
+
+    mock_client = AsyncMock()
+    mock_client.create_order = AsyncMock(return_value={"id": "ord-100", "status": "ABERTA"})
+
+    with patch("integracoes.tara.service.resolve_client", AsyncMock(return_value=mock_client)):
+        await solicitar_pesagem_balanca(
+            pedido_id=pedido_id,
+            dados=SolicitarPesagemPedidoRequest(tipo_pesagem="DUPLA"),
+            tenant=tenant,
+            session=session,
+        )
+
+    ctx = mock_client.create_order.call_args.args[0]["contexto"]
+    assert ctx["produto_nome"] == "Milho Grão, Farelo de Soja"
+    assert len(ctx["itens"]) == 2
+    assert ctx["itens"][0]["produto_nome"] == "Milho Grão"
+    assert ctx["itens"][1]["produto_codigo"] == "FS-2"
+    assert "Milho Grão, Farelo de Soja" in ctx["descricao"]
+
+
+@pytest.mark.asyncio
+async def test_comercializacao_solicitar_pesagem_envia_produto_no_contexto() -> None:
+    from financeiro.comercializacao.router import solicitar_pesagem_balanca as solicitar_pesagem_venda
+
+    tenant_id = uuid.uuid4()
+    com_id = uuid.uuid4()
+    com = SimpleNamespace(id=com_id, numero_contrato="CTR-2026-10")
+    commodity = SimpleNamespace(nome="Soja em Grão", codigo="SOJA")
+    comprador = SimpleNamespace(nome="Trading Exportadora")
+
+    session = AsyncMock()
+    session.execute.return_value = SimpleNamespace(first=lambda: (com, commodity, comprador))
+
+    mock_client = AsyncMock()
+    mock_client.create_order = AsyncMock(return_value={"id": "ord-venda-1", "status": "ABERTA"})
+
+    with patch("integracoes.tara.service.resolve_client", AsyncMock(return_value=mock_client)):
+        res = await solicitar_pesagem_venda(comercializacao_id=com_id, session=session, tenant_id=tenant_id)
+
+    assert res["ordem_pesagem_id"] == "ord-venda-1"
+    payload = mock_client.create_order.call_args.args[0]
+    assert payload["natureza_operacao"] == "EXPEDICAO"
+    ctx = payload["contexto"]
+    assert ctx["produto_nome"] == "Soja em Grão"
+    assert ctx["produto_codigo"] == "SOJA"
+    assert "Soja em Grão" in ctx["descricao"]
+
+
+@pytest.mark.asyncio
+async def test_tem_pesagem_aberta_controla_retorno_e_libera_parcial() -> None:
+    tenant_id = uuid.uuid4()
+    pedido_id = uuid.uuid4()
+
+    session = AsyncMock()
+    svc = ComprasRecebimentoService(session, tenant_id)
+
+    # 1. Solicitada e ainda sem retorno -> bloqueada
+    session.execute.return_value = _ScalarListResult([
+        SimpleNamespace(tipo_evento="PESAGEM_SOLICITADA", item_pedido_id=None, metadata_json=None),
+    ])
+    assert await svc.tem_pesagem_aberta(pedido_id) is True
+
+    # 2. Retorno vinculado -> liberada para nova entrega parcial
+    session.execute.return_value = _ScalarListResult([
+        SimpleNamespace(tipo_evento="PESAGEM_SOLICITADA", item_pedido_id=None, metadata_json=None),
+        SimpleNamespace(tipo_evento="PESAGEM_VINCULADA", item_pedido_id=None, metadata_json=None),
+    ])
+    assert await svc.tem_pesagem_aberta(pedido_id) is False
+
+
+@pytest.mark.asyncio
+async def test_solicitar_pesagem_balanca_bloqueia_duplicidade_com_409() -> None:
+    from fastapi import HTTPException
+    from operacional.routers.compras import SolicitarPesagemPedidoRequest, solicitar_pesagem_balanca
+
+    tenant_id = uuid.uuid4()
+    pedido_id = uuid.uuid4()
+    tenant = SimpleNamespace(id=tenant_id)
+    pedido = SimpleNamespace(id=pedido_id, tenant_id=tenant_id, status="ENVIADO", peso_liquido_kg=None)
+
+    session = AsyncMock()
+    session.get.return_value = pedido
+    session.execute.side_effect = [
+        _ScalarListResult([
+            SimpleNamespace(tipo_evento="PESAGEM_SOLICITADA", item_pedido_id=None, metadata_json={"ordem_pesagem_id": "ord-1"}),
+        ]),
+        _ScalarListResult([
+            SimpleNamespace(quantidade_solicitada=10000.0, quantidade_recebida=0.0, peso_liquido_kg=None),
+        ]),
+    ]
+
+    with pytest.raises(HTTPException) as exc_info:
+        await solicitar_pesagem_balanca(
+            pedido_id=pedido_id,
+            dados=SolicitarPesagemPedidoRequest(tipo_pesagem="DUPLA"),
+            tenant=tenant,
+            session=session,
+        )
+    assert exc_info.value.status_code == 409
+
+
+@pytest.mark.asyncio
+async def test_validar_nova_solicitacao_pesagem_permite_multiplos_caminhoes_com_placa_e_valida_saldo() -> None:
+    tenant_id = uuid.uuid4()
+    pedido_id = uuid.uuid4()
+    pedido = SimpleNamespace(id=pedido_id, peso_liquido_kg=None)
+    item = SimpleNamespace(quantidade_solicitada=60000.0, quantidade_recebida=0.0, peso_liquido_kg=None)
+
+    session = AsyncMock()
+    svc = ComprasRecebimentoService(session, tenant_id)
+
+    # 1. Já existe placa ABC1D23 aberta com 30t -> permite outra placa DEF2E34 com 30t
+    session.execute.side_effect = [
+        _ScalarListResult([
+            SimpleNamespace(
+                tipo_evento="PESAGEM_SOLICITADA",
+                item_pedido_id=None,
+                metadata_json={"ordem_pesagem_id": "ord-1", "placa": "ABC1D23", "fracionado": True, "peso_previsto_kg": 30000.0},
+            )
+        ]),
+        _ScalarListResult([item]),
+    ]
+    await svc.validar_nova_solicitacao_pesagem(pedido, placa="DEF2E34", fracionado=True, peso_previsto_kg=30000.0)
+
+    # 2. Mesma placa ABC1D23 em aberto -> bloqueia
+    session.execute.side_effect = [
+        _ScalarListResult([
+            SimpleNamespace(
+                tipo_evento="PESAGEM_SOLICITADA",
+                item_pedido_id=None,
+                metadata_json={"ordem_pesagem_id": "ord-1", "placa": "ABC1D23", "fracionado": True, "peso_previsto_kg": 30000.0},
+            )
+        ]),
+        _ScalarListResult([item]),
+    ]
+    with pytest.raises(BusinessRuleError, match="placa ABC1D23"):
+        await svc.validar_nova_solicitacao_pesagem(pedido, placa="ABC1D23", fracionado=True, peso_previsto_kg=10000.0)
+
+    # 3. Soma dos pesos previstos excede saldo -> bloqueia
+    session.execute.side_effect = [
+        _ScalarListResult([
+            SimpleNamespace(
+                tipo_evento="PESAGEM_SOLICITADA",
+                item_pedido_id=None,
+                metadata_json={"ordem_pesagem_id": "ord-1", "placa": "ABC1D23", "fracionado": True, "peso_previsto_kg": 30000.0},
+            )
+        ]),
+        _ScalarListResult([item]),
+    ]
+    with pytest.raises(BusinessRuleError, match="excede o saldo pendente"):
+        await svc.validar_nova_solicitacao_pesagem(pedido, placa="XYZ9Z99", fracionado=True, peso_previsto_kg=35000.0)
+
+
+@pytest.mark.asyncio
+async def test_listar_fila_expedicao_omite_pedidos_somente_servico() -> None:
+    tenant_id = uuid.uuid4()
+    prod_servico_id = uuid.uuid4()
+    prod_fisico_id = uuid.uuid4()
+
+    pedido_servico = PedidoCompra(id=uuid.uuid4(), tenant_id=tenant_id, fornecedor_nome="Freteiro", status="ENVIADO")
+    pedido_fisico = PedidoCompra(id=uuid.uuid4(), tenant_id=tenant_id, fornecedor_nome="Agro", status="ENVIADO")
+
+    item_servico = ItemPedidoCompra(
+        id=uuid.uuid4(),
+        pedido_id=pedido_servico.id,
+        produto_id=prod_servico_id,
+        unidade="UN",
+        quantidade_solicitada=1.0,
+        quantidade_recebida=0.0,
+        status_item="PENDENTE",
+    )
+    item_fisico = ItemPedidoCompra(
+        id=uuid.uuid4(),
+        pedido_id=pedido_fisico.id,
+        produto_id=prod_fisico_id,
+        unidade="SC",
+        quantidade_solicitada=10.0,
+        quantidade_recebida=0.0,
+        status_item="PENDENTE",
+    )
+
+    session = AsyncMock()
+    session.execute.side_effect = [
+        _ScalarListResult([pedido_servico, pedido_fisico]),
+        _ScalarListResult([item_servico]),
+        _ScalarListResult([]),
+        _ScalarListResult([item_fisico]),
+        _ScalarListResult([]),
+    ]
+    session.get.side_effect = [
+        SimpleNamespace(id=prod_servico_id, nome="Frete", tipo="SERVICO"),
+        SimpleNamespace(id=prod_fisico_id, nome="Ureia", tipo="FERTILIZANTE"),
+    ]
+
+    svc = ComprasRecebimentoService(session, tenant_id)
+    fila = await svc.listar_fila_expedicao()
+
+    assert len(fila) == 1
+    assert fila[0]["id"] == pedido_fisico.id
+
+
+@pytest.mark.asyncio
+async def test_recusar_entrega_com_nf_origem_gera_pendencia_devolucao_fiscal() -> None:
+    from operacional.models.compras import DevolucaoFornecedor, ItemDevolucao
+
+    tenant_id = uuid.uuid4()
+    pedido_id = uuid.uuid4()
+    item_id = uuid.uuid4()
+    fornecedor_id = uuid.uuid4()
+    deposito_id = uuid.uuid4()
+
+    pedido = PedidoCompra(
+        id=pedido_id,
+        tenant_id=tenant_id,
+        fornecedor_id=fornecedor_id,
+        fornecedor_nome="Fornecedor A",
+        status="ENVIADO",
+    )
+    item = ItemPedidoCompra(
+        id=item_id,
+        pedido_id=pedido_id,
+        produto_id=uuid.uuid4(),
+        deposito_id=deposito_id,
+        unidade="SC",
+        quantidade_solicitada=50.0,
+        quantidade_recebida=0.0,
+        quantidade_recusada=0.0,
+        preco_estimado_unitario=120.0,
+        status_item="PENDENTE",
+    )
+
+    session = AsyncMock()
+    session.add = MagicMock()
+    session.get.side_effect = [pedido, item]
+
+    svc = ComprasRecebimentoService(session, tenant_id)
+    req = RecusaEntregaRequest(
+        itens=[RecusaEntregaItem(item_pedido_id=item_id, quantidade_recusada=5.0, motivo="AVARIA")],
+        exige_nf_devolucao=True,
+        numero_nf_origem="000123",
+        chave_nfe_origem="35261200000000000000550010000001231000001231",
+    )
+    await svc.recusar_entrega(pedido_id, req)
+
+    devs = [c.args[0] for c in session.add.call_args_list if isinstance(c.args[0], DevolucaoFornecedor)]
+    itens_dev = [c.args[0] for c in session.add.call_args_list if isinstance(c.args[0], ItemDevolucao)]
+    assert len(devs) == 1
+    assert devs[0].status == "PENDENTE_NF"
+    assert devs[0].tipo_origem == "RECUSA_PARCIAL_NF"
+    assert devs[0].chave_nfe_origem == "35261200000000000000550010000001231000001231"
+    assert len(itens_dev) == 1
+    assert itens_dev[0].quantidade == 5.0
+
+
+@pytest.mark.asyncio
+async def test_registrar_nf_devolucao_conclui_pendencia_fiscal() -> None:
+    from operacional.models.compras import DevolucaoFornecedor
+    from operacional.schemas.compras import DevolucaoRegistrarNfRequest
+
+    tenant_id = uuid.uuid4()
+    dev_id = uuid.uuid4()
+    pedido_id = uuid.uuid4()
+    dev = DevolucaoFornecedor(
+        id=dev_id,
+        tenant_id=tenant_id,
+        fornecedor_id=uuid.uuid4(),
+        pedido_id=pedido_id,
+        motivo="AVARIA",
+        status="PENDENTE_NF",
+        tipo_origem="RECUSA_PARCIAL_NF",
+    )
+
+    session = AsyncMock()
+    session.add = MagicMock()
+    session.get.return_value = dev
+
+    svc = ComprasRecebimentoService(session, tenant_id)
+    res = await svc.registrar_nf_devolucao(
+        dev_id,
+        DevolucaoRegistrarNfRequest(
+            numero_nf_devolucao="999001",
+            chave_nfe_devolucao="35261200000000000000550010009990011009990011",
+        ),
+    )
+
+    assert res.numero_nf_devolucao == "999001"
+    assert res.chave_nfe_devolucao == "35261200000000000000550010009990011009990011"
+    assert res.status == "CONCLUIDA"
+    eventos = [c.args[0] for c in session.add.call_args_list if isinstance(c.args[0], RecebimentoEvento)]
+    assert len(eventos) == 1
+    assert eventos[0].motivo == "NF_DEVOLUCAO_REGISTRADA"

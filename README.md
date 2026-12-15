@@ -13,6 +13,8 @@ Utilize português (pt-BR) para documentos e interações com o usuário, com ac
 
 > A fonte oficial do frontend web é `apps/web/`. O backend principal fica em `services/api` e os contratos compartilhados em `packages/`.
 
+Sempre que for necessário apresenta uma informação que a origem seja o ID, a informação que deve ser apresentada deve ser nome ou descrição, nunca do GUID.
+
 ## Documentação operacional
 
 - Deploy em produção: [runbook oficial](docs/operations/DEEPFARMS-RUNBOOK-DEPLOY-HOSTINGER.md) e [procedimentos manuais e limpeza da VPS](docs/operations/deploy-producao-manual.md).

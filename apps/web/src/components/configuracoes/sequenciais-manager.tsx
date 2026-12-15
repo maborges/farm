@@ -218,11 +218,6 @@ export function SequenciaisManager({ initialData }: { initialData?: SequencialCo
 
   return (
     <div className="space-y-3">
-      <p className="text-sm text-muted-foreground">
-        Código de referência legível gerado automaticamente para comunicação com fornecedores/clientes
-        (ex: <span className="font-mono">PED-2026-000123</span>). A aplicação define um padrão, mas
-        cada fazenda pode personalizar o prefixo, a quantidade de dígitos e se a numeração reinicia por ano.
-      </p>
 
       <DataTable
         data={configs}

@@ -5,7 +5,7 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { SafraContextBanner } from "@/components/agricola/safra-context-banner";
 import { apiFetch } from "@/lib/api";
 import {
-  ShoppingBag, Search, Filter, MoreHorizontal,
+  AlertCircle, ShoppingBag, Search, Filter, MoreHorizontal,
   CheckCircle2, XCircle, Clock, Truck, Ban, ShieldCheck,
   Package, Warehouse, Calendar,
   DollarSign, Download, Pencil, CreditCard,
@@ -16,6 +16,7 @@ import { EmptyState } from "@/components/shared/empty-state";
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
@@ -31,6 +32,7 @@ import { format } from "date-fns";
 import { useState } from "react";
 import { cn } from "@/lib/utils";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -46,6 +48,7 @@ import { ReceberPedidoDrawer } from "@/components/compras/ReceberPedidoDrawer";
 interface ItemPedido {
   id: string;
   produto_nome?: string | null;
+  produto_tipo?: string | null;
   deposito_id?: string | null;
   deposito_nome?: string | null;
   quantidade_solicitada: number;
@@ -113,6 +116,23 @@ function getEntregaLabel(pedido: Pedido) {
   return "Depósito vinculado ao pedido";
 }
 
+interface DevolucaoPendenteNf {
+  id: string;
+  fornecedor_nome?: string | null;
+  pedido_numero?: string | null;
+  data_devolucao: string;
+  motivo: string;
+  status: string;
+  tipo_origem: string;
+  chave_nfe_origem?: string | null;
+  observacoes?: string | null;
+  itens: Array<{
+    id: string;
+    produto_nome?: string | null;
+    quantidade: number;
+  }>;
+}
+
 const statusConfig = {
   ABERTO: { label: "Aberto", color: "bg-blue-100 text-blue-700 border-blue-200", icon: Clock },
   ENVIADO: { label: "Aguardando Confirmação", color: "bg-purple-100 text-purple-700 border-purple-200", icon: Truck },
@@ -173,7 +193,15 @@ export function PedidosClient({ initialData }: { initialData: Pedido[] }) {
     open: boolean;
     pedidoId: string | null;
     dataPrevisao: string;
-  }>({ open: false, pedidoId: null, dataPrevisao: "" });
+    placa: string;
+    pesoPrevistoKg: string;
+    fracionado: boolean;
+  }>({ open: false, pedidoId: null, dataPrevisao: "", placa: "", pesoPrevistoKg: "", fracionado: false });
+  const [devolucoesNfDialogOpen, setDevolucoesNfDialogOpen] = useState(false);
+  const [nfDevolucaoInputs, setNfDevolucaoInputs] = useState<
+    Record<string, { numero: string; chave: string; data: string }>
+  >({});
+  const router = useRouter();
   const queryClient = useQueryClient();
   const menuItemClass = "gap-2 text-xs";
   const menuIconClass = "size-4 shrink-0";
@@ -183,6 +211,38 @@ export function PedidosClient({ initialData }: { initialData: Pedido[] }) {
     queryFn: () => apiFetch(`/compras/pedidos`),
     initialData,
     staleTime: 30_000,
+  });
+
+  const { data: devolucoesPendentesNf = [] } = useQuery<DevolucaoPendenteNf[]>({
+    queryKey: ["compras-devolucoes-pendentes"],
+    queryFn: () => apiFetch<DevolucaoPendenteNf[]>("/compras/devolucoes?pendente_nf=true"),
+  });
+
+  const registrarNfDevolucaoMutation = useMutation({
+    mutationFn: ({
+      id,
+      numero,
+      chave,
+      data,
+    }: {
+      id: string;
+      numero: string;
+      chave?: string;
+      data?: string;
+    }) =>
+      apiFetch(`/compras/devolucoes/${id}/registrar-nf`, {
+        method: "PATCH",
+        body: JSON.stringify({
+          numero_nf_devolucao: numero,
+          chave_nfe_devolucao: chave?.trim() || undefined,
+          data_emissao_nf_devolucao: data ? new Date(data).toISOString() : undefined,
+        }),
+      }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["compras-devolucoes-pendentes"] });
+      toast.success("NF-e de devolução registrada!");
+    },
+    onError: (e: unknown) => toast.error(e instanceof Error ? e.message : "Falha ao registrar NF-e de devolução."),
   });
 
   const updateStatusMutation = useMutation({
@@ -208,20 +268,52 @@ export function PedidosClient({ initialData }: { initialData: Pedido[] }) {
   });
 
   const solicitarPesagemMutation = useMutation({
-    mutationFn: ({ id, dataPrevisao }: { id: string; dataPrevisao?: string }) =>
+    mutationFn: ({
+      id,
+      dataPrevisao,
+      placa,
+      pesoPrevistoKg,
+      fracionado,
+    }: {
+      id: string;
+      dataPrevisao?: string;
+      placa?: string;
+      pesoPrevistoKg?: number;
+      fracionado?: boolean;
+    }) =>
       apiFetch(`/compras/pedidos/${id}/solicitar-pesagem-balanca`, {
         method: "POST",
         body: JSON.stringify({
           tipo_pesagem: "DUPLA",
           data_previsao_entrega: dataPrevisao ? new Date(dataPrevisao).toISOString() : undefined,
+          placa: placa?.trim() || undefined,
+          peso_previsto_kg: pesoPrevistoKg,
+          fracionado: Boolean(fracionado),
         }),
       }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["compras-pedidos"] });
       toast.success("Pesagem solicitada à balança!");
-      setPesagemDialog({ open: false, pedidoId: null, dataPrevisao: "" });
+      setPesagemDialog({ open: false, pedidoId: null, dataPrevisao: "", placa: "", pesoPrevistoKg: "", fracionado: false });
     },
     onError: (e: unknown) => toast.error(e instanceof Error ? e.message : "Falha ao solicitar pesagem."),
+  });
+
+  const cancelarPesagemMutation = useMutation({
+    mutationFn: (id: string) =>
+      apiFetch<{ ordens_canceladas: string[] }>(`/compras/pedidos/${id}/cancelar-pesagem`, {
+        method: "POST",
+        body: JSON.stringify({ motivo: "Cancelamento manual pelo usuário" }),
+      }),
+    onSuccess: (res) => {
+      queryClient.invalidateQueries({ queryKey: ["compras-pedidos"] });
+      if (res.ordens_canceladas?.length) {
+        toast.success(`${res.ordens_canceladas.length} solicitação(ões) de pesagem cancelada(s).`);
+      } else {
+        toast.info("Nenhuma solicitação de pesagem em aberto encontrada para este pedido.");
+      }
+    },
+    onError: (e: unknown) => toast.error(e instanceof Error ? e.message : "Falha ao cancelar pesagem."),
   });
 
   const estornarRecebimentoMutation = useMutation({
@@ -356,12 +448,23 @@ export function PedidosClient({ initialData }: { initialData: Pedido[] }) {
           { label: "Pedidos" }
         ]}
         actions={
-          <Button asChild variant="outline" size="sm">
-            <Link href="/suprimentos/compras/solicitacoes">
-              <ArrowLeft data-icon="inline-start" className="size-3.5" />
-              Solicitações
-            </Link>
-          </Button>
+          <div className="flex items-center gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => setDevolucoesNfDialogOpen(true)}
+            >
+              <AlertCircle data-icon="inline-start" className="size-3.5 text-amber-600" />
+              NF-e Devolução Pendente ({devolucoesPendentesNf.length})
+            </Button>
+            <Button asChild variant="outline" size="sm">
+              <Link href="/suprimentos/compras/solicitacoes">
+                <ArrowLeft data-icon="inline-start" className="size-3.5" />
+                Solicitações
+              </Link>
+            </Button>
+          </div>
         }
       />
 
@@ -475,6 +578,8 @@ export function PedidosClient({ initialData }: { initialData: Pedido[] }) {
           const itemLabel = getItemLabel(pedido);
           const quantidadeLabel = getQuantidadeLabel(pedido);
           const entregaLabel = getEntregaLabel(pedido);
+          const isSomenteServico =
+            pedido.itens.length > 0 && pedido.itens.every((i) => i.produto_tipo === "SERVICO");
           return (
             <Card key={pedido.id} className="rounded-sm shadow-sm hover:shadow-md transition-shadow overflow-hidden">
               <CardHeader className="border-b">
@@ -525,13 +630,24 @@ export function PedidosClient({ initialData }: { initialData: Pedido[] }) {
                         {!["ABERTO", "ENVIADO"].includes(pedido.status) &&
                           `Enviar ao Fornecedor (pedido já está ${statusConfig[pedido.status].label.toLowerCase()})`}
                       </DropdownMenuItem>
-                      <DropdownMenuItem
-                        className={cn(menuItemClass, "text-emerald-600")}
-                        onClick={() => setReceberDrawer({ open: true, pedidoId: pedido.id })}
-                        disabled={["RECEBIDO", "CANCELADO", "RECUSADO_FORNECEDOR"].includes(pedido.status)}
-                      >
-                        <CheckCircle2 data-icon="inline-start" className={cn(menuIconClass, "text-emerald-600")} /> Confirmar Recebimento
-                      </DropdownMenuItem>
+                      {isSomenteServico ? (
+                        <DropdownMenuItem
+                          className={cn(menuItemClass, "text-emerald-600")}
+                          onClick={() => setReceberDrawer({ open: true, pedidoId: pedido.id })}
+                          disabled={["RECEBIDO", "CANCELADO", "RECUSADO_FORNECEDOR"].includes(pedido.status)}
+                        >
+                          <CheckCircle2 data-icon="inline-start" className={cn(menuIconClass, "text-emerald-600")} />
+                          Confirmar Recebimento (Serviço)
+                        </DropdownMenuItem>
+                      ) : (
+                        <DropdownMenuItem
+                          className={cn(menuItemClass, "text-emerald-600")}
+                          onClick={() => router.push("/suprimentos/recebimentos")}
+                        >
+                          <Package data-icon="inline-start" className={cn(menuIconClass, "text-emerald-600")} />
+                          Conferir na Expedição
+                        </DropdownMenuItem>
+                      )}
                       {pedido.status === "RECEBIDO_PARCIAL" && (
                         <DropdownMenuItem
                           className={cn(menuItemClass, "text-amber-600")}
@@ -577,15 +693,36 @@ export function PedidosClient({ initialData }: { initialData: Pedido[] }) {
                       )}
                       <DropdownMenuItem
                         className={cn(menuItemClass, "text-blue-600")}
-                        onClick={() => setPesagemDialog({ open: true, pedidoId: pedido.id, dataPrevisao: "" })}
+                        onClick={() =>
+                          setPesagemDialog({
+                            open: true,
+                            pedidoId: pedido.id,
+                            dataPrevisao: "",
+                            placa: "",
+                            pesoPrevistoKg: "",
+                            fracionado: false,
+                          })
+                        }
                         disabled={
-                          ["CANCELADO", "RECUSADO_FORNECEDOR"].includes(pedido.status) ||
-                          pedido.peso_liquido_kg != null ||
+                          ["RECEBIDO", "CANCELADO", "RECUSADO_FORNECEDOR"].includes(pedido.status) ||
                           solicitarPesagemMutation.isPending
                         }
                       >
                         <Scale data-icon="inline-start" className={cn(menuIconClass, "text-blue-600")} />
-                        {pedido.peso_liquido_kg != null ? "Pesagem já registrada" : "Solicitar Pesagem"}
+                        {pedido.status === "RECEBIDO_PARCIAL"
+                          ? "Solicitar Nova Pesagem (Parcial)"
+                          : "Solicitar Pesagem"}
+                      </DropdownMenuItem>
+                      <DropdownMenuItem
+                        className={cn(menuItemClass, "text-amber-600")}
+                        onClick={() => cancelarPesagemMutation.mutate(pedido.id)}
+                        disabled={
+                          ["RECEBIDO", "CANCELADO", "RECUSADO_FORNECEDOR"].includes(pedido.status) ||
+                          cancelarPesagemMutation.isPending
+                        }
+                      >
+                        <RotateCcw data-icon="inline-start" className={cn(menuIconClass, "text-amber-600")} />
+                        Cancelar Pesagem em Aberto
                       </DropdownMenuItem>
                       <DropdownMenuSeparator />
                       <DropdownMenuItem className={menuItemClass} onClick={() => handleDownloadPdf(pedido)}>
@@ -917,44 +1054,57 @@ export function PedidosClient({ initialData }: { initialData: Pedido[] }) {
         open={encerrarSaldoDialog.open}
         onOpenChange={(open) => !open && setEncerrarSaldoDialog({ open: false, pedidoId: null, motivo: "" })}
       >
-        <DialogContent className="sm:max-w-md rounded-sm">
-          <DialogHeader>
-            <DialogTitle>Encerrar saldo restante?</DialogTitle>
-            <DialogDescription>
-              Os itens parciais serão marcados como encerrados e o pedido não receberá novas entregas.
-            </DialogDescription>
-          </DialogHeader>
-          <Input
-            className="h-8 rounded-sm text-xs"
-            placeholder="Motivo do encerramento (ex: fornecedor não entregará o restante)"
-            value={encerrarSaldoDialog.motivo}
-            onChange={(e) => setEncerrarSaldoDialog((d) => ({ ...d, motivo: e.target.value }))}
-          />
-          <DialogFooter>
-            <Button
-              type="button"
-              size="sm"
-              variant="outline"
-              onClick={() => setEncerrarSaldoDialog({ open: false, pedidoId: null, motivo: "" })}
-            >
-              Cancelar
-            </Button>
-            <Button
-              type="button"
-              size="sm"
-              variant="outline"
-              disabled={encerrarSaldoDialog.motivo.trim().length < 3 || encerrarSaldoMutation.isPending}
-              onClick={() =>
-                encerrarSaldoDialog.pedidoId &&
+        <DialogContent className="max-w-md p-0">
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (encerrarSaldoDialog.pedidoId && encerrarSaldoDialog.motivo.trim().length >= 3) {
                 encerrarSaldoMutation.mutate({
                   id: encerrarSaldoDialog.pedidoId,
                   motivo: encerrarSaldoDialog.motivo.trim(),
-                })
+                });
               }
-            >
-              Confirmar Encerramento
-            </Button>
-          </DialogFooter>
+            }}
+          >
+            <DialogHeader>
+              <DialogTitle>Encerrar saldo restante?</DialogTitle>
+              <DialogDescription>
+                Os itens parciais serão marcados como encerrados e o pedido não receberá novas entregas.
+              </DialogDescription>
+            </DialogHeader>
+            <DialogBody className="space-y-1.5">
+              <Label className="text-xs font-medium">Motivo do encerramento *</Label>
+              <Input
+                className="h-8 rounded-sm text-xs"
+                placeholder="Ex: fornecedor não entregará o restante"
+                value={encerrarSaldoDialog.motivo}
+                onChange={(e) => setEncerrarSaldoDialog((d) => ({ ...d, motivo: e.target.value }))}
+              />
+            </DialogBody>
+            <DialogFooter>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={() => setEncerrarSaldoDialog({ open: false, pedidoId: null, motivo: "" })}
+              >
+                Cancelar
+              </Button>
+              <Button
+                type="submit"
+                size="sm"
+                variant="outline"
+                disabled={encerrarSaldoDialog.motivo.trim().length < 3 || encerrarSaldoMutation.isPending}
+              >
+                {encerrarSaldoMutation.isPending ? (
+                  <Loader2 data-icon="inline-start" className="size-3.5 animate-spin" />
+                ) : (
+                  <CheckCircle2 data-icon="inline-start" className="size-3.5" />
+                )}
+                Confirmar Encerramento
+              </Button>
+            </DialogFooter>
+          </form>
         </DialogContent>
       </Dialog>
 
@@ -964,92 +1114,283 @@ export function PedidosClient({ initialData }: { initialData: Pedido[] }) {
           !open && setFechamentoFiscalDialog({ open: false, pedidoId: null, recebimentoId: null, numeroNf: "" })
         }
       >
-        <DialogContent className="sm:max-w-md rounded-sm">
-          <DialogHeader>
-            <DialogTitle>Fechamento Fiscal do Recebimento</DialogTitle>
-            <DialogDescription>
-              Confirme o número da Nota Fiscal para validar o recebimento da expedição e gerar a despesa no Financeiro.
-            </DialogDescription>
-          </DialogHeader>
-          <Input
-            className="h-8 rounded-sm text-xs"
-            placeholder="Número da NF"
-            value={fechamentoFiscalDialog.numeroNf}
-            onChange={(e) => setFechamentoFiscalDialog((d) => ({ ...d, numeroNf: e.target.value }))}
-          />
-          <DialogFooter>
-            <Button
-              type="button"
-              size="sm"
-              variant="outline"
-              onClick={() =>
-                setFechamentoFiscalDialog({ open: false, pedidoId: null, recebimentoId: null, numeroNf: "" })
-              }
-            >
-              Cancelar
-            </Button>
-            <Button
-              type="button"
-              size="sm"
-              variant="outline"
-              disabled={fecharFiscalMutation.isPending}
-              onClick={() =>
-                fechamentoFiscalDialog.recebimentoId &&
+        <DialogContent className="max-w-md p-0">
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (fechamentoFiscalDialog.recebimentoId) {
                 fecharFiscalMutation.mutate({
                   recebimentoId: fechamentoFiscalDialog.recebimentoId,
                   numeroNf: fechamentoFiscalDialog.numeroNf,
-                })
+                });
               }
-            >
-              Concluir Fechamento Fiscal
-            </Button>
-          </DialogFooter>
+            }}
+          >
+            <DialogHeader>
+              <DialogTitle>Fechamento Fiscal do Recebimento</DialogTitle>
+              <DialogDescription>
+                Confirme o número da Nota Fiscal para validar o recebimento da expedição e gerar a despesa no Financeiro.
+              </DialogDescription>
+            </DialogHeader>
+            <DialogBody className="space-y-1.5">
+              <Label className="text-xs font-medium">Número da NF</Label>
+              <Input
+                className="h-8 rounded-sm text-xs"
+                placeholder="Ex: 00012345"
+                value={fechamentoFiscalDialog.numeroNf}
+                onChange={(e) => setFechamentoFiscalDialog((d) => ({ ...d, numeroNf: e.target.value }))}
+              />
+            </DialogBody>
+            <DialogFooter>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={() =>
+                  setFechamentoFiscalDialog({ open: false, pedidoId: null, recebimentoId: null, numeroNf: "" })
+                }
+              >
+                Cancelar
+              </Button>
+              <Button
+                type="submit"
+                size="sm"
+                variant="outline"
+                disabled={fecharFiscalMutation.isPending}
+              >
+                {fecharFiscalMutation.isPending ? (
+                  <Loader2 data-icon="inline-start" className="size-3.5 animate-spin" />
+                ) : (
+                  <CheckCircle2 data-icon="inline-start" className="size-3.5" />
+                )}
+                Concluir Fechamento Fiscal
+              </Button>
+            </DialogFooter>
+          </form>
         </DialogContent>
       </Dialog>
 
       <Dialog
         open={pesagemDialog.open}
-        onOpenChange={(open) => !open && setPesagemDialog({ open: false, pedidoId: null, dataPrevisao: "" })}
+        onOpenChange={(open) =>
+          !open &&
+          setPesagemDialog({
+            open: false,
+            pedidoId: null,
+            dataPrevisao: "",
+            placa: "",
+            pesoPrevistoKg: "",
+            fracionado: false,
+          })
+        }
       >
-        <DialogContent className="sm:max-w-md rounded-sm">
-          <DialogHeader>
-            <DialogTitle>Solicitar Pesagem na Balança</DialogTitle>
-            <DialogDescription>
-              Informe opcionalmente a data e hora prevista de chegada da carga para organizar a fila da balança e expedição.
-            </DialogDescription>
-          </DialogHeader>
-          <div className="space-y-1">
-            <Label className="text-xs font-medium">Previsão de chegada (opcional)</Label>
-            <Input
-              type="datetime-local"
-              className="h-8 rounded-sm text-xs"
-              value={pesagemDialog.dataPrevisao}
-              onChange={(e) => setPesagemDialog((d) => ({ ...d, dataPrevisao: e.target.value }))}
-            />
-          </div>
-          <DialogFooter>
-            <Button
-              type="button"
-              size="sm"
-              variant="outline"
-              onClick={() => setPesagemDialog({ open: false, pedidoId: null, dataPrevisao: "" })}
-            >
-              Cancelar
-            </Button>
-            <Button
-              type="button"
-              size="sm"
-              variant="outline"
-              disabled={solicitarPesagemMutation.isPending}
-              onClick={() =>
-                pesagemDialog.pedidoId &&
+        <DialogContent className="max-w-md p-0">
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (pesagemDialog.pedidoId) {
                 solicitarPesagemMutation.mutate({
                   id: pesagemDialog.pedidoId,
                   dataPrevisao: pesagemDialog.dataPrevisao || undefined,
-                })
+                  placa: pesagemDialog.placa || undefined,
+                  pesoPrevistoKg: pesagemDialog.pesoPrevistoKg
+                    ? parseFloat(pesagemDialog.pesoPrevistoKg)
+                    : undefined,
+                  fracionado: pesagemDialog.fracionado,
+                });
               }
-            >
-              Confirmar Solicitação
+            }}
+          >
+            <DialogHeader>
+              <DialogTitle>Solicitar Pesagem na Balança</DialogTitle>
+              <DialogDescription>
+                Informe opcionalmente previsão de chegada, placa ou marque carga fracionada para programar múltiplos veículos.
+              </DialogDescription>
+            </DialogHeader>
+            <DialogBody className="space-y-3">
+              <div className="space-y-1.5">
+                <Label className="text-xs font-medium">Previsão de chegada (opcional)</Label>
+                <Input
+                  type="datetime-local"
+                  className="h-8 rounded-sm text-xs"
+                  value={pesagemDialog.dataPrevisao}
+                  onChange={(e) => setPesagemDialog((d) => ({ ...d, dataPrevisao: e.target.value }))}
+                />
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div className="space-y-1.5">
+                  <Label className="text-xs font-medium">Placa do veículo (opcional)</Label>
+                  <Input
+                    className="h-8 rounded-sm text-xs uppercase"
+                    placeholder="Ex: ABC1D23"
+                    value={pesagemDialog.placa}
+                    onChange={(e) => setPesagemDialog((d) => ({ ...d, placa: e.target.value }))}
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label className="text-xs font-medium">Peso previsto kg (opcional)</Label>
+                  <Input
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    className="h-8 rounded-sm text-xs"
+                    placeholder="Ex: 30000"
+                    value={pesagemDialog.pesoPrevistoKg}
+                    onChange={(e) => setPesagemDialog((d) => ({ ...d, pesoPrevistoKg: e.target.value }))}
+                  />
+                </div>
+              </div>
+              <div className="flex items-center gap-2 pt-1">
+                <Checkbox
+                  id="pesagem-carga-fracionada"
+                  checked={pesagemDialog.fracionado}
+                  onCheckedChange={(checked) =>
+                    setPesagemDialog((d) => ({ ...d, fracionado: checked === true }))
+                  }
+                />
+                <Label htmlFor="pesagem-carga-fracionada" className="text-xs font-normal cursor-pointer">
+                  Carga fracionada (permite programar múltiplos caminhões para este pedido)
+                </Label>
+              </div>
+            </DialogBody>
+            <DialogFooter>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={() =>
+                  setPesagemDialog({
+                    open: false,
+                    pedidoId: null,
+                    dataPrevisao: "",
+                    placa: "",
+                    pesoPrevistoKg: "",
+                    fracionado: false,
+                  })
+                }
+              >
+                Cancelar
+              </Button>
+              <Button
+                type="submit"
+                size="sm"
+                variant="outline"
+                disabled={solicitarPesagemMutation.isPending}
+              >
+                {solicitarPesagemMutation.isPending ? (
+                  <Loader2 data-icon="inline-start" className="size-3.5 animate-spin" />
+                ) : (
+                  <Scale data-icon="inline-start" className="size-3.5" />
+                )}
+                Confirmar Solicitação
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={devolucoesNfDialogOpen} onOpenChange={setDevolucoesNfDialogOpen}>
+        <DialogContent className="max-w-xl p-0">
+          <DialogHeader>
+            <DialogTitle>Pendências de NF-e de Devolução</DialogTitle>
+            <DialogDescription>
+              Itens recusados ou devolvidos aguardando o registro da NF-e de devolução emitida em seu emissor fiscal.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogBody className="max-h-[60vh] overflow-y-auto space-y-3">
+            {devolucoesPendentesNf.length === 0 ? (
+              <p className="text-xs text-muted-foreground text-center py-6">
+                Nenhuma pendência de NF-e de devolução no momento.
+              </p>
+            ) : (
+              devolucoesPendentesNf.map((dev) => {
+                const draft = nfDevolucaoInputs[dev.id] || { numero: "", chave: "", data: "" };
+                return (
+                  <div key={dev.id} className="rounded-sm border p-3 space-y-2.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="text-xs font-semibold">
+                        {dev.pedido_numero || "Pedido"} · {dev.fornecedor_nome || "Fornecedor"}
+                      </div>
+                      <Badge variant="outline" className="rounded-sm text-[10px]">
+                        {dev.tipo_origem === "RECUSA_PARCIAL_NF" ? "Recusa em NF" : "Devolução pós-entrada"} · {dev.motivo}
+                      </Badge>
+                    </div>
+                    {dev.itens.length > 0 && (
+                      <div className="text-[11px] text-muted-foreground space-y-0.5">
+                        {dev.itens.map((it) => (
+                          <div key={it.id}>
+                            • {it.produto_nome || "Produto"} — Qtd: {it.quantidade}
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                    {dev.chave_nfe_origem && (
+                      <div className="text-[10px] font-mono text-muted-foreground">
+                        NF origem: {dev.chave_nfe_origem}
+                      </div>
+                    )}
+                    <div className="grid grid-cols-3 gap-2">
+                      <Input
+                        className="h-8 rounded-sm text-xs"
+                        placeholder="Nº NF-e devolução *"
+                        value={draft.numero}
+                        onChange={(e) =>
+                          setNfDevolucaoInputs((prev) => ({
+                            ...prev,
+                            [dev.id]: { ...draft, numero: e.target.value },
+                          }))
+                        }
+                      />
+                      <Input
+                        className="h-8 rounded-sm text-xs"
+                        placeholder="Chave NF-e (opcional)"
+                        value={draft.chave}
+                        onChange={(e) =>
+                          setNfDevolucaoInputs((prev) => ({
+                            ...prev,
+                            [dev.id]: { ...draft, chave: e.target.value },
+                          }))
+                        }
+                      />
+                      <Input
+                        type="date"
+                        className="h-8 rounded-sm text-xs"
+                        value={draft.data}
+                        onChange={(e) =>
+                          setNfDevolucaoInputs((prev) => ({
+                            ...prev,
+                            [dev.id]: { ...draft, data: e.target.value },
+                          }))
+                        }
+                      />
+                    </div>
+                    <div className="flex justify-end">
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        disabled={!draft.numero.trim() || registrarNfDevolucaoMutation.isPending}
+                        onClick={() =>
+                          registrarNfDevolucaoMutation.mutate({
+                            id: dev.id,
+                            numero: draft.numero.trim(),
+                            chave: draft.chave,
+                            data: draft.data,
+                          })
+                        }
+                      >
+                        <Save data-icon="inline-start" className="size-3.5" />
+                        Registrar NF-e
+                      </Button>
+                    </div>
+                  </div>
+                );
+              })
+            )}
+          </DialogBody>
+          <DialogFooter>
+            <Button type="button" size="sm" variant="outline" onClick={() => setDevolucoesNfDialogOpen(false)}>
+              Fechar
             </Button>
           </DialogFooter>
         </DialogContent>

@@ -16,6 +16,7 @@ import {
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
@@ -115,6 +116,9 @@ export function ReceberPedidoDrawer({
   const [justificativaDivergencia, setJustificativaDivergencia] = useState("");
   const [linhas, setLinhas] = useState<LinhaRecebimento[]>([]);
   const [linhasRecusa, setLinhasRecusa] = useState<LinhaRecusa[]>([]);
+  const [exigeNfDevolucao, setExigeNfDevolucao] = useState(false);
+  const [numeroNfOrigemRecusa, setNumeroNfOrigemRecusa] = useState("");
+  const [chaveNfOrigemRecusa, setChaveNfOrigemRecusa] = useState("");
 
   const { data: eventos = [], isLoading: loadingEventos } = useQuery<EventoRecebimento[]>({
     queryKey: ["compras-eventos-recebimento", pedido?.id],
@@ -170,6 +174,7 @@ export function ReceberPedidoDrawer({
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["compras-pedidos"] });
       queryClient.invalidateQueries({ queryKey: ["expedicao-fila"] });
+      queryClient.invalidateQueries({ queryKey: ["compras-devolucoes-pendentes"] });
       queryClient.invalidateQueries({ queryKey: ["compras-eventos-recebimento", pedido?.id] });
       toast.success("Previsão de chegada atualizada!");
     },
@@ -183,6 +188,9 @@ export function ReceberPedidoDrawer({
     setAbaAtiva("conferencia");
     setNumeroNf("");
     setChaveNfe("");
+    setExigeNfDevolucao(false);
+    setNumeroNfOrigemRecusa("");
+    setChaveNfOrigemRecusa("");
     setPrevisaoChegada(
       pedido.data_previsao_entrega
         ? new Date(pedido.data_previsao_entrega).toISOString().slice(0, 16)
@@ -221,6 +229,7 @@ export function ReceberPedidoDrawer({
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["compras-pedidos"] });
       queryClient.invalidateQueries({ queryKey: ["expedicao-fila"] });
+      queryClient.invalidateQueries({ queryKey: ["compras-devolucoes-pendentes"] });
       queryClient.invalidateQueries({ queryKey: ["compras-eventos-recebimento", pedido?.id] });
       toast.success(
         modo === "expedicao"
@@ -243,6 +252,7 @@ export function ReceberPedidoDrawer({
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["compras-pedidos"] });
       queryClient.invalidateQueries({ queryKey: ["expedicao-fila"] });
+      queryClient.invalidateQueries({ queryKey: ["compras-devolucoes-pendentes"] });
       queryClient.invalidateQueries({ queryKey: ["compras-eventos-recebimento", pedido?.id] });
       toast.success("Recusa de entrega registrada sem movimentação de estoque.");
       onOpenChange(false);
@@ -324,19 +334,24 @@ export function ReceberPedidoDrawer({
 
     recusarMutation.mutate({
       id: pedido.id,
-      body: { itens: itensRecusados },
+      body: {
+        itens: itensRecusados,
+        exige_nf_devolucao: exigeNfDevolucao,
+        numero_nf_origem: numeroNfOrigemRecusa.trim() || undefined,
+        chave_nfe_origem: chaveNfOrigemRecusa.trim() || undefined,
+      },
     });
   };
 
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent className="w-full sm:max-w-lg flex flex-col">
-        <SheetHeader>
-          <SheetTitle className="flex items-center gap-2">
+      <SheetContent side="right" className="flex w-full flex-col gap-0 p-0 sm:max-w-xl">
+        <SheetHeader className="border-b px-5 py-4 pr-10">
+          <SheetTitle className="flex items-center gap-2 text-base">
             <PackageCheck className="size-4 text-emerald-600" />
             {modo === "expedicao" ? "Conferência da Expedição" : "Receber Pedido"} {pedido.numero || ""}
           </SheetTitle>
-          <SheetDescription>
+          <SheetDescription className="text-xs">
             {pedido.fornecedor_nome} — depósito {pedido.deposito_nome || "padrão"}
           </SheetDescription>
         </SheetHeader>
@@ -344,17 +359,19 @@ export function ReceberPedidoDrawer({
         <Tabs
           value={abaAtiva}
           onValueChange={(v) => setAbaAtiva(v as "conferencia" | "recusa" | "eventos")}
-          className="flex-1 flex flex-col min-h-0 px-4"
+          className="flex-1 flex flex-col min-h-0 gap-0"
         >
-          <TabsList className="grid grid-cols-3 w-full rounded-sm h-8">
-            <TabsTrigger value="conferencia" className="text-xs rounded-sm">Conferência</TabsTrigger>
-            <TabsTrigger value="recusa" className="text-xs rounded-sm">Recusar Entrega</TabsTrigger>
-            <TabsTrigger value="eventos" className="text-xs rounded-sm">Eventos</TabsTrigger>
-          </TabsList>
+          <div className="border-b px-5 py-2.5 bg-muted/20">
+            <TabsList className="grid grid-cols-3 w-full rounded-sm h-8">
+              <TabsTrigger value="conferencia" className="text-xs rounded-sm">Conferência</TabsTrigger>
+              <TabsTrigger value="recusa" className="text-xs rounded-sm">Recusar Entrega</TabsTrigger>
+              <TabsTrigger value="eventos" className="text-xs rounded-sm">Eventos</TabsTrigger>
+            </TabsList>
+          </div>
 
-          <TabsContent value="conferencia" className="flex-1 flex flex-col min-h-0 mt-3">
+          <TabsContent value="conferencia" className="flex-1 flex flex-col min-h-0 mt-0">
             <form onSubmit={handleSubmitConferencia} className="flex flex-col flex-1 min-h-0">
-              <div className="flex-1 overflow-y-auto space-y-4 pr-1">
+              <div className="flex-1 overflow-y-auto px-5 py-4 space-y-4">
                 <div className="grid grid-cols-2 gap-2">
                   <div className="space-y-1">
                     <Label className="text-xs font-medium">
@@ -546,12 +563,15 @@ export function ReceberPedidoDrawer({
                 </p>
               </div>
 
-              <SheetFooter className="pt-3">
+              <SheetFooter className="border-t px-5 py-3 flex-row justify-end gap-2 bg-muted/20">
+                <Button type="button" size="sm" variant="outline" onClick={() => onOpenChange(false)}>
+                  Cancelar
+                </Button>
                 <Button type="submit" size="sm" variant="outline" disabled={receberMutation.isPending}>
                   {receberMutation.isPending ? (
-                    <Loader2 className="size-3.5 animate-spin mr-1" />
+                    <Loader2 data-icon="inline-start" className="size-3.5 animate-spin" />
                   ) : (
-                    <CheckCircle2 className="size-3.5 mr-1 text-emerald-600" />
+                    <CheckCircle2 data-icon="inline-start" className="size-3.5 text-emerald-600" />
                   )}
                   {modo === "expedicao" ? "Confirmar Conferência (Entrada Estoque)" : "Confirmar Recebimento"}
                 </Button>
@@ -559,12 +579,46 @@ export function ReceberPedidoDrawer({
             </form>
           </TabsContent>
 
-          <TabsContent value="recusa" className="flex-1 flex flex-col min-h-0 mt-3">
+          <TabsContent value="recusa" className="flex-1 flex flex-col min-h-0 mt-0">
             <form onSubmit={handleSubmitRecusa} className="flex flex-col flex-1 min-h-0">
-              <div className="flex-1 overflow-y-auto space-y-3 pr-1">
+              <div className="flex-1 overflow-y-auto px-5 py-4 space-y-3">
                 <p className="text-xs text-muted-foreground">
                   A recusa registra a ocorrência sem movimentar estoque nem gerar despesa, mantendo o saldo pendente.
                 </p>
+                <div className="rounded-sm border p-3 space-y-2.5 bg-muted/20">
+                  <div className="flex items-center gap-2">
+                    <Checkbox
+                      id="recusa-exige-nf-devolucao"
+                      checked={exigeNfDevolucao}
+                      onCheckedChange={(checked) => setExigeNfDevolucao(checked === true)}
+                    />
+                    <Label htmlFor="recusa-exige-nf-devolucao" className="text-xs font-medium cursor-pointer">
+                      Item faz parte de NF-e já emitida (gerar pendência de NF-e de devolução)
+                    </Label>
+                  </div>
+                  {exigeNfDevolucao && (
+                    <div className="grid grid-cols-2 gap-2">
+                      <div className="space-y-1">
+                        <Label className="text-[10px] text-muted-foreground">Nº NF-e de origem</Label>
+                        <Input
+                          className="h-8 rounded-sm text-xs"
+                          placeholder="Ex: 00012345"
+                          value={numeroNfOrigemRecusa}
+                          onChange={(e) => setNumeroNfOrigemRecusa(e.target.value)}
+                        />
+                      </div>
+                      <div className="space-y-1">
+                        <Label className="text-[10px] text-muted-foreground">Chave NF-e de origem</Label>
+                        <Input
+                          className="h-8 rounded-sm text-xs"
+                          placeholder="Opcional (44 dígitos)"
+                          value={chaveNfOrigemRecusa}
+                          onChange={(e) => setChaveNfOrigemRecusa(e.target.value)}
+                        />
+                      </div>
+                    </div>
+                  )}
+                </div>
                 <div className="divide-y rounded-sm border">
                   {itensPendentes.map((item, idx) => {
                     const linha = linhasRecusa[idx];
@@ -628,12 +682,15 @@ export function ReceberPedidoDrawer({
                   })}
                 </div>
               </div>
-              <SheetFooter className="pt-3">
+              <SheetFooter className="border-t px-5 py-3 flex-row justify-end gap-2 bg-muted/20">
+                <Button type="button" size="sm" variant="outline" onClick={() => onOpenChange(false)}>
+                  Cancelar
+                </Button>
                 <Button type="submit" size="sm" variant="outline" disabled={recusarMutation.isPending}>
                   {recusarMutation.isPending ? (
-                    <Loader2 className="size-3.5 animate-spin mr-1" />
+                    <Loader2 data-icon="inline-start" className="size-3.5 animate-spin" />
                   ) : (
-                    <Ban className="size-3.5 mr-1 text-rose-600" />
+                    <Ban data-icon="inline-start" className="size-3.5 text-rose-600" />
                   )}
                   Registrar Recusa
                 </Button>
@@ -641,7 +698,7 @@ export function ReceberPedidoDrawer({
             </form>
           </TabsContent>
 
-          <TabsContent value="eventos" className="flex-1 overflow-y-auto mt-3 space-y-2 pr-1">
+          <TabsContent value="eventos" className="flex-1 overflow-y-auto mt-0 px-5 py-4 space-y-2">
             {loadingEventos ? (
               <div className="flex items-center gap-2 text-xs text-muted-foreground py-6 justify-center">
                 <Loader2 className="size-4 animate-spin" /> Carregando eventos...

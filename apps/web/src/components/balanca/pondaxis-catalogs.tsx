@@ -16,7 +16,12 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { DataTable, type ColumnDef } from "@/components/ui/data-table";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { PondaxisCaptureFieldsManager } from "@/components/balanca/pondaxis-capture-fields";
+import {
+  PondaxisCaptureGroupsManager,
+  PondaxisProductCaptureGroupsPanel,
+} from "@/components/balanca/pondaxis-capture-groups";
 import { useToast } from "@/hooks/use-toast";
 
 const CATALOG_TABS: { kind: PondaxisCatalogKind; label: string; hint: string }[] = [
@@ -27,6 +32,7 @@ const CATALOG_TABS: { kind: PondaxisCatalogKind; label: string; hint: string }[]
   { kind: "veiculos", label: "Veículos", hint: "Placas, tara de referência e tag UHF." },
   { kind: "lotes", label: "Lotes / Piquetes", hint: "Lotes e pastos para pesagem pecuária." },
   { kind: "categorias", label: "Categorias Animais", hint: "Categorias de rebanho por sexo." },
+  { kind: "campos-captura", label: "Campos de Captura", hint: "Campos dinâmicos de qualidade/classificação na balança." },
 ];
 
 type CatalogRecord = Record<string, unknown> & {
@@ -216,7 +222,31 @@ export function PondaxisCatalogs() {
         </TabsList>
       </Tabs>
 
-      <Card className="rounded-sm">
+      {activeKind === "campos-captura" ? (
+        <Tabs defaultValue="campos" className="space-y-4">
+          <TabsList className="flex flex-wrap h-auto gap-1 rounded-sm">
+            <TabsTrigger value="campos" className="rounded-sm text-xs">
+              1. Campos de Captura
+            </TabsTrigger>
+            <TabsTrigger value="grupos" className="rounded-sm text-xs">
+              2. Grupos de Captura
+            </TabsTrigger>
+            <TabsTrigger value="produtos" className="rounded-sm text-xs">
+              3. Grupos por Produto
+            </TabsTrigger>
+          </TabsList>
+          <TabsContent value="campos">
+            <PondaxisCaptureFieldsManager />
+          </TabsContent>
+          <TabsContent value="grupos">
+            <PondaxisCaptureGroupsManager />
+          </TabsContent>
+          <TabsContent value="produtos">
+            <PondaxisProductCaptureGroupsPanel />
+          </TabsContent>
+        </Tabs>
+      ) : (
+        <Card className="rounded-sm">
         <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3">
           <div>
             <CardTitle className="text-base">{currentTab.label} — Pondaxis</CardTitle>
@@ -320,7 +350,8 @@ export function PondaxisCatalogs() {
             />
           )}
         </CardContent>
-      </Card>
+        </Card>
+      )}
     </div>
   );
 }

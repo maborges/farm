@@ -24,6 +24,7 @@ from operacional.models.compras import (
 from operacional.models.estoque import Deposito
 from operacional.schemas.compras import (
     DevolucaoCreate,
+    DevolucaoRegistrarNfRequest,
     EncerrarSaldoRequest,
     FechamentoFiscalRequest,
     RecusaEntregaRequest,
@@ -81,6 +82,106 @@ class ComprasRecebimentoService:
             .order_by(RecebimentoEvento.created_at.asc())
         )
         return list((await self.session.execute(stmt)).scalars().all())
+
+    async def listar_ordens_pesagem_abertas(
+        self,
+        pedido_id: uuid.UUID,
+        item_pedido_id: uuid.UUID | None = None,
+    ) -> list[dict]:
+        """Retorna metadados das solicitações de pesagem ainda aguardando retorno ou cancelamento."""
+        eventos = await self.listar_eventos_pedido(pedido_id)
+        encerradas_ids = {
+            str((ev.metadata_json or {}).get("ordem_pesagem_id"))
+            for ev in eventos
+            if ev.tipo_evento == "PESAGEM_CANCELADA" and (ev.metadata_json or {}).get("ordem_pesagem_id")
+        }
+        abertas: list[dict] = []
+        for ev in eventos:
+            if item_pedido_id is not None and ev.item_pedido_id is not None and ev.item_pedido_id != item_pedido_id:
+                continue
+            if ev.tipo_evento == "PESAGEM_SOLICITADA":
+                ordem_id = str((ev.metadata_json or {}).get("ordem_pesagem_id") or "")
+                if ordem_id and ordem_id in encerradas_ids:
+                    continue
+                abertas.append(
+                    {
+                        "ordem_pesagem_id": ordem_id,
+                        "placa": (ev.metadata_json or {}).get("placa"),
+                        "fracionado": bool((ev.metadata_json or {}).get("fracionado")),
+                        "peso_previsto_kg": (ev.metadata_json or {}).get("peso_previsto_kg"),
+                    }
+                )
+            elif ev.tipo_evento == "PESAGEM_VINCULADA":
+                ordem_id = str((ev.metadata_json or {}).get("ordem_pesagem_id") or "")
+                if ordem_id:
+                    abertas = [a for a in abertas if a["ordem_pesagem_id"] != ordem_id]
+                else:
+                    abertas = []
+            elif ev.tipo_evento == "PESAGEM_CANCELADA" and not (ev.metadata_json or {}).get("ordem_pesagem_id"):
+                abertas = []
+        return abertas
+
+    async def tem_pesagem_aberta(
+        self,
+        pedido_id: uuid.UUID,
+        item_pedido_id: uuid.UUID | None = None,
+    ) -> bool:
+        """Retorna True se houver solicitação de pesagem aguardando retorno ou cancelamento."""
+        return len(await self.listar_ordens_pesagem_abertas(pedido_id, item_pedido_id=item_pedido_id)) > 0
+
+    async def validar_nova_solicitacao_pesagem(
+        self,
+        pedido: PedidoCompra,
+        *,
+        item_pedido_id: uuid.UUID | None = None,
+        placa: str | None = None,
+        fracionado: bool = False,
+        peso_previsto_kg: float | None = None,
+    ) -> None:
+        """Valida se uma nova solicitação de pesagem pode ser criada para o pedido/item."""
+        abertas = await self.listar_ordens_pesagem_abertas(pedido.id, item_pedido_id=item_pedido_id)
+        placa_norm = placa.strip().upper() if placa and placa.strip() else None
+
+        itens = list(
+            (await self.session.execute(select(ItemPedidoCompra).where(ItemPedidoCompra.pedido_id == pedido.id)))
+            .scalars()
+            .all()
+        )
+        itens_alvo = [i for i in itens if item_pedido_id is None or i.id == item_pedido_id]
+        saldo_pendente = sum(
+            max(0.0, float(i.quantidade_solicitada or 0.0) - float(i.quantidade_recebida or 0.0))
+            for i in itens_alvo
+        )
+        peso_retornado = (
+            float(itens_alvo[0].peso_liquido_kg)
+            if item_pedido_id is not None and itens_alvo and itens_alvo[0].peso_liquido_kg is not None
+            else float(pedido.peso_liquido_kg)
+            if item_pedido_id is None and pedido.peso_liquido_kg is not None
+            else 0.0
+        )
+
+        if not abertas and not fracionado and saldo_pendente > 0 and peso_retornado >= saldo_pendente:
+            raise BusinessRuleError(
+                "A pesagem já atingiu 100% do saldo pendente. Conclua o recebimento antes de nova solicitação."
+            )
+
+        if not placa_norm and not fracionado:
+            if abertas:
+                raise BusinessRuleError(
+                    "Já existe uma solicitação de pesagem em aberto aguardando retorno da balança. "
+                    "Informe a placa ou marque carga fracionada para programar outro veículo."
+                )
+            return
+
+        if placa_norm and any((a.get("placa") or "").upper() == placa_norm for a in abertas):
+            raise BusinessRuleError(f"Já existe uma solicitação de pesagem em aberto para a placa {placa_norm}.")
+
+        if peso_previsto_kg is not None and saldo_pendente > 0:
+            soma_prevista = sum(float(a.get("peso_previsto_kg") or 0.0) for a in abertas) + float(peso_previsto_kg)
+            if soma_prevista > saldo_pendente + 1e-6:
+                raise BusinessRuleError(
+                    f"A soma dos pesos previstos ({soma_prevista:.2f}) excede o saldo pendente ({saldo_pendente:.2f})."
+                )
 
     def validar_pesagem_obrigatoria(self, pedido: PedidoCompra, item: ItemPedidoCompra) -> None:
         """Exige pesagem concluída quando o item requer pesagem na balança.
@@ -146,7 +247,9 @@ class ComprasRecebimentoService:
         pedidos = list((await self.session.execute(stmt)).scalars().all())
         resultado: list[dict] = []
         for pedido in pedidos:
-            resultado.append(await self._montar_pedido_expedicao(pedido))
+            montado = await self._montar_pedido_expedicao(pedido)
+            if montado is not None:
+                resultado.append(montado)
         return resultado
 
     async def atualizar_previsao_entrega(
@@ -227,8 +330,8 @@ class ComprasRecebimentoService:
                 )
         return canceladas_agora
 
-    async def _montar_pedido_expedicao(self, pedido: PedidoCompra) -> dict:
-        """Monta payload sanitizado de um pedido para a fila da expedição."""
+    async def _montar_pedido_expedicao(self, pedido: PedidoCompra) -> dict | None:
+        """Monta payload sanitizado de um pedido para a fila da expedição (omite pedidos 100% de serviço)."""
         itens = list(
             (
                 await self.session.execute(
@@ -240,8 +343,11 @@ class ComprasRecebimentoService:
         )
         itens_fmt = []
         deposito_nome = None
+        tem_item_fisico = False
         for item in itens:
             produto = await self.session.get(Produto, item.produto_id)
+            if produto is None or produto.tipo != "SERVICO":
+                tem_item_fisico = True
             dep = await self.session.get(Deposito, item.deposito_id) if item.deposito_id else None
             if deposito_nome is None and dep is not None:
                 deposito_nome = dep.nome
@@ -263,6 +369,8 @@ class ComprasRecebimentoService:
                     "peso_liquido_kg": float(item.peso_liquido_kg) if item.peso_liquido_kg is not None else None,
                 }
             )
+        if itens and not tem_item_fisico:
+            return None
         recebimentos = list(
             (
                 await self.session.execute(
@@ -315,6 +423,12 @@ class ComprasRecebimentoService:
         if pedido.status in {"RECEBIDO", "CANCELADO"}:
             raise BusinessRuleError(f"Não é possível registrar recusa em pedido com status {pedido.status}.")
 
+        devolucao_pendente_id: uuid.UUID | None = None
+        precisa_nf = bool(
+            data.exige_nf_devolucao or data.numero_nf_origem or data.chave_nfe_origem
+        )
+        itens_recusados_objs: list[tuple[ItemPedidoCompra, object]] = []
+
         for recusa_item in data.itens:
             item = await self.session.get(ItemPedidoCompra, recusa_item.item_pedido_id)
             if not item or item.pedido_id != pedido.id:
@@ -323,13 +437,56 @@ class ComprasRecebimentoService:
                 recusa_item.quantidade_recusada
             )
             self.session.add(item)
+            itens_recusados_objs.append((item, recusa_item))
+
+        if precisa_nf and pedido.fornecedor_id is not None:
+            motivo_principal = str(data.itens[0].motivo)
+            obs_nf = f"Recusa em NF {data.numero_nf_origem or 's/n'}"
+            if data.observacao_geral:
+                obs_nf = f"{obs_nf} — {data.observacao_geral}"
+            devolucao_fiscal = DevolucaoFornecedor(
+                tenant_id=self.tenant_id,
+                fornecedor_id=pedido.fornecedor_id,
+                pedido_id=pedido.id,
+                motivo=motivo_principal,
+                status="PENDENTE_NF",
+                tipo_origem="RECUSA_PARCIAL_NF",
+                chave_nfe_origem=data.chave_nfe_origem,
+                observacoes=obs_nf[:500],
+            )
+            self.session.add(devolucao_fiscal)
+            await self.session.flush()
+            devolucao_pendente_id = devolucao_fiscal.id
+            for item_obj, recusa_item in itens_recusados_objs:
+                if item_obj.deposito_id is not None:
+                    self.session.add(
+                        ItemDevolucao(
+                            devolucao_id=devolucao_fiscal.id,
+                            produto_id=item_obj.produto_id,
+                            deposito_origem_id=item_obj.deposito_id,
+                            quantidade=float(recusa_item.quantidade_recusada),
+                            custo_unitario=float(item_obj.preco_estimado_unitario or 0.0),
+                        )
+                    )
+
+        for item, recusa_item in itens_recusados_objs:
             await self.registrar_evento(
                 pedido_id=pedido.id,
                 item_pedido_id=item.id,
+                devolucao_id=devolucao_pendente_id,
                 tipo_evento="RECUSA_ENTREGA",
                 quantidade=float(recusa_item.quantidade_recusada),
                 motivo=recusa_item.motivo,
                 observacao=recusa_item.observacao or data.observacao_geral,
+                metadata_json=(
+                    {
+                        "exige_nf_devolucao": True,
+                        "numero_nf_origem": data.numero_nf_origem,
+                        "chave_nfe_origem": data.chave_nfe_origem,
+                    }
+                    if precisa_nf
+                    else None
+                ),
                 usuario_id=usuario_id,
             )
 
@@ -479,6 +636,103 @@ class ComprasRecebimentoService:
                 quantidade=sum(float(i.quantidade) for i in data.itens),
                 motivo=data.motivo,
                 observacao=data.observacoes,
+                usuario_id=usuario_id,
+            )
+        await self.session.flush()
+        return devolucao
+
+    async def listar_devolucoes(self, pendente_nf: bool = False) -> list[dict]:
+        """Lista devoluções ao fornecedor, podendo filtrar as pendentes de NF-e de devolução."""
+        stmt = (
+            select(DevolucaoFornecedor)
+            .where(DevolucaoFornecedor.tenant_id == self.tenant_id)
+            .order_by(DevolucaoFornecedor.data_devolucao.desc())
+        )
+        if pendente_nf:
+            stmt = stmt.where(
+                DevolucaoFornecedor.numero_nf_devolucao.is_(None),
+                DevolucaoFornecedor.status != "RECUSADA",
+            )
+        devs = list((await self.session.execute(stmt)).scalars().all())
+        resultado: list[dict] = []
+        for dev in devs:
+            pedido = await self.session.get(PedidoCompra, dev.pedido_id) if dev.pedido_id else None
+            itens_dev = list(
+                (
+                    await self.session.execute(
+                        select(ItemDevolucao).where(ItemDevolucao.devolucao_id == dev.id)
+                    )
+                )
+                .scalars()
+                .all()
+            )
+            itens_fmt = []
+            for item_d in itens_dev:
+                prod = await self.session.get(Produto, item_d.produto_id)
+                itens_fmt.append(
+                    {
+                        "id": item_d.id,
+                        "produto_id": item_d.produto_id,
+                        "produto_nome": prod.nome if prod else None,
+                        "deposito_origem_id": item_d.deposito_origem_id,
+                        "quantidade": item_d.quantidade,
+                        "custo_unitario": item_d.custo_unitario,
+                        "lote_id": item_d.lote_id,
+                    }
+                )
+            resultado.append(
+                {
+                    "id": dev.id,
+                    "tenant_id": dev.tenant_id,
+                    "fornecedor_id": dev.fornecedor_id,
+                    "fornecedor_nome": pedido.fornecedor_nome if pedido else None,
+                    "pedido_id": dev.pedido_id,
+                    "pedido_numero": pedido.numero if pedido else None,
+                    "data_devolucao": dev.data_devolucao,
+                    "motivo": dev.motivo,
+                    "status": dev.status,
+                    "tipo_origem": getattr(dev, "tipo_origem", "POS_ENTRADA"),
+                    "chave_nfe_origem": getattr(dev, "chave_nfe_origem", None),
+                    "numero_nf_devolucao": dev.numero_nf_devolucao,
+                    "chave_nfe_devolucao": getattr(dev, "chave_nfe_devolucao", None),
+                    "data_emissao_nf_devolucao": getattr(dev, "data_emissao_nf_devolucao", None),
+                    "observacoes": dev.observacoes,
+                    "itens": itens_fmt,
+                }
+            )
+        return resultado
+
+    async def registrar_nf_devolucao(
+        self,
+        devolucao_id: uuid.UUID,
+        data: DevolucaoRegistrarNfRequest,
+        usuario_id: uuid.UUID | None = None,
+    ) -> DevolucaoFornecedor:
+        """Registra os dados da NF-e de devolução emitida em emissor fiscal externo."""
+        devolucao = await self.session.get(DevolucaoFornecedor, devolucao_id)
+        if not devolucao or devolucao.tenant_id != self.tenant_id:
+            raise BusinessRuleError("Devolução não encontrada.")
+
+        devolucao.numero_nf_devolucao = data.numero_nf_devolucao.strip()
+        devolucao.chave_nfe_devolucao = data.chave_nfe_devolucao.strip() if data.chave_nfe_devolucao else None
+        devolucao.data_emissao_nf_devolucao = data.data_emissao_nf_devolucao or datetime.now(timezone.utc)
+        if data.observacoes:
+            devolucao.observacoes = data.observacoes.strip()
+        if devolucao.status == "PENDENTE_NF" and getattr(devolucao, "tipo_origem", "POS_ENTRADA") == "RECUSA_PARCIAL_NF":
+            devolucao.status = "CONCLUIDA"
+
+        self.session.add(devolucao)
+        if devolucao.pedido_id is not None:
+            await self.registrar_evento(
+                pedido_id=devolucao.pedido_id,
+                devolucao_id=devolucao.id,
+                tipo_evento="DEVOLUCAO",
+                motivo="NF_DEVOLUCAO_REGISTRADA",
+                observacao=f"NF-e Devolução {devolucao.numero_nf_devolucao}",
+                metadata_json={
+                    "numero_nf_devolucao": devolucao.numero_nf_devolucao,
+                    "chave_nfe_devolucao": devolucao.chave_nfe_devolucao,
+                },
                 usuario_id=usuario_id,
             )
         await self.session.flush()
