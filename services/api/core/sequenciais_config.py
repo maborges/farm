@@ -19,4 +19,8 @@ SEQUENCIAL_CONFIG: dict[str, dict] = {
     "compras_pedido": {"prefixo": "PED", "escopo": "ANO", "digitos": 6, "label": "Pedido de compra"},
     "estoque_requisicao": {"prefixo": "REQ", "escopo": "ANO", "digitos": 6, "label": "Requisição de material"},
     "manutencao_benfeitoria_os": {"prefixo": "OSB", "escopo": "ANO", "digitos": 6, "label": "Ordem de serviço de manutenção de benfeitoria"},
+    "frota_os": {"prefixo": "OSF", "escopo": "ANO", "digitos": 6, "label": "Ordem de serviço de frota"},
+    "romaneio_colheita": {"prefixo": "ROM", "escopo": "ANO", "digitos": 6, "label": "Romaneio de colheita"},
+    "operacao_agricola": {"prefixo": "OAG", "escopo": "ANO", "digitos": 6, "label": "Operação agrícola"},
+    "manejo_pecuario": {"prefixo": "MAN", "escopo": "ANO", "digitos": 6, "label": "Manejo pecuário"},
 }

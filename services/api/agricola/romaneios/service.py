@@ -103,6 +103,12 @@ class RomaneioService(BaseService[RomaneioColheita]):
 
     async def criar(self, dados: RomaneioColheitaCreate) -> RomaneioColheita:
         dados_dict = dados.model_dump()
+        if not dados_dict.get("numero_romaneio"):
+            from core.services.sequencial_service import SequencialService
+
+            dados_dict["numero_romaneio"] = await SequencialService(
+                self.session, self.tenant_id
+            ).proximo_numero("romaneio_colheita")
 
         # 1. Busca safra e commodity — sempre com filtro de tenant (nunca .get() puro
         # por PK, que vazaria dados de outro tenant caso o id exista globalmente).

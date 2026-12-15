@@ -1179,6 +1179,11 @@ class OperacaoService(BaseService[OperacaoAgricola]):
         # 3. Extrai insumos
         insumos_data = dados.insumos
         dados_dict = dados.model_dump(exclude={"insumos"})
+        from core.services.sequencial_service import SequencialService
+
+        dados_dict["codigo_referencia"] = await SequencialService(
+            self.session, self.tenant_id
+        ).proximo_numero("operacao_agricola")
         dados_dict["fase_safra"] = fase_safra
         dados_dict["production_unit_id"] = await self._resolve_production_unit_id(
             production_unit_id=dados.production_unit_id,

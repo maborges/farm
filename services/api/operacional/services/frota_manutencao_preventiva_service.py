@@ -94,7 +94,9 @@ class FrotaManutencaoPreventivaService(FrotaDashboardService):
             return self._serializar_resposta_os(existente, criada=False, plano_id=plano.id)
 
         agora = datetime.now(timezone.utc)
-        numero_os = f"PR{agora:%m%d%H%M%S}{str(plano.id).replace('-', '')[:4]}".upper()
+        from core.services.sequencial_service import SequencialService
+
+        numero_os = await SequencialService(self.session, self.tenant_id).proximo_numero("frota_os")
         descricao = f"Executar manutenção preventiva: {plano.descricao}"
         os = OrdemServico(
             tenant_id=self.tenant_id,

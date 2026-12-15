@@ -27,6 +27,7 @@ class ManejoLoteCreate(BaseModel):
 class ManejoLoteResponse(BaseModel):
     id: uuid.UUID
     tenant_id: uuid.UUID
+    codigo_referencia: Optional[str] = None
     lote_id: uuid.UUID
     tipo_evento: str
     data_evento: date

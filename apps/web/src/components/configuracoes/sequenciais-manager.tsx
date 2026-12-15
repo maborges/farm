@@ -218,6 +218,10 @@ export function SequenciaisManager({ initialData }: { initialData?: SequencialCo
 
   return (
     <div className="space-y-3">
+      <p className="text-sm text-muted-foreground">
+        Os padrões são configurados por tenant assinante. O prefixo, os dígitos e o reinício anual
+        afetam novos códigos de cada tipo listado; números informados manualmente são preservados.
+      </p>
 
       <DataTable
         data={configs}

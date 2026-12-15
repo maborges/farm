@@ -15,6 +15,7 @@ class OperacaoAgricola(Base):
     production_unit_id: Mapped[UUID | None] = mapped_column(ForeignKey("production_units.id", ondelete="SET NULL"), nullable=True)
     talhao_id: Mapped[UUID] = mapped_column(ForeignKey("cadastros_areas_rurais.id", ondelete="CASCADE"), nullable=False, index=True)
     tarefa_id: Mapped[UUID | None] = mapped_column(Uuid, ForeignKey("safra_tarefas.id", ondelete="SET NULL"), nullable=True, index=True)
+    codigo_referencia: Mapped[str | None] = mapped_column(String(20), nullable=True, index=True)
 
     tipo: Mapped[str] = mapped_column(String(30), nullable=False)
     subtipo: Mapped[str | None] = mapped_column(String(50))
@@ -68,6 +69,12 @@ class OperacaoAgricola(Base):
     __table_args__ = (
         UniqueConstraint("tenant_id", "id", name="uq_operacoes_agricolas_tenant_id"),
         Index("ix_operacoes_origem_invalidada", "tenant_id", "origem_invalidada"),
+        Index(
+            "uq_operacoes_agricolas_tenant_codigo_ref",
+            "tenant_id",
+            "codigo_referencia",
+            unique=True,
+        ),
     )
 
     @property

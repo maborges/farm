@@ -140,6 +140,7 @@ class OperacaoTipoFaseResponse(OperacaoTipoFaseBase):
 class OperacaoAgricolaResponse(BaseModel):
     id: UUID
     tenant_id: UUID
+    codigo_referencia: str | None = None
     safra_id: UUID
     talhao_id: UUID
     cultivo_id: UUID | None

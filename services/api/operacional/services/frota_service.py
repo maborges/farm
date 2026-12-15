@@ -85,9 +85,9 @@ class FrotaService(BaseService[Maquinario]):
         return list(result.scalars().all())
 
     async def abrir_os(self, dados: OrdemServicoCreate, usuario_id: uuid.UUID | None = None) -> OrdemServico:
-        # Gera numero de OS sequencial ou baseado em timestamp
-        timestamp = int(datetime.now().timestamp())
-        numero_os = f"OS-{timestamp}"
+        from core.services.sequencial_service import SequencialService
+
+        numero_os = await SequencialService(self.session, self.tenant_id).proximo_numero("frota_os")
         
         # 1.5 Herança de Contexto (Jornada Ativa)
         stmt_jornada = (

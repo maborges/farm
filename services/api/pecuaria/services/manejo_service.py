@@ -84,6 +84,11 @@ class ManejoLoteService(BaseService[ManejoLote]):
         if obj_data.get("data_evento") is None:
             obj_data["data_evento"] = date.today()
 
+        from core.services.sequencial_service import SequencialService
+
+        obj_data["codigo_referencia"] = await SequencialService(
+            db, self.tenant_id
+        ).proximo_numero("manejo_pecuario")
         db_manejo = ManejoLote(**obj_data, tenant_id=self.tenant_id)
         db.add(db_manejo)
         await db.flush()

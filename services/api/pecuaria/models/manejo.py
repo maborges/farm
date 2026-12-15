@@ -1,6 +1,6 @@
 import uuid
 from datetime import datetime, date, timezone
-from sqlalchemy import String, DateTime, Float, ForeignKey, Integer, Date, Text
+from sqlalchemy import String, DateTime, Float, ForeignKey, Integer, Date, Text, Index
 from sqlalchemy.orm import Mapped, mapped_column
 from sqlalchemy import Uuid as UUID
 from core.database import Base
@@ -22,6 +22,7 @@ class ManejoLote(Base):
     lote_id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True), ForeignKey("pec_lotes.id", ondelete="CASCADE"), nullable=False, index=True
     )
+    codigo_referencia: Mapped[str | None] = mapped_column(String(20), nullable=True, index=True)
 
     tipo_evento: Mapped[str] = mapped_column(
         String(50), nullable=False,
@@ -47,4 +48,8 @@ class ManejoLote(Base):
         DateTime(timezone=True),
         default=lambda: datetime.now(timezone.utc),
         onupdate=lambda: datetime.now(timezone.utc),
+    )
+
+    __table_args__ = (
+        Index("uq_pec_manejos_lote_tenant_codigo_ref", "tenant_id", "codigo_referencia", unique=True),
     )

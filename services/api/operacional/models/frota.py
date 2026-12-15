@@ -67,7 +67,7 @@ class OrdemServico(Base):
     )
 
 
-    numero_os: Mapped[str] = mapped_column(String(20), unique=True, index=True)
+    numero_os: Mapped[str] = mapped_column(String(20), index=True)
     tipo: Mapped[str] = mapped_column(String(30), comment="PREVENTIVA | CORRETIVA | REVISAO")
     status: Mapped[str] = mapped_column(String(20), default="ABERTA", comment="ABERTA | EM_EXECUCAO | CONCLUIDA | CANCELADA")
     safra_id: Mapped[uuid.UUID | None] = mapped_column(
@@ -107,6 +107,7 @@ class OrdemServico(Base):
     from sqlalchemy import Index
     __table_args__ = (
         Index("ix_frota_os_tenant_equip_status", tenant_id, equipamento_id, status),
+        UniqueConstraint("tenant_id", "numero_os", name="uq_frota_os_tenant_numero"),
     )
 
 
