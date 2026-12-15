@@ -585,6 +585,7 @@ class PondaxisCampoCaptura(Base):
     opcoes = Column(JSON, nullable=True)
     unidade = Column(String(30), nullable=True)
     valor_padrao = Column(String(255), nullable=True)
+    classificacao_papel = Column(String(20), nullable=False, default="NENHUM")
     obrigatorio_padrao = Column(Boolean, nullable=False, default=False)
     etapas_padrao = Column(JSON, nullable=False, default=list)
     direcoes_padrao = Column(JSON, nullable=False, default=list)
@@ -693,6 +694,7 @@ class PondaxisGrupoCampoItem(Base):
         nullable=False,
     )
     ordem = Column(Integer, nullable=False, default=0)
+    ativo = Column(Boolean, nullable=False, default=True)
     obrigatorio = Column(Boolean, nullable=False, default=False)
     etapas = Column(JSON, nullable=True)
     direcoes = Column(JSON, nullable=True)
@@ -729,3 +731,31 @@ class PondaxisProdutoGrupoCaptura(Base):
     updated_at = Column(DateTime(timezone=True), default=datetime.utcnow, onupdate=datetime.utcnow, nullable=False)
 
     grupo = relationship("PondaxisGrupoCaptura", back_populates="produtos", foreign_keys=[grupo_id], lazy="noload")
+
+
+class PondaxisCommodityGrupoCaptura(Base):
+    """Associação ordenada (0, 1 ou N) de Grupos de Captura a uma Commodity (Colheita/Comercialização)."""
+
+    __tablename__ = "pondaxis_commodities_grupos_captura"
+    __table_args__ = (
+        UniqueConstraint("tenant_id", "commodity_id", "grupo_id", name="uq_pondaxis_commodity_grupo_captura"),
+        Index("ix_pondaxis_commodity_grupos_tenant_commodity", "tenant_id", "commodity_id"),
+    )
+
+    id = Column(UUIDType(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    tenant_id = Column(UUIDType(as_uuid=True), _tenant_fk(), nullable=False, index=True)
+    commodity_id = Column(
+        UUIDType(as_uuid=True),
+        ForeignKey("cadastros_commodities.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    grupo_id = Column(
+        UUIDType(as_uuid=True),
+        ForeignKey("pondaxis_grupos_captura.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    ordem = Column(Integer, nullable=False, default=0)
+    created_at = Column(DateTime(timezone=True), default=datetime.utcnow, nullable=False)
+    updated_at = Column(DateTime(timezone=True), default=datetime.utcnow, onupdate=datetime.utcnow, nullable=False)
+
+    grupo = relationship("PondaxisGrupoCaptura", foreign_keys=[grupo_id], lazy="noload")

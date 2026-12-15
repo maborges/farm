@@ -16,6 +16,7 @@ from .schemas import (
     CampoCapturaUpdate,
     CatalogImportRequest,
     CatalogKind,
+    CommodityGruposCapturaPut,
     DeliveryAckRequest,
     EstacaoCamposCapturaPut,
     GrupoCapturaCreate,
@@ -368,6 +369,26 @@ async def delete_campo_captura_endpoint(
     await delete_campo_captura(db, str(tenant_id), campo_id)
 
 
+@router.post("/campos-captura/{campo_id}/arquivar", dependencies=[Depends(require_tenant_permission("balanca:write"))])
+async def archive_campo_captura_endpoint(
+    campo_id: UUID,
+    tenant_id: UUID = Depends(get_tenant_id),
+    db: AsyncSession = Depends(get_session),
+) -> dict[str, Any]:
+    from .campos_captura_service import set_campo_captura_status
+    return await set_campo_captura_status(db, str(tenant_id), campo_id, "INATIVO")
+
+
+@router.post("/campos-captura/{campo_id}/reativar", dependencies=[Depends(require_tenant_permission("balanca:write"))])
+async def reactivate_campo_captura_endpoint(
+    campo_id: UUID,
+    tenant_id: UUID = Depends(get_tenant_id),
+    db: AsyncSession = Depends(get_session),
+) -> dict[str, Any]:
+    from .campos_captura_service import set_campo_captura_status
+    return await set_campo_captura_status(db, str(tenant_id), campo_id, "ATIVO")
+
+
 @router.post("/campos-captura/sync", dependencies=[Depends(require_tenant_permission("balanca:write"))])
 async def sync_all_campos_captura_endpoint(
     tenant_id: UUID = Depends(get_tenant_id),
@@ -483,3 +504,69 @@ async def put_produto_grupos_captura_endpoint(
 ) -> list[dict[str, Any]]:
     from .grupos_captura_service import put_produto_grupos_captura
     return await put_produto_grupos_captura(db, str(tenant_id), produto_id, payload)
+
+
+@router.post("/grupos-captura/{grupo_id}/arquivar", dependencies=[Depends(require_tenant_permission("balanca:write"))])
+async def archive_grupo_captura_endpoint(
+    grupo_id: UUID,
+    tenant_id: UUID = Depends(get_tenant_id),
+    db: AsyncSession = Depends(get_session),
+) -> dict[str, Any]:
+    from .grupos_captura_service import set_grupo_captura_status
+    return await set_grupo_captura_status(db, str(tenant_id), grupo_id, "INATIVO")
+
+
+@router.post("/grupos-captura/{grupo_id}/reativar", dependencies=[Depends(require_tenant_permission("balanca:write"))])
+async def reactivate_grupo_captura_endpoint(
+    grupo_id: UUID,
+    tenant_id: UUID = Depends(get_tenant_id),
+    db: AsyncSession = Depends(get_session),
+) -> dict[str, Any]:
+    from .grupos_captura_service import set_grupo_captura_status
+    return await set_grupo_captura_status(db, str(tenant_id), grupo_id, "ATIVO")
+
+
+@router.post("/grupos-captura/sync", dependencies=[Depends(require_tenant_permission("balanca:write"))])
+async def sync_grupos_captura_endpoint(
+    tenant_id: UUID = Depends(get_tenant_id),
+    db: AsyncSession = Depends(get_session),
+) -> dict[str, Any]:
+    from .grupos_captura_service import sync_grupos_captura_pondaxis
+    try:
+        return await sync_grupos_captura_pondaxis(db, str(tenant_id))
+    except (TaraApiError, TaraNotConfigured) as exc:
+        raise _error(exc) from exc
+
+
+@router.post("/produtos/{produto_id}/grupos-captura/sync", dependencies=[Depends(require_tenant_permission("balanca:write"))])
+async def sync_produto_grupos_endpoint(
+    produto_id: UUID,
+    tenant_id: UUID = Depends(get_tenant_id),
+    db: AsyncSession = Depends(get_session),
+) -> dict[str, Any]:
+    from .grupos_captura_service import sync_produto_grupos_pondaxis
+    try:
+        return await sync_produto_grupos_pondaxis(db, str(tenant_id), produto_id)
+    except (TaraApiError, TaraNotConfigured) as exc:
+        raise _error(exc) from exc
+
+
+@router.get("/commodities/{commodity_id}/grupos-captura", dependencies=[Depends(require_tenant_permission("balanca:read"))])
+async def get_commodity_grupos_captura_endpoint(
+    commodity_id: UUID,
+    tenant_id: UUID = Depends(get_tenant_id),
+    db: AsyncSession = Depends(get_session),
+) -> list[dict[str, Any]]:
+    from .grupos_captura_service import get_commodity_grupos_captura
+    return await get_commodity_grupos_captura(db, str(tenant_id), commodity_id)
+
+
+@router.put("/commodities/{commodity_id}/grupos-captura", dependencies=[Depends(require_tenant_permission("balanca:write"))])
+async def put_commodity_grupos_captura_endpoint(
+    commodity_id: UUID,
+    payload: CommodityGruposCapturaPut,
+    tenant_id: UUID = Depends(get_tenant_id),
+    db: AsyncSession = Depends(get_session),
+) -> list[dict[str, Any]]:
+    from .grupos_captura_service import put_commodity_grupos_captura
+    return await put_commodity_grupos_captura(db, str(tenant_id), commodity_id, payload)

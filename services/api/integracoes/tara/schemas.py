@@ -108,9 +108,11 @@ CatalogKind = Literal[
     "lotes",
     "categorias",
     "campos-captura",
+    "grupos-campos-captura",
 ]
 
 TipoCampoCaptura = Literal["TEXTO", "NUMERO", "BOOLEANO", "SELECAO"]
+ClassificacaoPapel = Literal["NENHUM", "UMIDADE", "IMPUREZA", "DEFEITO", "SAFRA"]
 EtapaCampoCaptura = Literal[
     "UNICA",
     "CHEGADA",
@@ -147,6 +149,8 @@ class _CampoCapturaBase(BaseModel):
 class CampoCapturaCreate(_CampoCapturaBase):
     """Cadastro de Campo Dinâmico de Captura no DeepFarms."""
 
+    classificacao_papel: ClassificacaoPapel = "NENHUM"
+    # Deprecated: condições de obrigatoriedade, etapas e direções agora vivem no Grupo/Item do Grupo.
     obrigatorio_padrao: bool = False
     etapas_padrao: list[EtapaCampoCaptura] = Field(default_factory=list)
     direcoes_padrao: list[DirecaoCampoCaptura] = Field(default_factory=list)
@@ -161,6 +165,7 @@ class CampoCapturaUpdate(BaseModel):
     opcoes: list[str] | None = None
     unidade: str | None = Field(default=None, max_length=30)
     valor_padrao: str | None = Field(default=None, max_length=255)
+    classificacao_papel: ClassificacaoPapel | None = None
     obrigatorio_padrao: bool | None = None
     etapas_padrao: list[EtapaCampoCaptura] | None = None
     direcoes_padrao: list[DirecaoCampoCaptura] | None = None
@@ -205,6 +210,7 @@ class GrupoCampoItemInput(BaseModel):
 
     campo_captura_id: str = Field(min_length=1, max_length=64)
     ordem: int = Field(default=0, ge=0)
+    ativo: bool = True
     obrigatorio: bool = False
     etapas: list[EtapaCampoCaptura] | None = None
     direcoes: list[DirecaoCampoCaptura] | None = None
@@ -241,6 +247,12 @@ class ProdutoGrupoItemInput(BaseModel):
 
 class ProdutoGruposCapturaPut(BaseModel):
     """Associação ordenada (0, 1 ou N) de grupos de captura a um produto."""
+
+    grupos: list[ProdutoGrupoItemInput] = Field(default_factory=list)
+
+
+class CommodityGruposCapturaPut(BaseModel):
+    """Associação ordenada (0, 1 ou N) de grupos de captura a uma commodity."""
 
     grupos: list[ProdutoGrupoItemInput] = Field(default_factory=list)
 

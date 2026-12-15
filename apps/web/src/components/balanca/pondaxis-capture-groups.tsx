@@ -2,13 +2,14 @@
 
 import { FormEvent, useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowDown, ArrowUp, HelpCircle, Loader2, Pencil, Plus, RefreshCw, Save, Trash2, X } from "lucide-react";
+import { Archive, ArrowDown, ArrowUp, HelpCircle, Info, Loader2, Pencil, Plus, RefreshCw, RotateCcw, Save, Trash2, UploadCloud, X } from "lucide-react";
 import { apiFetch } from "@/lib/api";
 import {
   type CampoCapturaDirecao,
   type CampoCapturaEtapa,
   getPondaxisErrorMessage,
   type PondaxisCampoCaptura,
+  type PondaxisCommodityGrupoCaptura,
   type PondaxisGrupoCampoItem,
   type PondaxisGrupoCaptura,
   type PondaxisProdutoGrupoCaptura,
@@ -142,6 +143,47 @@ export function PondaxisCaptureGroupsManager() {
     },
   });
 
+  const toggleStatusGrupo = useMutation({
+    mutationFn: ({ id, action }: { id: string; action: "arquivar" | "reativar" }) =>
+      apiFetch(`/integracoes/tara/grupos-captura/${id}/${action}`, { method: "POST", body: {} }),
+    onSuccess: (_res, vars) => {
+      cache.invalidateQueries({ queryKey: ["tara-grupos-captura"] });
+      toast({
+        title: vars.action === "arquivar" ? "Grupo arquivado (soft-delete)." : "Grupo reativado.",
+      });
+    },
+    onError: (err) => {
+      toast({
+        title: "Erro ao alterar status do grupo",
+        description: getPondaxisErrorMessage(err),
+        variant: "destructive",
+      });
+    },
+  });
+
+  const syncGrupos = useMutation({
+    mutationFn: () =>
+      apiFetch<{ sent: number; pending_pondaxis?: boolean; message?: string }>("/integracoes/tara/grupos-captura/sync", {
+        method: "POST",
+        body: {},
+      }),
+    onSuccess: (res) => {
+      cache.invalidateQueries({ queryKey: ["tara-grupos-captura"] });
+      if (res.pending_pondaxis) {
+        toast({ title: "Pondaxis aguardando atualização", description: res.message });
+      } else {
+        toast({ title: "Grupos sincronizados com o Pondaxis", description: `${res.sent} grupo(s) enviados.` });
+      }
+    },
+    onError: (err) => {
+      toast({
+        title: "Falha ao sincronizar grupos",
+        description: getPondaxisErrorMessage(err),
+        variant: "destructive",
+      });
+    },
+  });
+
   const deleteGrupo = useMutation({
     mutationFn: (id: string) => apiFetch(`/integracoes/tara/grupos-captura/${id}`, { method: "DELETE" }),
     onSuccess: () => {
@@ -167,6 +209,7 @@ export function PondaxisCaptureGroupsManager() {
         rotulo: campo.rotulo,
         tipo: campo.tipo,
         ordem: prev.length,
+        ativo: true,
         obrigatorio: campo.obrigatorio_padrao,
       },
     ]);
@@ -194,6 +237,7 @@ export function PondaxisCaptureGroupsManager() {
       itens: itensDraft.map((item, idx) => ({
         campo_captura_id: item.campo_captura_id,
         ordem: idx,
+        ativo: item.ativo ?? true,
         obrigatorio: item.obrigatorio,
       })),
     });
@@ -252,8 +296,24 @@ export function PondaxisCaptureGroupsManager() {
             type="button"
             variant="ghost"
             size="sm"
+            className="h-7 w-7 p-0"
+            title={row.status === "ATIVO" ? "Arquivar (Inativar — preserva histórico)" : "Reativar grupo"}
+            onClick={() =>
+              toggleStatusGrupo.mutate({
+                id: row.id,
+                action: row.status === "ATIVO" ? "arquivar" : "reativar",
+              })
+            }
+            disabled={toggleStatusGrupo.isPending}
+          >
+            {row.status === "ATIVO" ? <Archive className="h-3.5 w-3.5" /> : <RotateCcw className="h-3.5 w-3.5" />}
+          </Button>
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
             className="h-7 w-7 p-0 text-destructive"
-            title="Excluir grupo"
+            title="Excluir definitivamente (apenas se não vinculado a produto/commodity)"
             onClick={() => deleteGrupo.mutate(row.id)}
             disabled={deleteGrupo.isPending}
           >
@@ -275,11 +335,31 @@ export function PondaxisCaptureGroupsManager() {
                 Agrupe campos por contexto operacional (ex.: Classificação Café - Chegada, Conferência Portaria) definindo etapas e direções.
               </CardDescription>
             </div>
-            <Button type="button" size="sm" variant="outline" className="rounded-sm gap-1.5 text-xs" onClick={() => gruposQuery.refetch()}>
-              <RefreshCw className="h-3.5 w-3.5" /> Atualizar
-            </Button>
+            <div className="flex flex-wrap gap-2">
+              <Button type="button" size="sm" variant="outline" className="rounded-sm gap-1.5 text-xs" onClick={() => gruposQuery.refetch()}>
+                <RefreshCw className="h-3.5 w-3.5" /> Atualizar
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                className="rounded-sm gap-1.5 text-xs"
+                disabled={syncGrupos.isPending}
+                onClick={() => syncGrupos.mutate()}
+              >
+                {syncGrupos.isPending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <UploadCloud className="h-3.5 w-3.5" />}
+                Sincronizar Grupos -&gt; Pondaxis
+              </Button>
+            </div>
           </CardHeader>
           <CardContent className="space-y-6">
+            <Alert className="rounded-sm">
+              <Info className="h-4 w-4" />
+              <AlertTitle className="text-xs font-semibold">Arquivamento (Soft-delete) e Ativação por Grupo</AlertTitle>
+              <AlertDescription className="text-xs text-muted-foreground">
+                Você pode desligar um campo apenas dentro de um grupo usando <strong>Ativo neste grupo</strong> sem afetar outros grupos. Grupos vinculados a produtos ou commodities não podem ser excluídos fisicamente — use <strong>Arquivar</strong> (INATIVO).
+              </AlertDescription>
+            </Alert>
             <form onSubmit={handleSubmit} className="space-y-4 rounded-sm border p-3">
               <div className="grid gap-3 md:grid-cols-3">
                 <div className="space-y-1">
@@ -365,6 +445,15 @@ export function PondaxisCaptureGroupsManager() {
                         <div className="flex items-center gap-3">
                           <label className="flex items-center gap-1.5 cursor-pointer">
                             <Checkbox
+                              checked={item.ativo ?? true}
+                              onCheckedChange={(v) =>
+                                setItensDraft((prev) => prev.map((d, i) => (i === idx ? { ...d, ativo: Boolean(v) } : d)))
+                              }
+                            />
+                            Ativo neste grupo
+                          </label>
+                          <label className="flex items-center gap-1.5 cursor-pointer">
+                            <Checkbox
                               checked={item.obrigatorio}
                               onCheckedChange={(v) =>
                                 setItensDraft((prev) => prev.map((d, i) => (i === idx ? { ...d, obrigatorio: Boolean(v) } : d)))
@@ -427,7 +516,8 @@ export function PondaxisCaptureGroupsManager() {
 
 export function PondaxisProductCaptureGroupsPanel() {
   const { toast } = useToast();
-  const [produtoId, setProdutoId] = useState("");
+  const [alvoTipo, setAlvoTipo] = useState<"PRODUTO" | "COMMODITY">("PRODUTO");
+  const [alvoId, setAlvoId] = useState("");
   const [selectedGrupos, setSelectedGrupos] = useState<{ grupo_id: string; nome: string; ordem: number }[]>([]);
 
   const produtosQuery = useQuery({
@@ -435,50 +525,89 @@ export function PondaxisProductCaptureGroupsPanel() {
     queryFn: () => apiFetch<ProdutoOption[]>("/cadastros/produtos?ativo=true"),
   });
 
+  const commoditiesQuery = useQuery({
+    queryKey: ["cadastros-commodities", "balanca-grupos"],
+    queryFn: () => apiFetch<ProdutoOption[]>("/cadastros/commodities"),
+  });
+
   const gruposQuery = useQuery({
     queryKey: ["tara-grupos-captura"],
     queryFn: () => apiFetch<PondaxisGrupoCaptura[]>("/integracoes/tara/grupos-captura"),
   });
 
-  const produtoGruposQuery = useQuery({
-    queryKey: ["tara-produto-grupos", produtoId],
-    enabled: Boolean(produtoId),
-    queryFn: () => apiFetch<PondaxisProdutoGrupoCaptura[]>(`/integracoes/tara/produtos/${produtoId}/grupos-captura`),
+  const alvoGruposQuery = useQuery<Array<PondaxisProdutoGrupoCaptura | PondaxisCommodityGrupoCaptura>>({
+    queryKey: ["tara-alvo-grupos", alvoTipo, alvoId],
+    enabled: Boolean(alvoId),
+    queryFn: () =>
+      alvoTipo === "PRODUTO"
+        ? apiFetch<PondaxisProdutoGrupoCaptura[]>(`/integracoes/tara/produtos/${alvoId}/grupos-captura`)
+        : apiFetch<PondaxisCommodityGrupoCaptura[]>(`/integracoes/tara/commodities/${alvoId}/grupos-captura`),
   });
 
-  useEffect(() => {
-    if (!produtoId && (produtosQuery.data ?? []).length > 0) {
-      setProdutoId(produtosQuery.data![0].id);
-    }
-  }, [produtoId, produtosQuery.data]);
+  const alvosLista = alvoTipo === "PRODUTO" ? (produtosQuery.data ?? []) : (commoditiesQuery.data ?? []);
 
   useEffect(() => {
-    if (produtoGruposQuery.data) {
+    if (alvosLista.length > 0 && !alvosLista.some((item) => item.id === alvoId)) {
+      setAlvoId(alvosLista[0].id);
+    }
+  }, [alvoId, alvosLista]);
+
+  useEffect(() => {
+    if (alvoGruposQuery.data) {
       setSelectedGrupos(
-        produtoGruposQuery.data.map((pg, idx) => ({
+        alvoGruposQuery.data.map((pg, idx) => ({
           grupo_id: pg.grupo_id,
           nome: pg.grupo.nome,
           ordem: idx,
         }))
       );
     }
-  }, [produtoGruposQuery.data]);
+  }, [alvoGruposQuery.data]);
 
-  const saveProdutoGrupos = useMutation({
+  const saveAlvoGrupos = useMutation({
     mutationFn: () =>
-      apiFetch(`/integracoes/tara/produtos/${produtoId}/grupos-captura`, {
-        method: "PUT",
-        body: {
-          grupos: selectedGrupos.map((g, idx) => ({ grupo_id: g.grupo_id, ordem: idx })),
-        },
-      }),
+      apiFetch(
+        alvoTipo === "PRODUTO"
+          ? `/integracoes/tara/produtos/${alvoId}/grupos-captura`
+          : `/integracoes/tara/commodities/${alvoId}/grupos-captura`,
+        {
+          method: "PUT",
+          body: {
+            grupos: selectedGrupos.map((g, idx) => ({ grupo_id: g.grupo_id, ordem: idx })),
+          },
+        }
+      ),
     onSuccess: () => {
-      produtoGruposQuery.refetch();
-      toast({ title: "Grupos do produto salvos." });
+      alvoGruposQuery.refetch();
+      toast({
+        title: alvoTipo === "PRODUTO" ? "Grupos do produto salvos." : "Grupos da commodity salvos.",
+      });
     },
     onError: (err) => {
       toast({
-        title: "Erro ao salvar grupos do produto",
+        title: "Erro ao salvar grupos",
+        description: getPondaxisErrorMessage(err),
+        variant: "destructive",
+      });
+    },
+  });
+
+  const syncProdutoGrupos = useMutation({
+    mutationFn: () =>
+      apiFetch<{ synced: boolean; pending_pondaxis?: boolean; message?: string }>(
+        `/integracoes/tara/produtos/${alvoId}/grupos-captura/sync`,
+        { method: "POST", body: {} }
+      ),
+    onSuccess: (res) => {
+      if (res.pending_pondaxis) {
+        toast({ title: "Pondaxis aguardando atualização", description: res.message });
+      } else {
+        toast({ title: "Grupos do produto sincronizados com o Pondaxis." });
+      }
+    },
+    onError: (err) => {
+      toast({
+        title: "Falha ao sincronizar produto",
         description: getPondaxisErrorMessage(err),
         variant: "destructive",
       });
@@ -503,35 +632,72 @@ export function PondaxisProductCaptureGroupsPanel() {
   return (
     <TooltipProvider>
       <Card className="rounded-sm">
-      <CardHeader className="flex flex-row items-center justify-between">
+      <CardHeader className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
         <div>
-          <CardTitle className="text-base font-semibold">Grupos por Produto</CardTitle>
+          <CardTitle className="text-base font-semibold">Grupos por Produto ou Commodity</CardTitle>
           <CardDescription className="text-xs">
-            Associe 0, 1 ou vários grupos a cada produto. Ao gerar uma ordem de pesagem, os campos dos grupos vinculados são enviados automaticamente.
+            Associe 0, 1 ou vários grupos a Produtos (Compras) ou Commodities (Colheita/Comercialização). Os campos são enviados automaticamente em contexto.campos_captura ao abrir a ordem.
           </CardDescription>
         </div>
-        <Button
-          type="button"
-          size="sm"
-          variant="outline"
-          className="rounded-sm gap-1.5 text-xs"
-          disabled={!produtoId || saveProdutoGrupos.isPending}
-          onClick={() => saveProdutoGrupos.mutate()}
-        >
-          {saveProdutoGrupos.isPending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Save className="h-3.5 w-3.5" />}
-          Salvar Grupos do Produto
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          {alvoTipo === "PRODUTO" && (
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              className="rounded-sm gap-1.5 text-xs"
+              disabled={!alvoId || syncProdutoGrupos.isPending}
+              onClick={() => syncProdutoGrupos.mutate()}
+            >
+              {syncProdutoGrupos.isPending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <UploadCloud className="h-3.5 w-3.5" />}
+              Sincronizar -&gt; Pondaxis
+            </Button>
+          )}
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            className="rounded-sm gap-1.5 text-xs"
+            disabled={!alvoId || saveAlvoGrupos.isPending}
+            onClick={() => saveAlvoGrupos.mutate()}
+          >
+            {saveAlvoGrupos.isPending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Save className="h-3.5 w-3.5" />}
+            Salvar Associação
+          </Button>
+        </div>
       </CardHeader>
       <CardContent className="space-y-4">
-        <div className="grid gap-3 md:grid-cols-2">
+        <div className="grid gap-3 md:grid-cols-3">
           <div className="space-y-1">
-            <GroupLabelHelp label="Produto" help="Selecione o produto (ex.: Café Arábica, Pimenta-do-Reino) para configurar seus grupos de captura." />
-            <Select value={produtoId} onValueChange={setProdutoId}>
+            <GroupLabelHelp label="Vincular em" help="Produtos são usados em Compras; Commodities em Colheita (Romaneios) e Comercialização." />
+            <Select
+              value={alvoTipo}
+              onValueChange={(v) => {
+                setAlvoTipo(v as "PRODUTO" | "COMMODITY");
+                setAlvoId("");
+                setSelectedGrupos([]);
+              }}
+            >
               <SelectTrigger className="h-8 text-xs rounded-sm">
-                <SelectValue placeholder="Selecione um produto..." />
+                <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                {(produtosQuery.data ?? []).map((p) => (
+                <SelectItem value="PRODUTO" className="text-xs">Produto (Compras)</SelectItem>
+                <SelectItem value="COMMODITY" className="text-xs">Commodity (Colheita / Venda)</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+          <div className="space-y-1">
+            <GroupLabelHelp
+              label={alvoTipo === "PRODUTO" ? "Produto" : "Commodity"}
+              help="Selecione o item para configurar seus grupos de captura."
+            />
+            <Select value={alvoId} onValueChange={setAlvoId}>
+              <SelectTrigger className="h-8 text-xs rounded-sm">
+                <SelectValue placeholder="Selecione..." />
+              </SelectTrigger>
+              <SelectContent>
+                {alvosLista.map((p) => (
                   <SelectItem key={p.id} value={p.id} className="text-xs">
                     {p.nome}
                   </SelectItem>
@@ -540,7 +706,7 @@ export function PondaxisProductCaptureGroupsPanel() {
             </Select>
           </div>
           <div className="space-y-1">
-            <GroupLabelHelp label="Adicionar grupo ao produto" help="Um produto pode ter nenhum, um ou vários grupos." />
+            <GroupLabelHelp label="Adicionar grupo" help="Pode vincular nenhum, um ou vários grupos." />
             <Select
               value=""
               onValueChange={(gid) => {
@@ -549,7 +715,7 @@ export function PondaxisProductCaptureGroupsPanel() {
                   setSelectedGrupos((prev) => [...prev, { grupo_id: found.id, nome: found.nome, ordem: prev.length }]);
                 }
               }}
-              disabled={!produtoId || availableGrupos.length === 0}
+              disabled={!alvoId || availableGrupos.length === 0}
             >
               <SelectTrigger className="h-8 text-xs rounded-sm">
                 <SelectValue placeholder={availableGrupos.length ? "Selecionar grupo..." : "Nenhum grupo disponível"} />
@@ -567,7 +733,7 @@ export function PondaxisProductCaptureGroupsPanel() {
 
         {selectedGrupos.length === 0 ? (
           <p className="rounded-sm border border-dashed p-4 text-center text-xs text-muted-foreground">
-            Nenhum grupo vinculado a este produto.
+            Nenhum grupo vinculado a este registro.
           </p>
         ) : (
           <div className="space-y-1.5">

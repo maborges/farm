@@ -211,6 +211,7 @@ export type PondaxisCatalogKind =
   | "campos-captura";
 
 export type CampoCapturaTipo = "TEXTO" | "NUMERO" | "BOOLEANO" | "SELECAO";
+export type ClassificacaoPapel = "NENHUM" | "UMIDADE" | "IMPUREZA" | "DEFEITO" | "SAFRA";
 export type CampoCapturaEtapa =
   | "UNICA"
   | "CHEGADA"
@@ -231,6 +232,7 @@ export interface PondaxisCampoCaptura {
   opcoes?: string[] | null;
   unidade?: string | null;
   valor_padrao?: string | null;
+  classificacao_papel?: ClassificacaoPapel;
   obrigatorio_padrao: boolean;
   etapas_padrao: CampoCapturaEtapa[];
   direcoes_padrao: CampoCapturaDirecao[];
@@ -260,6 +262,7 @@ export interface PondaxisGrupoCampoItem {
   rotulo: string;
   tipo: CampoCapturaTipo;
   ordem: number;
+  ativo: boolean;
   obrigatorio: boolean;
   etapas?: CampoCapturaEtapa[] | null;
   direcoes?: CampoCapturaDirecao[] | null;
@@ -280,6 +283,14 @@ export interface PondaxisGrupoCaptura {
 export interface PondaxisProdutoGrupoCaptura {
   id?: string;
   produto_id: string;
+  grupo_id: string;
+  ordem: number;
+  grupo: PondaxisGrupoCaptura;
+}
+
+export interface PondaxisCommodityGrupoCaptura {
+  id?: string;
+  commodity_id: string;
   grupo_id: string;
   ordem: number;
   grupo: PondaxisGrupoCaptura;

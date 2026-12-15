@@ -2213,6 +2213,7 @@ class ComprasService:
         from core.exceptions import EntityNotFoundError
         from operacional.services.classificacao_captura_service import (
             calcular_classificacao_recebimento,
+            carregar_papeis_classificacao,
             mesclar_dados_captura,
         )
 
@@ -2228,7 +2229,8 @@ class ComprasService:
         merged_captura = mesclar_dados_captura(getattr(pedido, "dados_captura_json", None), dados_captura)
         if merged_captura:
             pedido.dados_captura_json = merged_captura
-            classif = calcular_classificacao_recebimento(peso_liquido, merged_captura)
+            papeis = await carregar_papeis_classificacao(self.session, self.tenant_id)
+            classif = calcular_classificacao_recebimento(peso_liquido, merged_captura, papeis_por_chave=papeis)
             pedido.desconto_classificacao_kg = classif.desconto_total_kg
             pedido.peso_liquido_classificado_kg = classif.peso_liquido_classificado_kg
         await self.session.flush()
@@ -2261,6 +2263,7 @@ class ComprasService:
         from core.exceptions import EntityNotFoundError
         from operacional.services.classificacao_captura_service import (
             calcular_classificacao_recebimento,
+            carregar_papeis_classificacao,
             mesclar_dados_captura,
         )
 
@@ -2284,7 +2287,8 @@ class ComprasService:
         merged_captura = mesclar_dados_captura(getattr(item, "dados_captura_json", None), dados_captura)
         if merged_captura:
             item.dados_captura_json = merged_captura
-            classif = calcular_classificacao_recebimento(peso_liquido, merged_captura)
+            papeis = await carregar_papeis_classificacao(self.session, self.tenant_id)
+            classif = calcular_classificacao_recebimento(peso_liquido, merged_captura, papeis_por_chave=papeis)
             item.desconto_classificacao_kg = classif.desconto_total_kg
             item.peso_liquido_classificado_kg = classif.peso_liquido_classificado_kg
         await self.session.flush()
@@ -2318,6 +2322,7 @@ class ComprasService:
         from core.exceptions import EntityNotFoundError
         from operacional.services.classificacao_captura_service import (
             calcular_classificacao_recebimento,
+            carregar_papeis_classificacao,
             mesclar_dados_captura,
         )
 
@@ -2328,7 +2333,10 @@ class ComprasService:
         merged_captura = mesclar_dados_captura(getattr(pedido, "dados_captura_json", None), dados_captura)
         pedido.dados_captura_json = merged_captura
         if pedido.peso_liquido_kg is not None:
-            classif = calcular_classificacao_recebimento(float(pedido.peso_liquido_kg), merged_captura)
+            papeis = await carregar_papeis_classificacao(self.session, self.tenant_id)
+            classif = calcular_classificacao_recebimento(
+                float(pedido.peso_liquido_kg), merged_captura, papeis_por_chave=papeis
+            )
             pedido.desconto_classificacao_kg = classif.desconto_total_kg
             pedido.peso_liquido_classificado_kg = classif.peso_liquido_classificado_kg
         await self.session.flush()
@@ -2355,6 +2363,7 @@ class ComprasService:
         from core.exceptions import EntityNotFoundError
         from operacional.services.classificacao_captura_service import (
             calcular_classificacao_recebimento,
+            carregar_papeis_classificacao,
             mesclar_dados_captura,
         )
 
@@ -2373,7 +2382,10 @@ class ComprasService:
         merged_captura = mesclar_dados_captura(getattr(item, "dados_captura_json", None), dados_captura)
         item.dados_captura_json = merged_captura
         if item.peso_liquido_kg is not None:
-            classif = calcular_classificacao_recebimento(float(item.peso_liquido_kg), merged_captura)
+            papeis = await carregar_papeis_classificacao(self.session, self.tenant_id)
+            classif = calcular_classificacao_recebimento(
+                float(item.peso_liquido_kg), merged_captura, papeis_por_chave=papeis
+            )
             item.desconto_classificacao_kg = classif.desconto_total_kg
             item.peso_liquido_classificado_kg = classif.peso_liquido_classificado_kg
         await self.session.flush()

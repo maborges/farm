@@ -265,5 +265,17 @@ class TaraClient:
             json={"campos_captura": campos_captura},
         )
 
+    async def get_product_capture_groups(self, produto_ref: str) -> Any:
+        """Consulta os grupos de captura associados a um produto no Pondaxis (GET /v1/catalogs/produtos/{produto_ref}/capture-groups)."""
+        return await self._request("GET", f"/v1/catalogs/produtos/{produto_ref}/capture-groups")
+
+    async def put_product_capture_groups(self, produto_ref: str, grupos: list[dict[str, Any]]) -> Any:
+        """Associa grupos de captura a um produto no Pondaxis (PUT /v1/catalogs/produtos/{produto_ref}/capture-groups)."""
+        return await self._request(
+            "PUT",
+            f"/v1/catalogs/produtos/{produto_ref}/capture-groups",
+            json={"grupos": grupos},
+        )
+
 
 PondaxisClient = TaraClient

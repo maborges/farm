@@ -10,7 +10,11 @@ from fastapi import HTTPException
 from sqlalchemy import delete, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from integracoes.models import PondaxisCampoCaptura, PondaxisEstacaoCampoCaptura
+from integracoes.models import (
+    PondaxisCampoCaptura,
+    PondaxisEstacaoCampoCaptura,
+    PondaxisGrupoCampoItem,
+)
 
 from .schemas import CampoCapturaCreate, CampoCapturaUpdate, EstacaoCamposCapturaPut
 from .service import resolve_client
@@ -27,6 +31,7 @@ def _serialize_campo(row: PondaxisCampoCaptura) -> dict[str, Any]:
         "opcoes": row.opcoes,
         "unidade": row.unidade,
         "valor_padrao": row.valor_padrao,
+        "classificacao_papel": getattr(row, "classificacao_papel", "NENHUM") or "NENHUM",
         "obrigatorio_padrao": bool(row.obrigatorio_padrao),
         "etapas_padrao": list(row.etapas_padrao or []),
         "direcoes_padrao": list(row.direcoes_padrao or []),
@@ -45,6 +50,7 @@ def campo_captura_to_pondaxis_payload(row: PondaxisCampoCaptura) -> dict[str, An
         "opcoes": row.opcoes if row.tipo == "SELECAO" else None,
         "unidade": row.unidade,
         "valor_padrao": row.valor_padrao,
+        "classificacao_papel": getattr(row, "classificacao_papel", "NENHUM") or "NENHUM",
         "obrigatorio_padrao": bool(row.obrigatorio_padrao),
         "etapas_padrao": list(row.etapas_padrao or []),
         "direcoes_padrao": list(row.direcoes_padrao or []),
@@ -92,6 +98,7 @@ async def create_campo_captura(
         opcoes=payload.opcoes,
         unidade=payload.unidade,
         valor_padrao=payload.valor_padrao,
+        classificacao_papel=payload.classificacao_papel,
         obrigatorio_padrao=payload.obrigatorio_padrao,
         etapas_padrao=list(payload.etapas_padrao),
         direcoes_padrao=list(payload.direcoes_padrao),
@@ -135,20 +142,66 @@ async def update_campo_captura(
     return _serialize_campo(row)
 
 
-async def delete_campo_captura(db: AsyncSession, tenant_id: str, campo_id: UUID) -> None:
+async def delete_campo_captura(db: AsyncSession, tenant_id: str, campo_id: UUID | str) -> None:
     tenant_uuid = await _set_rls(db, tenant_id)
+    campo_uuid = UUID(str(campo_id))
     row = (
         await db.execute(
             select(PondaxisCampoCaptura).where(
-                PondaxisCampoCaptura.id == campo_id,
+                PondaxisCampoCaptura.id == campo_uuid,
                 PondaxisCampoCaptura.tenant_id == tenant_uuid,
             )
         )
     ).scalar_one_or_none()
     if row is None:
         raise HTTPException(404, "Campo de captura não encontrado.")
+
+    em_grupo = (
+        await db.execute(
+            select(PondaxisGrupoCampoItem.id).where(
+                PondaxisGrupoCampoItem.tenant_id == tenant_uuid,
+                PondaxisGrupoCampoItem.campo_captura_id == campo_uuid,
+            ).limit(1)
+        )
+    ).scalar_one_or_none()
+    em_estacao = (
+        await db.execute(
+            select(PondaxisEstacaoCampoCaptura.id).where(
+                PondaxisEstacaoCampoCaptura.tenant_id == tenant_uuid,
+                PondaxisEstacaoCampoCaptura.campo_captura_id == campo_uuid,
+            ).limit(1)
+        )
+    ).scalar_one_or_none()
+    if em_grupo is not None or em_estacao is not None:
+        raise HTTPException(
+            409,
+            "Campo em uso em grupo ou estação. Use Arquivar (status INATIVO) para preservar o histórico.",
+        )
+
     await db.delete(row)
     await db.commit()
+
+
+async def set_campo_captura_status(
+    db: AsyncSession, tenant_id: str, campo_id: UUID | str, novo_status: str
+) -> dict[str, Any]:
+    tenant_uuid = await _set_rls(db, tenant_id)
+    campo_uuid = UUID(str(campo_id))
+    row = (
+        await db.execute(
+            select(PondaxisCampoCaptura).where(
+                PondaxisCampoCaptura.id == campo_uuid,
+                PondaxisCampoCaptura.tenant_id == tenant_uuid,
+            )
+        )
+    ).scalar_one_or_none()
+    if row is None:
+        raise HTTPException(404, "Campo de captura não encontrado.")
+    row.status = novo_status
+    await db.commit()
+    await _set_rls(db, tenant_id)
+    await db.refresh(row)
+    return _serialize_campo(row)
 
 
 def _apply_pondaxis_sync_response(

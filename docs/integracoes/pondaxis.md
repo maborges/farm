@@ -55,3 +55,15 @@ Rotas internas principais: `PUT/GET /config`, `POST /clients`, `POST /orders`,
 O teste de conexão consulta uma página leve e registra o resultado sem expor
 credenciais. O cadastro inicial da identidade em `/v1/clients` exige
 `clients:write`; a credencial em si deve existir previamente.
+
+## Campos Dinâmicos de Captura, Grupos e Classificação
+
+1. **Separação de responsabilidades (Pondaxis vs DeepFarms):**
+   - O **Pondaxis** é generalista: armazena e coleta apenas a definição neutra dos campos (`chave`, `rotulo`, `tipo`, `opcoes`, `unidade`, `valor_padrao`, `status`), os grupos (`etapas_padrao`, `direcoes_padrao`, itens com `ativo`/`obrigatorio`/`ordem`) e o vínculo `Produto <-> Grupos`, devolvendo `{ [chave]: valor }` em `payload.contexto.dados_captura` nos webhooks `balanca.pesagem.etapa_registrada.v1` e `balanca.pesagem.concluida.v1`.
+   - O **DeepFarms (ERP)** concentra a regra de negócio: o campo local `classificacao_papel` (`NENHUM`, `UMIDADE`, `IMPUREZA`, `DEFEITO`, `SAFRA`) nunca é enviado ao Pondaxis; ele mapeia quais chaves recebidas em `dados_captura` compõem descontos e peso líquido classificado em Compras e Romaneios (com fallback automático para chaves padrão como `umidade_pct`, `impureza_pct`, `broca_pct`, `avariados_pct` e `safra`).
+2. **Fluxo em 4 etapas:**
+   - **Campos** (`/tara/campos-captura`) -> **Grupos** (`/tara/grupos-captura`, com etapas, direções e toggle `ativo` por item) -> **Produtos / Commodities** (`/tara/produtos/{id}/grupos-captura` e `/tara/commodities/{id}/grupos-captura`) -> **Injeção em `contexto.campos_captura`** ao criar ordens (`POST /v1/orders`) em Compras, Romaneios e Comercialização.
+3. **Arquivamento (Soft-delete):**
+   - Campos em uso por grupos/estações e grupos vinculados a produtos/commodities não podem ser excluídos fisicamente (`409 Conflict`); utilize `/arquivar` (`INATIVO`) e `/reativar` (`ATIVO`) para preservar o histórico.
+4. **Compatibilidade:**
+   - Os atributos `obrigatorio_padrao`, `etapas_padrao` e `direcoes_padrao` permanecem no modelo de `PondaxisCampoCaptura` apenas por compatibilidade retroativa com o contrato inicial (deprecated; enviados com defaults `false` / `[]`).

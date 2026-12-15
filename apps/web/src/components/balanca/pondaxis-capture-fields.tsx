@@ -2,11 +2,12 @@
 
 import { FormEvent, useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowDown, ArrowUp, HelpCircle, Loader2, Pencil, Plus, RefreshCw, Save, Trash2, UploadCloud, X } from "lucide-react";
+import { Archive, ArrowDown, ArrowUp, HelpCircle, Info, Loader2, Pencil, Plus, RefreshCw, RotateCcw, Save, Trash2, UploadCloud, X } from "lucide-react";
 import { apiFetch } from "@/lib/api";
 import {
   type CampoCapturaEtapa,
   type CampoCapturaTipo,
+  type ClassificacaoPapel,
   getPondaxisErrorMessage,
   type PondaxisCampoCaptura,
   type PondaxisEstacaoCampoCaptura,
@@ -29,6 +30,13 @@ const TIPOS_CAMPO: { value: CampoCapturaTipo; label: string }[] = [
   { value: "NUMERO", label: "Número" },
   { value: "BOOLEANO", label: "Booleano" },
   { value: "SELECAO", label: "Seleção" },
+];
+const PAPEIS_CLASSIFICACAO: { value: ClassificacaoPapel; label: string }[] = [
+  { value: "NENHUM", label: "Nenhum (apenas registro)" },
+  { value: "UMIDADE", label: "Umidade (%)" },
+  { value: "IMPUREZA", label: "Impureza (%)" },
+  { value: "DEFEITO", label: "Defeito / Broca (%)" },
+  { value: "SAFRA", label: "Safra" },
 ];
 const ETAPAS_DISPONIVEIS: { value: CampoCapturaEtapa; label: string }[] = [
   { value: "UNICA", label: "Pesagem única" },
@@ -78,6 +86,7 @@ export function PondaxisCaptureFieldsManager() {
   const [opcoesText, setOpcoesText] = useState("");
   const [unidade, setUnidade] = useState("");
   const [valorPadrao, setValorPadrao] = useState("");
+  const [classificacaoPapel, setClassificacaoPapel] = useState<ClassificacaoPapel>("NENHUM");
   const [status, setStatus] = useState<"ATIVO" | "INATIVO">("ATIVO");
 
   function resetForm() {
@@ -88,6 +97,7 @@ export function PondaxisCaptureFieldsManager() {
     setOpcoesText("");
     setUnidade("");
     setValorPadrao("");
+    setClassificacaoPapel("NENHUM");
     setStatus("ATIVO");
   }
 
@@ -99,6 +109,7 @@ export function PondaxisCaptureFieldsManager() {
     setOpcoesText((row.opcoes ?? []).join(", "));
     setUnidade(row.unidade ?? "");
     setValorPadrao(row.valor_padrao ?? "");
+    setClassificacaoPapel(row.classificacao_papel ?? "NENHUM");
     setStatus(row.status);
   }
 
@@ -188,6 +199,24 @@ export function PondaxisCaptureFieldsManager() {
     },
   });
 
+  const toggleStatusCampo = useMutation({
+    mutationFn: ({ id, action }: { id: string; action: "arquivar" | "reativar" }) =>
+      apiFetch(`/integracoes/tara/campos-captura/${id}/${action}`, { method: "POST", body: {} }),
+    onSuccess: (_res, vars) => {
+      cache.invalidateQueries({ queryKey: ["tara-campos-captura"] });
+      toast({
+        title: vars.action === "arquivar" ? "Campo arquivado (soft-delete)." : "Campo reativado.",
+      });
+    },
+    onError: (err) => {
+      toast({
+        title: "Erro ao alterar status do campo",
+        description: getPondaxisErrorMessage(err),
+        variant: "destructive",
+      });
+    },
+  });
+
   const deleteCampo = useMutation({
     mutationFn: (id: string) =>
       apiFetch(`/integracoes/tara/campos-captura/${id}`, {
@@ -221,6 +250,7 @@ export function PondaxisCaptureFieldsManager() {
       opcoes,
       unidade: unidade.trim() || null,
       valor_padrao: valorPadrao.trim() || null,
+      classificacao_papel: classificacaoPapel,
       obrigatorio_padrao: false,
       etapas_padrao: [],
       direcoes_padrao: [],
@@ -254,6 +284,19 @@ export function PondaxisCaptureFieldsManager() {
           {row.unidade ? ` (${row.unidade})` : ""}
         </Badge>
       ),
+    },
+    {
+      id: "classificacao_papel",
+      header: "Classificação",
+      accessorKey: "classificacao_papel",
+      cell: (_value, row) => {
+        const label = PAPEIS_CLASSIFICACAO.find((p) => p.value === (row.classificacao_papel ?? "NENHUM"))?.label;
+        return (
+          <span className="text-xs text-muted-foreground">
+            {row.classificacao_papel && row.classificacao_papel !== "NENHUM" ? label : "—"}
+          </span>
+        );
+      },
     },
     {
       id: "status",
@@ -309,8 +352,24 @@ export function PondaxisCaptureFieldsManager() {
             type="button"
             variant="ghost"
             size="sm"
+            className="h-7 w-7 p-0"
+            title={row.status === "ATIVO" ? "Arquivar (Inativar — preserva histórico)" : "Reativar campo"}
+            onClick={() =>
+              toggleStatusCampo.mutate({
+                id: row.id,
+                action: row.status === "ATIVO" ? "arquivar" : "reativar",
+              })
+            }
+            disabled={toggleStatusCampo.isPending}
+          >
+            {row.status === "ATIVO" ? <Archive className="h-3.5 w-3.5" /> : <RotateCcw className="h-3.5 w-3.5" />}
+          </Button>
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
             className="h-7 w-7 p-0 text-destructive"
-            title="Excluir campo"
+            title="Excluir definitivamente (apenas se nunca utilizado)"
             onClick={() => deleteCampo.mutate(row.id)}
             disabled={deleteCampo.isPending}
           >
@@ -355,6 +414,18 @@ export function PondaxisCaptureFieldsManager() {
         </div>
       </CardHeader>
       <CardContent className="space-y-6">
+        <Alert className="rounded-sm">
+          <Info className="h-4 w-4" />
+          <AlertTitle className="text-xs font-semibold">Como funciona: Pondaxis (coleta) vs DeepFarms (classificação e arquivamento)</AlertTitle>
+          <AlertDescription className="space-y-1 text-xs text-muted-foreground">
+            <p>
+              <strong>Coleta genérica vs Regra do ERP:</strong> O Pondaxis apenas coleta os campos na balança de forma genérica e devolve os valores pelo webhook. O campo <strong>Papel na classificação</strong> é exclusivo do DeepFarms para indicar quais valores devem calcular descontos de umidade, impureza ou defeitos no recebimento.
+            </p>
+            <p>
+              <strong>Arquivamento (Soft-delete):</strong> Campos já vinculados a grupos ou estações não podem ser excluídos fisicamente para preservar o histórico das pesagens. Use <strong>Arquivar</strong> (INATIVO) para parar de utilizá-los — você pode reativar a qualquer momento.
+            </p>
+          </AlertDescription>
+        </Alert>
         <form onSubmit={handleSubmit} className="space-y-3 rounded-sm border p-3">
           <div className="grid gap-3 md:grid-cols-5">
             <div className="space-y-1">
@@ -445,11 +516,33 @@ export function PondaxisCaptureFieldsManager() {
             </div>
           )}
 
-          <div className="flex flex-wrap items-end justify-end gap-3">
+          <div className="flex flex-wrap items-end justify-between gap-3">
+            <div className="min-w-52 space-y-1">
+              <FieldLabelWithHelp
+                label="Papel na classificação (regra do ERP)"
+                help="Configuração exclusiva do DeepFarms (não enviada ao Pondaxis): indica se o valor retornado em contexto.dados_captura deve compor descontos de umidade, impureza, defeitos ou registrar a safra no recebimento."
+              />
+              <Select
+                value={classificacaoPapel}
+                onValueChange={(v) => setClassificacaoPapel(v as ClassificacaoPapel)}
+              >
+                <SelectTrigger className="h-8 text-xs rounded-sm">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {PAPEIS_CLASSIFICACAO.map((p) => (
+                    <SelectItem key={p.value} value={p.value} className="text-xs">
+                      {p.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="flex flex-wrap items-end gap-3">
             <div className="space-y-1">
               <FieldLabelWithHelp
                 label="Status"
-                help="Campos inativos não são solicitados nas estações da balança."
+                help="Arquivar (INATIVO) preserva o histórico sem permitir novas associações; reative quando precisar."
               />
               <Select value={status} onValueChange={(v) => setStatus(v as "ATIVO" | "INATIVO")}>
                 <SelectTrigger className="h-8 w-28 text-xs rounded-sm">
@@ -483,6 +576,7 @@ export function PondaxisCaptureFieldsManager() {
                 {editingId ? <Save className="h-3.5 w-3.5" /> : <Plus className="h-3.5 w-3.5" />}
                 {editingId ? "Salvar Alterações" : "Adicionar Campo"}
               </Button>
+            </div>
             </div>
           </div>
         </form>

@@ -5,6 +5,10 @@ from __future__ import annotations
 from dataclasses import dataclass
 from decimal import Decimal
 from typing import Any
+from uuid import UUID
+
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
 
 
 @dataclass(frozen=True)
@@ -63,12 +67,36 @@ def mesclar_dados_captura(
     return resultado
 
 
+async def carregar_papeis_classificacao(session: AsyncSession, tenant_id: UUID | str) -> dict[str, str]:
+    """Carrega mapeamento {chave: classificacao_papel} dos campos configurados no tenant."""
+    from integracoes.models import PondaxisCampoCaptura
+
+    tenant_uuid = tenant_id if isinstance(tenant_id, UUID) else UUID(str(tenant_id))
+    rows = (
+        await session.execute(
+            select(PondaxisCampoCaptura.chave, PondaxisCampoCaptura.classificacao_papel).where(
+                PondaxisCampoCaptura.tenant_id == tenant_uuid,
+                PondaxisCampoCaptura.classificacao_papel != "NENHUM",
+            )
+        )
+    ).all()
+    return {str(chave): str(papel) for chave, papel in rows if papel}
+
+
+def _chaves_por_papel(papeis_por_chave: dict[str, str] | None, papel: str, fallbacks: tuple[str, ...]) -> tuple[str, ...]:
+    if not papeis_por_chave:
+        return fallbacks
+    configuradas = tuple(k for k, v in papeis_por_chave.items() if v == papel)
+    return tuple(dict.fromkeys([*configuradas, *fallbacks]))
+
+
 def calcular_classificacao_recebimento(
     peso_liquido_kg: float,
     dados_captura: dict[str, Any],
     *,
     umidade_padrao: float = 14.0,
     impureza_padrao: float = 1.0,
+    papeis_por_chave: dict[str, str] | None = None,
 ) -> ClassificacaoResultado:
     """Calcula descontos de umidade, impureza e defeitos (broca/avariados) sobre o peso líquido.
 
@@ -77,15 +105,27 @@ def calcular_classificacao_recebimento(
         dados_captura: Dicionário `contexto.dados_captura` retornado pelo Pondaxis.
         umidade_padrao: Umidade padrão MAPA (%) da cultura/commodity.
         impureza_padrao: Impureza padrão (%) da cultura/commodity.
+        papeis_por_chave: Mapeamento opcional {chave: classificacao_papel}.
 
     Returns:
         ClassificacaoResultado com descontos detalhados e peso líquido classificado.
     """
-    umidade_pct = extrair_numero(dados_captura, "umidade_pct", "umidade")
-    impureza_pct = extrair_numero(dados_captura, "impureza_pct", "impureza")
+    umidade_pct = extrair_numero(
+        dados_captura, *_chaves_por_papel(papeis_por_chave, "UMIDADE", ("umidade_pct", "umidade"))
+    )
+    impureza_pct = extrair_numero(
+        dados_captura, *_chaves_por_papel(papeis_por_chave, "IMPUREZA", ("impureza_pct", "impureza"))
+    )
+    safra = extrair_texto(dados_captura, *_chaves_por_papel(papeis_por_chave, "SAFRA", ("safra",)))
+
+    defeito_chaves = _chaves_por_papel(papeis_por_chave, "DEFEITO", ("broca_pct", "broca", "avariados_pct", "avariados"))
     broca_pct = extrair_numero(dados_captura, "broca_pct", "broca")
     avariados_pct = extrair_numero(dados_captura, "avariados_pct", "avariados")
-    safra = extrair_texto(dados_captura, "safra")
+    soma_defeitos_pct = sum(
+        max(0.0, v)
+        for k in defeito_chaves
+        if (v := extrair_numero(dados_captura, k)) is not None
+    )
 
     peso_base = max(0.0, float(peso_liquido_kg))
 
@@ -101,7 +141,7 @@ def calcular_classificacao_recebimento(
         peso_apos_impureza = peso_seco
     desc_impureza = max(0.0, peso_seco - peso_apos_impureza)
 
-    pct_defeitos = min(100.0, max(0.0, broca_pct or 0.0) + max(0.0, avariados_pct or 0.0))
+    pct_defeitos = min(100.0, soma_defeitos_pct)
     desc_defeitos = max(0.0, peso_apos_impureza * (pct_defeitos / 100.0))
 
     desconto_total = round(desc_umidade + desc_impureza + desc_defeitos, 3)

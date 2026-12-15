@@ -326,15 +326,19 @@ class RomaneioService(BaseService[RomaneioColheita]):
     ) -> RomaneioColheita:
         """Persiste dados_captura no romaneio e recalcula descontos e peso líquido classificado."""
         from operacional.services.classificacao_captura_service import (
+            calcular_classificacao_recebimento,
+            carregar_papeis_classificacao,
             extrair_numero,
             mesclar_dados_captura,
         )
 
         romaneio = await self.get_or_fail(id)
         merged_captura = mesclar_dados_captura(getattr(romaneio, "dados_captura_json", None), dados_captura)
+        papeis = await carregar_papeis_classificacao(self.session, self.tenant_id)
+        classif = calcular_classificacao_recebimento(0.0, merged_captura, papeis_por_chave=papeis)
 
-        umidade_pct = extrair_numero(merged_captura, "umidade_pct", "umidade")
-        impureza_pct = extrair_numero(merged_captura, "impureza_pct", "impureza")
+        umidade_pct = classif.umidade_pct
+        impureza_pct = classif.impureza_pct
         avariados_pct = extrair_numero(merged_captura, "avariados_pct", "avariados")
         broca_pct = extrair_numero(merged_captura, "broca_pct", "broca")
 
@@ -374,8 +378,15 @@ class RomaneioService(BaseService[RomaneioColheita]):
         peso_bruto_kg/tara_kg deste romaneio a partir do evento publicado."""
         romaneio = await self.get_or_fail(romaneio_id)
 
+        from integracoes.tara.grupos_captura_service import resolver_campos_captura_para_commodities
         from integracoes.tara.schemas import TaraOrderCreate
         from integracoes.tara.service import resolve_client
+
+        campos_captura = (
+            await resolver_campos_captura_para_commodities(self.session, self.tenant_id, [romaneio.commodity_id])
+            if romaneio.commodity_id
+            else []
+        )
 
         ordem = await (await resolve_client(self.session, str(self.tenant_id))).create_order(
             TaraOrderCreate(
@@ -389,8 +400,9 @@ class RomaneioService(BaseService[RomaneioColheita]):
                     "placa": dados.placa,
                     "motorista": dados.motorista,
                     "numero_romaneio": romaneio.numero_romaneio,
+                    **({"campos_captura": campos_captura} if campos_captura else {}),
                 },
-            ).model_dump(mode="json"),
+            ).model_dump(mode="json", exclude_none=True),
         )
         return ordem
 

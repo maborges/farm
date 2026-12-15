@@ -11,17 +11,21 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from integracoes.models import (
     PondaxisCampoCaptura,
+    PondaxisCommodityGrupoCaptura,
     PondaxisGrupoCampoItem,
     PondaxisGrupoCaptura,
     PondaxisProdutoGrupoCaptura,
 )
 
+from .client import TaraApiError
 from .schemas import (
+    CommodityGruposCapturaPut,
     GrupoCampoItemInput,
     GrupoCapturaCreate,
     GrupoCapturaUpdate,
     ProdutoGruposCapturaPut,
 )
+from .service import resolve_client
 
 
 async def _set_rls(db: AsyncSession, tenant_id: str | UUID) -> UUID:
@@ -54,6 +58,7 @@ def _serialize_grupo(
                 "unidade": campo.unidade,
                 "valor_padrao": campo.valor_padrao,
                 "ordem": item.ordem,
+                "ativo": bool(getattr(item, "ativo", True)),
                 "obrigatorio": bool(item.obrigatorio),
                 "etapas": item.etapas,
                 "direcoes": item.direcoes,
@@ -111,6 +116,7 @@ async def _replace_grupo_itens(
                 grupo_id=grupo_id,
                 campo_captura_id=campo.id,
                 ordem=item.ordem,
+                ativo=bool(getattr(item, "ativo", True)),
                 obrigatorio=item.obrigatorio,
                 etapas=list(item.etapas) if item.etapas is not None else None,
                 direcoes=list(item.direcoes) if item.direcoes is not None else None,
@@ -192,20 +198,67 @@ async def update_grupo_captura(
     return _serialize_grupo(grupo, itens_map.get(grupo.id, []))
 
 
-async def delete_grupo_captura(db: AsyncSession, tenant_id: str | UUID, grupo_id: UUID) -> None:
+async def delete_grupo_captura(db: AsyncSession, tenant_id: str | UUID, grupo_id: UUID | str) -> None:
     tenant_uuid = await _set_rls(db, tenant_id)
+    grupo_uuid = UUID(str(grupo_id))
     grupo = (
         await db.execute(
             select(PondaxisGrupoCaptura).where(
-                PondaxisGrupoCaptura.id == grupo_id,
+                PondaxisGrupoCaptura.id == grupo_uuid,
                 PondaxisGrupoCaptura.tenant_id == tenant_uuid,
             )
         )
     ).scalar_one_or_none()
     if grupo is None:
         raise HTTPException(404, "Grupo de captura não encontrado.")
+
+    em_produto = (
+        await db.execute(
+            select(PondaxisProdutoGrupoCaptura.id).where(
+                PondaxisProdutoGrupoCaptura.tenant_id == tenant_uuid,
+                PondaxisProdutoGrupoCaptura.grupo_id == grupo_uuid,
+            ).limit(1)
+        )
+    ).scalar_one_or_none()
+    em_commodity = (
+        await db.execute(
+            select(PondaxisCommodityGrupoCaptura.id).where(
+                PondaxisCommodityGrupoCaptura.tenant_id == tenant_uuid,
+                PondaxisCommodityGrupoCaptura.grupo_id == grupo_uuid,
+            ).limit(1)
+        )
+    ).scalar_one_or_none()
+    if em_produto is not None or em_commodity is not None:
+        raise HTTPException(
+            409,
+            "Grupo vinculado a produto ou commodity. Use Arquivar (status INATIVO) para preservar o histórico.",
+        )
+
     await db.delete(grupo)
     await db.commit()
+
+
+async def set_grupo_captura_status(
+    db: AsyncSession, tenant_id: str | UUID, grupo_id: UUID | str, novo_status: str
+) -> dict[str, Any]:
+    tenant_uuid = await _set_rls(db, tenant_id)
+    grupo_uuid = UUID(str(grupo_id))
+    grupo = (
+        await db.execute(
+            select(PondaxisGrupoCaptura).where(
+                PondaxisGrupoCaptura.id == grupo_uuid,
+                PondaxisGrupoCaptura.tenant_id == tenant_uuid,
+            )
+        )
+    ).scalar_one_or_none()
+    if grupo is None:
+        raise HTTPException(404, "Grupo de captura não encontrado.")
+    grupo.status = novo_status
+    await db.commit()
+    await _set_rls(db, tenant_uuid)
+    await db.refresh(grupo)
+    itens_map = await _load_grupo_itens(db, tenant_uuid, [grupo.id])
+    return _serialize_grupo(grupo, itens_map.get(grupo.id, []))
 
 
 async def get_produto_grupos_captura(
@@ -275,38 +328,21 @@ async def put_produto_grupos_captura(
     return await get_produto_grupos_captura(db, tenant_uuid, produto_id)
 
 
-async def resolver_campos_captura_para_produtos(
+async def _resolver_de_grupos(
     db: AsyncSession,
-    tenant_id: str | UUID,
-    produto_ids: list[UUID],
+    tenant_uuid: UUID,
+    grupos: list[PondaxisGrupoCaptura],
 ) -> list[dict[str, Any]]:
-    """Resolve campos de captura de 0, 1 ou N grupos vinculados aos produtos para envio em contexto.campos_captura."""
-    if not produto_ids:
+    if not grupos:
         return []
-    tenant_uuid = await _set_rls(db, tenant_id)
-    stmt = (
-        select(PondaxisProdutoGrupoCaptura, PondaxisGrupoCaptura)
-        .join(PondaxisGrupoCaptura, PondaxisProdutoGrupoCaptura.grupo_id == PondaxisGrupoCaptura.id)
-        .where(
-            PondaxisProdutoGrupoCaptura.tenant_id == tenant_uuid,
-            PondaxisProdutoGrupoCaptura.produto_id.in_(produto_ids),
-            PondaxisGrupoCaptura.status == "ATIVO",
-        )
-        .order_by(PondaxisProdutoGrupoCaptura.ordem.asc())
-    )
-    assocs = (await db.execute(stmt)).all()
-    if not assocs:
-        return []
-
-    grupo_ids = [grupo.id for _, grupo in assocs]
-    itens_map = await _load_grupo_itens(db, tenant_uuid, grupo_ids)
+    itens_map = await _load_grupo_itens(db, tenant_uuid, [g.id for g in grupos])
 
     by_chave: dict[str, dict[str, Any]] = {}
     ordered_keys: list[str] = []
 
-    for _, grupo in assocs:
+    for grupo in grupos:
         for item, campo in itens_map.get(grupo.id, []):
-            if campo.status != "ATIVO":
+            if campo.status != "ATIVO" or not getattr(item, "ativo", True):
                 continue
             etapas = list(item.etapas) if item.etapas is not None else list(grupo.etapas_padrao or [])
             direcoes = list(item.direcoes) if item.direcoes is not None else list(grupo.direcoes_padrao or [])
@@ -340,3 +376,218 @@ async def resolver_campos_captura_para_produtos(
                     existing["direcoes"] = list(dict.fromkeys([*existing["direcoes"], *direcoes]))
 
     return [by_chave[k] for k in ordered_keys]
+
+
+async def resolver_campos_captura_para_produtos(
+    db: AsyncSession,
+    tenant_id: str | UUID,
+    produto_ids: list[UUID],
+) -> list[dict[str, Any]]:
+    """Resolve campos de captura de 0, 1 ou N grupos vinculados aos produtos para envio em contexto.campos_captura."""
+    if not produto_ids:
+        return []
+    tenant_uuid = await _set_rls(db, tenant_id)
+    stmt = (
+        select(PondaxisGrupoCaptura)
+        .join(PondaxisProdutoGrupoCaptura, PondaxisProdutoGrupoCaptura.grupo_id == PondaxisGrupoCaptura.id)
+        .where(
+            PondaxisProdutoGrupoCaptura.tenant_id == tenant_uuid,
+            PondaxisProdutoGrupoCaptura.produto_id.in_(produto_ids),
+            PondaxisGrupoCaptura.status == "ATIVO",
+        )
+        .order_by(PondaxisProdutoGrupoCaptura.ordem.asc())
+    )
+    grupos = list((await db.execute(stmt)).scalars().all())
+    return await _resolver_de_grupos(db, tenant_uuid, grupos)
+
+
+async def get_commodity_grupos_captura(
+    db: AsyncSession, tenant_id: str | UUID, commodity_id: UUID
+) -> list[dict[str, Any]]:
+    tenant_uuid = await _set_rls(db, tenant_id)
+    stmt = (
+        select(PondaxisCommodityGrupoCaptura, PondaxisGrupoCaptura)
+        .join(PondaxisGrupoCaptura, PondaxisCommodityGrupoCaptura.grupo_id == PondaxisGrupoCaptura.id)
+        .where(
+            PondaxisCommodityGrupoCaptura.tenant_id == tenant_uuid,
+            PondaxisCommodityGrupoCaptura.commodity_id == commodity_id,
+        )
+        .order_by(PondaxisCommodityGrupoCaptura.ordem.asc())
+    )
+    rows = (await db.execute(stmt)).all()
+    itens_map = await _load_grupo_itens(db, tenant_uuid, [g.id for _, g in rows])
+    return [
+        {
+            "id": str(assoc.id),
+            "commodity_id": str(assoc.commodity_id),
+            "grupo_id": str(assoc.grupo_id),
+            "ordem": assoc.ordem,
+            "grupo": _serialize_grupo(grupo, itens_map.get(grupo.id, [])),
+        }
+        for assoc, grupo in rows
+    ]
+
+
+async def put_commodity_grupos_captura(
+    db: AsyncSession,
+    tenant_id: str | UUID,
+    commodity_id: UUID,
+    payload: CommodityGruposCapturaPut,
+) -> list[dict[str, Any]]:
+    tenant_uuid = await _set_rls(db, tenant_id)
+    grupos = list(
+        (await db.execute(select(PondaxisGrupoCaptura).where(PondaxisGrupoCaptura.tenant_id == tenant_uuid)))
+        .scalars()
+        .all()
+    )
+    by_id = {str(g.id): g for g in grupos}
+
+    resolved: list[tuple[PondaxisGrupoCaptura, int]] = []
+    for item in payload.grupos:
+        grupo = by_id.get(item.grupo_id)
+        if grupo is None:
+            raise HTTPException(404, f"Grupo de captura '{item.grupo_id}' não encontrado.")
+        resolved.append((grupo, item.ordem))
+
+    await db.execute(
+        delete(PondaxisCommodityGrupoCaptura).where(
+            PondaxisCommodityGrupoCaptura.tenant_id == tenant_uuid,
+            PondaxisCommodityGrupoCaptura.commodity_id == commodity_id,
+        )
+    )
+    for grupo, ordem in resolved:
+        db.add(
+            PondaxisCommodityGrupoCaptura(
+                tenant_id=tenant_uuid,
+                commodity_id=commodity_id,
+                grupo_id=grupo.id,
+                ordem=ordem,
+            )
+        )
+    await db.commit()
+    return await get_commodity_grupos_captura(db, tenant_uuid, commodity_id)
+
+
+async def resolver_campos_captura_para_commodities(
+    db: AsyncSession,
+    tenant_id: str | UUID,
+    commodity_ids: list[UUID],
+) -> list[dict[str, Any]]:
+    """Resolve campos de captura de 0, 1 ou N grupos vinculados às commodities (Colheita/Comercialização)."""
+    if not commodity_ids:
+        return []
+    tenant_uuid = await _set_rls(db, tenant_id)
+    stmt = (
+        select(PondaxisGrupoCaptura)
+        .join(PondaxisCommodityGrupoCaptura, PondaxisCommodityGrupoCaptura.grupo_id == PondaxisGrupoCaptura.id)
+        .where(
+            PondaxisCommodityGrupoCaptura.tenant_id == tenant_uuid,
+            PondaxisCommodityGrupoCaptura.commodity_id.in_(commodity_ids),
+            PondaxisGrupoCaptura.status == "ATIVO",
+        )
+        .order_by(PondaxisCommodityGrupoCaptura.ordem.asc())
+    )
+    grupos = list((await db.execute(stmt)).scalars().all())
+    return await _resolver_de_grupos(db, tenant_uuid, grupos)
+
+
+async def sync_grupos_captura_pondaxis(db: AsyncSession, tenant_id: str | UUID) -> dict[str, Any]:
+    """Sincroniza grupos de captura para /v1/catalogs/grupos-campos-captura/import (tolerante a 404)."""
+    tenant_uuid = await _set_rls(db, tenant_id)
+    grupos = list(
+        (
+            await db.execute(
+                select(PondaxisGrupoCaptura)
+                .where(PondaxisGrupoCaptura.tenant_id == tenant_uuid)
+                .order_by(PondaxisGrupoCaptura.nome.asc())
+            )
+        )
+        .scalars()
+        .all()
+    )
+    if not grupos:
+        return {"sent": 0, "pending_pondaxis": False, "result": {"imported": 0}}
+
+    itens_map = await _load_grupo_itens(db, tenant_uuid, [g.id for g in grupos])
+    payload_items = [
+        {
+            "external_id": str(g.id),
+            "nome": g.nome,
+            "descricao": g.descricao,
+            "etapas_padrao": list(g.etapas_padrao or []),
+            "direcoes_padrao": list(g.direcoes_padrao or []),
+            "status": g.status,
+            "itens": [
+                {
+                    "campo_captura_id": campo.pondaxis_id or str(campo.id),
+                    "external_campo_id": str(campo.id),
+                    "ordem": item.ordem,
+                    "ativo": bool(getattr(item, "ativo", True)),
+                    "obrigatorio": bool(item.obrigatorio),
+                    "etapas": item.etapas,
+                    "direcoes": item.direcoes,
+                }
+                for item, campo in itens_map.get(g.id, [])
+            ],
+        }
+        for g in grupos
+    ]
+    client = await resolve_client(db, str(tenant_uuid))
+    try:
+        result = await client.import_catalog("grupos-campos-captura", payload_items)
+    except TaraApiError as exc:
+        if exc.status_code == 404:
+            return {
+                "sent": 0,
+                "pending_pondaxis": True,
+                "message": "Endpoint /v1/catalogs/grupos-campos-captura/import ainda não disponível no Pondaxis.",
+            }
+        raise
+
+    if isinstance(result, dict) and isinstance(result.get("items"), list):
+        await _set_rls(db, tenant_uuid)
+        by_ext = {str(g.id): g for g in grupos}
+        by_nome = {g.nome: g for g in grupos}
+        for item in result["items"]:
+            if not isinstance(item, dict):
+                continue
+            target = by_ext.get(str(item.get("external_id") or "")) or by_nome.get(str(item.get("nome") or ""))
+            if target and item.get("id"):
+                target.pondaxis_id = str(item["id"])
+        await db.commit()
+
+    return {"sent": len(payload_items), "pending_pondaxis": False, "result": result}
+
+
+async def sync_produto_grupos_pondaxis(
+    db: AsyncSession, tenant_id: str | UUID, produto_id: UUID
+) -> dict[str, Any]:
+    """Sincroniza os grupos de um produto para PUT /v1/catalogs/produtos/{ref}/capture-groups (tolerante a 404)."""
+    tenant_uuid = await _set_rls(db, tenant_id)
+    assocs = (
+        await db.execute(
+            select(PondaxisProdutoGrupoCaptura, PondaxisGrupoCaptura)
+            .join(PondaxisGrupoCaptura, PondaxisProdutoGrupoCaptura.grupo_id == PondaxisGrupoCaptura.id)
+            .where(
+                PondaxisProdutoGrupoCaptura.tenant_id == tenant_uuid,
+                PondaxisProdutoGrupoCaptura.produto_id == produto_id,
+            )
+            .order_by(PondaxisProdutoGrupoCaptura.ordem.asc())
+        )
+    ).all()
+    grupos_payload = [
+        {"grupo_id": grupo.pondaxis_id or str(grupo.id), "ordem": assoc.ordem}
+        for assoc, grupo in assocs
+    ]
+    client = await resolve_client(db, str(tenant_uuid))
+    try:
+        result = await client.put_product_capture_groups(str(produto_id), grupos_payload)
+    except TaraApiError as exc:
+        if exc.status_code == 404:
+            return {
+                "synced": False,
+                "pending_pondaxis": True,
+                "message": "Endpoint /v1/catalogs/produtos/{ref}/capture-groups ainda não disponível no Pondaxis.",
+            }
+        raise
+    return {"synced": True, "pending_pondaxis": False, "result": result}

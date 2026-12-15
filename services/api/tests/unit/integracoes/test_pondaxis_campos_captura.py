@@ -15,10 +15,12 @@ from pydantic import ValidationError
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
+from core.cadastros.commodities.models import Commodity
 from core.cadastros.produtos.models import Produto
 from core.database import Base
 from core.models import Tenant
 from events.base import DomainEvent
+from fastapi import HTTPException
 from integracoes.balanca.events import (
     BALANCA_COMPLETED_EVENT,
     BALANCA_STEP_REGISTERED_EVENT,
@@ -28,6 +30,7 @@ from integracoes.balanca.schemas import BalancaEventEnvelope
 from integracoes.balanca.webhook import to_domain_event, verify_signature
 from integracoes.models import (
     PondaxisCampoCaptura,
+    PondaxisCommodityGrupoCaptura,
     PondaxisEstacaoCampoCaptura,
     PondaxisGrupoCampoItem,
     PondaxisGrupoCaptura,
@@ -35,18 +38,26 @@ from integracoes.models import (
 )
 from integracoes.tara.campos_captura_service import (
     create_campo_captura,
+    delete_campo_captura,
     get_station_capture_fields_config,
     put_station_capture_fields_config,
+    set_campo_captura_status,
     sync_all_campos_captura,
 )
 from integracoes.tara.grupos_captura_service import (
     create_grupo_captura,
+    delete_grupo_captura,
+    put_commodity_grupos_captura,
     put_produto_grupos_captura,
+    resolver_campos_captura_para_commodities,
     resolver_campos_captura_para_produtos,
+    set_grupo_captura_status,
+    sync_grupos_captura_pondaxis,
 )
-from integracoes.tara.client import PondaxisClient
+from integracoes.tara.client import PondaxisClient, TaraApiError
 from integracoes.tara.schemas import (
     CampoCapturaCreate,
+    CommodityGruposCapturaPut,
     EstacaoCampoCapturaItem,
     EstacaoCamposCapturaPut,
     GrupoCampoItemInput,
@@ -628,5 +639,153 @@ async def test_grupos_captura_e_associacao_multipla_no_produto(monkeypatch) -> N
             contexto={"campos_captura": resolvidos},
         )
         assert len(ordem.contexto["campos_captura"]) == 3
+
+    await engine.dispose()
+
+
+def test_classificacao_papel_mapeia_chaves_customizadas() -> None:
+    res = calcular_classificacao_recebimento(
+        10000.0,
+        {"safra_colheita": "2025/2026", "umidade_grao": 18.0, "ardidos_pct": 2.0},
+        umidade_padrao=14.0,
+        impureza_padrao=1.0,
+        papeis_por_chave={
+            "safra_colheita": "SAFRA",
+            "umidade_grao": "UMIDADE",
+            "ardidos_pct": "DEFEITO",
+        },
+    )
+    assert res.safra == "2025/2026"
+    assert res.umidade_pct == 18.0
+    assert res.desconto_umidade_kg == pytest.approx(465.116, abs=0.01)
+    assert res.desconto_defeitos_kg == pytest.approx(190.698, abs=0.01)
+    assert res.peso_liquido_classificado_kg < 9400.0
+
+
+@pytest.mark.asyncio
+async def test_item_ativo_soft_delete_commodity_e_sync_404(monkeypatch) -> None:
+    engine = create_async_engine("sqlite+aiosqlite:///:memory:")
+    async with engine.begin() as conn:
+        await conn.run_sync(
+            lambda sync_conn: Base.metadata.create_all(
+                sync_conn,
+                tables=[
+                    Tenant.__table__,
+                    Commodity.__table__,
+                    PondaxisCampoCaptura.__table__,
+                    PondaxisGrupoCaptura.__table__,
+                    PondaxisGrupoCampoItem.__table__,
+                    PondaxisProdutoGrupoCaptura.__table__,
+                    PondaxisCommodityGrupoCaptura.__table__,
+                    PondaxisEstacaoCampoCaptura.__table__,
+                ],
+            )
+        )
+
+    session_factory = async_sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)
+    tenant_id = uuid4()
+    commodity_id = uuid4()
+
+    class _Client404:
+        async def import_catalog(self, kind: str, items: list[dict]) -> dict:
+            raise TaraApiError(404, "Not found")
+
+    monkeypatch.setattr(
+        "integracoes.tara.grupos_captura_service.resolve_client",
+        AsyncMock(return_value=_Client404()),
+    )
+
+    async with session_factory() as db:
+        orig_execute = db.execute
+
+        async def _sqlite_safe_execute(stmt, params=None, *args, **kwargs):
+            if "set_config" in str(stmt):
+                return None
+            return await orig_execute(stmt, params, *args, **kwargs)
+
+        monkeypatch.setattr(db, "execute", _sqlite_safe_execute)
+
+        db.add(Tenant(id=tenant_id, nome="Fazenda Commodity", slug="fazenda-commodity"))
+        db.add(
+            Commodity(
+                id=commodity_id,
+                tenant_id=tenant_id,
+                nome="Café Conilon",
+                codigo="CAFE-CONILON",
+                tipo="GRAO",
+                unidade_padrao="SACA_60KG",
+                peso_unidade=60.0,
+                ativo=True,
+            )
+        )
+        await db.commit()
+
+        c1 = await create_campo_captura(
+            db,
+            str(tenant_id),
+            CampoCapturaCreate(
+                chave="umidade_pct",
+                rotulo="Umidade (%)",
+                tipo="NUMERO",
+                classificacao_papel="UMIDADE",
+            ),
+        )
+        c2 = await create_campo_captura(
+            db,
+            str(tenant_id),
+            CampoCapturaCreate(
+                chave="broca_pct",
+                rotulo="Broca (%)",
+                tipo="NUMERO",
+                classificacao_papel="DEFEITO",
+            ),
+        )
+        g1 = await create_grupo_captura(
+            db,
+            tenant_id,
+            GrupoCapturaCreate(
+                nome="Classificação Conilon",
+                etapas_padrao=["CHEGADA"],
+                direcoes_padrao=["ENTRADA"],
+                itens=[
+                    GrupoCampoItemInput(campo_captura_id=c1["id"], ordem=0, ativo=True, obrigatorio=True),
+                    GrupoCampoItemInput(campo_captura_id=c2["id"], ordem=1, ativo=False, obrigatorio=False),
+                ],
+            ),
+        )
+        await put_commodity_grupos_captura(
+            db,
+            tenant_id,
+            commodity_id,
+            CommodityGruposCapturaPut(grupos=[ProdutoGrupoItemInput(grupo_id=g1["id"], ordem=0)]),
+        )
+
+        # Item inativo dentro do grupo (broca_pct) não é incluído na resolução
+        resolvidos = await resolver_campos_captura_para_commodities(db, tenant_id, [commodity_id])
+        assert [r["chave"] for r in resolvidos] == ["umidade_pct"]
+
+        # Exclusão física é bloqueada quando em uso, mas arquivar (soft-delete) funciona
+        with pytest.raises(HTTPException) as exc_campo:
+            await delete_campo_captura(db, str(tenant_id), c1["id"])
+        assert exc_campo.value.status_code == 409
+
+        with pytest.raises(HTTPException) as exc_grupo:
+            await delete_grupo_captura(db, tenant_id, g1["id"])
+        assert exc_grupo.value.status_code == 409
+
+        arquivado = await set_campo_captura_status(db, str(tenant_id), c1["id"], "INATIVO")
+        assert arquivado["status"] == "INATIVO"
+        assert await resolver_campos_captura_para_commodities(db, tenant_id, [commodity_id]) == []
+
+        reativado = await set_campo_captura_status(db, str(tenant_id), c1["id"], "ATIVO")
+        assert reativado["status"] == "ATIVO"
+
+        g_arq = await set_grupo_captura_status(db, tenant_id, g1["id"], "INATIVO")
+        assert g_arq["status"] == "INATIVO"
+        assert await resolver_campos_captura_para_commodities(db, tenant_id, [commodity_id]) == []
+
+        # Sync com Pondaxis tolera 404 graciosamente
+        sync_res = await sync_grupos_captura_pondaxis(db, tenant_id)
+        assert sync_res["pending_pondaxis"] is True
 
     await engine.dispose()
