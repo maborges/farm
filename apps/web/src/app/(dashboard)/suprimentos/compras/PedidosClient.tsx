@@ -4,6 +4,7 @@ import { Suspense } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { SafraContextBanner } from "@/components/agricola/safra-context-banner";
 import { apiFetch } from "@/lib/api";
+import { SolicitarPesagemModal } from "@/components/compras/SolicitarPesagemModal";
 import {
   AlertCircle, ShoppingBag, Search, Filter, MoreHorizontal,
   CheckCircle2, XCircle, Clock, Truck, Ban, ShieldCheck,
@@ -1208,124 +1209,22 @@ export function PedidosClient({ initialData }: { initialData: Pedido[] }) {
         </DialogContent>
       </Dialog>
 
-      <Dialog
+      <SolicitarPesagemModal
         open={pesagemDialog.open}
-        onOpenChange={(open) =>
-          !open &&
-          setPesagemDialog({
-            open: false,
-            pedidoId: null,
-            dataPrevisao: "",
-            placa: "",
-            pesoPrevistoKg: "",
-            fracionado: false,
-          })
-        }
-      >
-        <DialogContent className="max-w-md p-0">
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              if (pesagemDialog.pedidoId) {
-                solicitarPesagemMutation.mutate({
-                  id: pesagemDialog.pedidoId,
-                  dataPrevisao: pesagemDialog.dataPrevisao || undefined,
-                  placa: pesagemDialog.placa || undefined,
-                  pesoPrevistoKg: pesagemDialog.pesoPrevistoKg
-                    ? parseFloat(pesagemDialog.pesoPrevistoKg)
-                    : undefined,
-                  fracionado: pesagemDialog.fracionado,
-                });
-              }
-            }}
-          >
-            <DialogHeader>
-              <DialogTitle>Solicitar Pesagem na Balança</DialogTitle>
-              <DialogDescription>
-                Informe opcionalmente previsão de chegada, placa ou marque carga fracionada para programar múltiplos veículos.
-              </DialogDescription>
-            </DialogHeader>
-            <DialogBody className="space-y-3">
-              <div className="space-y-1.5">
-                <Label className="text-xs font-medium">Previsão de chegada (opcional)</Label>
-                <Input
-                  type="datetime-local"
-                  className="h-8 rounded-sm text-xs"
-                  value={pesagemDialog.dataPrevisao}
-                  onChange={(e) => setPesagemDialog((d) => ({ ...d, dataPrevisao: e.target.value }))}
-                />
-              </div>
-              <div className="grid grid-cols-2 gap-3">
-                <div className="space-y-1.5">
-                  <Label className="text-xs font-medium">Placa do veículo (opcional)</Label>
-                  <Input
-                    className="h-8 rounded-sm text-xs uppercase"
-                    placeholder="Ex: ABC1D23"
-                    value={pesagemDialog.placa}
-                    onChange={(e) => setPesagemDialog((d) => ({ ...d, placa: e.target.value }))}
-                  />
-                </div>
-                <div className="space-y-1.5">
-                  <Label className="text-xs font-medium">Peso previsto kg (opcional)</Label>
-                  <Input
-                    type="number"
-                    min="0"
-                    step="0.01"
-                    className="h-8 rounded-sm text-xs"
-                    placeholder="Ex: 30000"
-                    value={pesagemDialog.pesoPrevistoKg}
-                    onChange={(e) => setPesagemDialog((d) => ({ ...d, pesoPrevistoKg: e.target.value }))}
-                  />
-                </div>
-              </div>
-              <div className="flex items-center gap-2 pt-1">
-                <Checkbox
-                  id="pesagem-carga-fracionada"
-                  checked={pesagemDialog.fracionado}
-                  onCheckedChange={(checked) =>
-                    setPesagemDialog((d) => ({ ...d, fracionado: checked === true }))
-                  }
-                />
-                <Label htmlFor="pesagem-carga-fracionada" className="text-xs font-normal cursor-pointer">
-                  Carga fracionada (permite programar múltiplos caminhões para este pedido)
-                </Label>
-              </div>
-            </DialogBody>
-            <DialogFooter>
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                onClick={() =>
-                  setPesagemDialog({
-                    open: false,
-                    pedidoId: null,
-                    dataPrevisao: "",
-                    placa: "",
-                    pesoPrevistoKg: "",
-                    fracionado: false,
-                  })
-                }
-              >
-                Cancelar
-              </Button>
-              <Button
-                type="submit"
-                size="sm"
-                variant="outline"
-                disabled={solicitarPesagemMutation.isPending}
-              >
-                {solicitarPesagemMutation.isPending ? (
-                  <Loader2 data-icon="inline-start" className="size-3.5 animate-spin" />
-                ) : (
-                  <Scale data-icon="inline-start" className="size-3.5" />
-                )}
-                Confirmar Solicitação
-              </Button>
-            </DialogFooter>
-          </form>
-        </DialogContent>
-      </Dialog>
+        pedidoId={pesagemDialog.pedidoId}
+        onOpenChange={(open) => {
+          if (!open) {
+            setPesagemDialog({
+              open: false,
+              pedidoId: null,
+              dataPrevisao: "",
+              placa: "",
+              pesoPrevistoKg: "",
+              fracionado: false,
+            });
+          }
+        }}
+      />
 
       <Dialog open={devolucoesNfDialogOpen} onOpenChange={setDevolucoesNfDialogOpen}>
         <DialogContent className="max-w-xl p-0">

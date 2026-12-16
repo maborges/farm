@@ -18,6 +18,12 @@ from integracoes.models import (
 )
 
 from .client import TaraApiError
+from .configuracao_pesagem_service import (
+    get_configuracao_pesagem,
+    normalizar_momentos,
+    resolver_configuracao_pesagem,
+    traduzir_momentos_para_etapas_pondaxis,
+)
 from .schemas import (
     CommodityGruposCapturaPut,
     GrupoCampoItemInput,
@@ -44,8 +50,7 @@ def _serialize_grupo(
         "pondaxis_id": grupo.pondaxis_id,
         "nome": grupo.nome,
         "descricao": grupo.descricao,
-        "tipo_pesagem_padrao": grupo.tipo_pesagem_padrao,
-        "etapas_padrao": list(grupo.etapas_padrao or []),
+        "etapas_padrao": normalizar_momentos(list(grupo.etapas_padrao or [])),
         "direcoes_padrao": list(grupo.direcoes_padrao or []),
         "status": grupo.status,
         "itens": [
@@ -61,7 +66,7 @@ def _serialize_grupo(
                 "ordem": item.ordem,
                 "ativo": bool(getattr(item, "ativo", True)),
                 "obrigatorio": bool(item.obrigatorio),
-                "etapas": item.etapas,
+                "etapas": normalizar_momentos(item.etapas) if item.etapas is not None else None,
                 "direcoes": item.direcoes,
             }
             for item, campo in itens
@@ -119,7 +124,7 @@ async def _replace_grupo_itens(
                 ordem=item.ordem,
                 ativo=bool(getattr(item, "ativo", True)),
                 obrigatorio=item.obrigatorio,
-                etapas=list(item.etapas) if item.etapas is not None else None,
+                etapas=normalizar_momentos(list(item.etapas)) if item.etapas is not None else None,
                 direcoes=list(item.direcoes) if item.direcoes is not None else None,
             )
         )
@@ -156,8 +161,7 @@ async def create_grupo_captura(
         tenant_id=tenant_uuid,
         nome=payload.nome,
         descricao=payload.descricao,
-        tipo_pesagem_padrao=payload.tipo_pesagem_padrao,
-        etapas_padrao=list(payload.etapas_padrao),
+        etapas_padrao=normalizar_momentos(list(payload.etapas_padrao)),
         direcoes_padrao=list(payload.direcoes_padrao),
         status=payload.status,
     )
@@ -189,6 +193,8 @@ async def update_grupo_captura(
 
     data = payload.model_dump(exclude_unset=True)
     itens = data.pop("itens", None)
+    if "etapas_padrao" in data and data["etapas_padrao"] is not None:
+        data["etapas_padrao"] = normalizar_momentos(list(data["etapas_padrao"]))
     for key, value in data.items():
         setattr(grupo, key, value)
     if payload.itens is not None:
@@ -334,6 +340,9 @@ async def _resolver_de_grupos(
     db: AsyncSession,
     tenant_uuid: UUID,
     grupos: list[PondaxisGrupoCaptura],
+    *,
+    direcao: str | None = None,
+    tipo_pesagem: str | None = None,
 ) -> list[dict[str, Any]]:
     if not grupos:
         return []
@@ -346,8 +355,11 @@ async def _resolver_de_grupos(
         for item, campo in itens_map.get(grupo.id, []):
             if campo.status != "ATIVO" or not getattr(item, "ativo", True):
                 continue
-            etapas = list(item.etapas) if item.etapas is not None else list(grupo.etapas_padrao or [])
             direcoes = list(item.direcoes) if item.direcoes is not None else list(grupo.direcoes_padrao or [])
+            if direcao and direcoes and direcao not in direcoes:
+                continue
+            raw_momentos = list(item.etapas) if item.etapas is not None else list(grupo.etapas_padrao or [])
+            momentos = normalizar_momentos(raw_momentos)
             if campo.chave not in by_chave:
                 ordered_keys.append(campo.chave)
                 entry: dict[str, Any] = {
@@ -355,7 +367,8 @@ async def _resolver_de_grupos(
                     "rotulo": campo.rotulo,
                     "tipo": campo.tipo,
                     "obrigatorio": bool(item.obrigatorio),
-                    "etapas": etapas,
+                    "momentos": momentos,
+                    "etapas": traduzir_momentos_para_etapas_pondaxis(momentos, tipo_pesagem),
                     "direcoes": direcoes,
                 }
                 if campo.tipo == "SELECAO" and campo.opcoes:
@@ -368,10 +381,11 @@ async def _resolver_de_grupos(
             else:
                 existing = by_chave[campo.chave]
                 existing["obrigatorio"] = existing["obrigatorio"] or bool(item.obrigatorio)
-                if not existing["etapas"] or not etapas:
-                    existing["etapas"] = []
+                if not existing["momentos"] or not momentos:
+                    existing["momentos"] = []
                 else:
-                    existing["etapas"] = list(dict.fromkeys([*existing["etapas"], *etapas]))
+                    existing["momentos"] = list(dict.fromkeys([*existing["momentos"], *momentos]))
+                existing["etapas"] = traduzir_momentos_para_etapas_pondaxis(existing["momentos"], tipo_pesagem)
                 if not existing["direcoes"] or not direcoes:
                     existing["direcoes"] = []
                 else:
@@ -384,6 +398,9 @@ async def resolver_campos_captura_para_produtos(
     db: AsyncSession,
     tenant_id: str | UUID,
     produto_ids: list[UUID],
+    *,
+    direcao: str | None = None,
+    tipo_pesagem: str | None = None,
 ) -> list[dict[str, Any]]:
     """Resolve campos de captura de 0, 1 ou N grupos vinculados aos produtos para envio em contexto.campos_captura."""
     if not produto_ids:
@@ -400,80 +417,33 @@ async def resolver_campos_captura_para_produtos(
         .order_by(PondaxisProdutoGrupoCaptura.ordem.asc())
     )
     grupos = list((await db.execute(stmt)).scalars().all())
-    return await _resolver_de_grupos(db, tenant_uuid, grupos)
+    return await _resolver_de_grupos(db, tenant_uuid, grupos, direcao=direcao, tipo_pesagem=tipo_pesagem)
 
 
 async def resolver_tipo_pesagem_para_produtos(
     db: AsyncSession,
     tenant_id: str | UUID,
     produto_ids: list[UUID],
+    direcao: str = "ENTRADA",
 ) -> str | None:
-    """Resolve o tipo padrão configurado nos grupos ativos dos produtos.
-
-    Quando vários grupos configuram tipos diferentes, rejeita a solicitação em
-    vez de selecionar um valor arbitrário. Grupos sem tipo definido não entram
-    em conflito.
-    """
+    """Deprecated: delega para resolver_configuracao_pesagem no primeiro produto."""
     if not produto_ids:
         return None
-    tenant_uuid = await _set_rls(db, tenant_id)
-    stmt = (
-        select(PondaxisGrupoCaptura.nome, PondaxisGrupoCaptura.tipo_pesagem_padrao)
-        .join(PondaxisProdutoGrupoCaptura, PondaxisProdutoGrupoCaptura.grupo_id == PondaxisGrupoCaptura.id)
-        .where(
-            PondaxisProdutoGrupoCaptura.tenant_id == tenant_uuid,
-            PondaxisProdutoGrupoCaptura.produto_id.in_(produto_ids),
-            PondaxisGrupoCaptura.status == "ATIVO",
-            PondaxisGrupoCaptura.tipo_pesagem_padrao.is_not(None),
-        )
-        .order_by(PondaxisProdutoGrupoCaptura.ordem.asc(), PondaxisGrupoCaptura.nome.asc())
-    )
-    configuracoes = list((await db.execute(stmt)).all())
-    tipos = {tipo for _, tipo in configuracoes if tipo}
-    if len(tipos) > 1:
-        grupos = ", ".join(f"{nome}: {tipo}" for nome, tipo in configuracoes)
-        raise HTTPException(
-            status_code=409,
-            detail=(
-                "Os grupos de captura dos produtos definem tipos de pesagem diferentes. "
-                f"Ajuste os grupos para usar o mesmo tipo. Configurações: {grupos}."
-            ),
-        )
-    return next(iter(tipos), None)
+    cfg = await resolver_configuracao_pesagem(db, tenant_id, "PRODUTO", produto_ids[0], direcao)
+    return cfg["tipo_pesagem"]
 
 
 async def resolver_tipo_pesagem_para_commodities(
     db: AsyncSession,
     tenant_id: str | UUID,
     commodity_ids: list[UUID],
+    direcao: str = "ENTRADA",
 ) -> str | None:
-    """Resolve o tipo padrão dos grupos de captura associados às commodities."""
+    """Deprecated: delega para resolver_configuracao_pesagem na primeira commodity."""
     if not commodity_ids:
         return None
-    tenant_uuid = await _set_rls(db, tenant_id)
-    stmt = (
-        select(PondaxisGrupoCaptura.nome, PondaxisGrupoCaptura.tipo_pesagem_padrao)
-        .join(PondaxisCommodityGrupoCaptura, PondaxisCommodityGrupoCaptura.grupo_id == PondaxisGrupoCaptura.id)
-        .where(
-            PondaxisCommodityGrupoCaptura.tenant_id == tenant_uuid,
-            PondaxisCommodityGrupoCaptura.commodity_id.in_(commodity_ids),
-            PondaxisGrupoCaptura.status == "ATIVO",
-            PondaxisGrupoCaptura.tipo_pesagem_padrao.is_not(None),
-        )
-        .order_by(PondaxisCommodityGrupoCaptura.ordem.asc(), PondaxisGrupoCaptura.nome.asc())
-    )
-    configuracoes = list((await db.execute(stmt)).all())
-    tipos = {tipo for _, tipo in configuracoes if tipo}
-    if len(tipos) > 1:
-        grupos = ", ".join(f"{nome}: {tipo}" for nome, tipo in configuracoes)
-        raise HTTPException(
-            status_code=409,
-            detail=(
-                "Os grupos de captura das commodities definem tipos de pesagem diferentes. "
-                f"Ajuste os grupos para usar o mesmo tipo. Configurações: {grupos}."
-            ),
-        )
-    return next(iter(tipos), None)
+    cfg = await resolver_configuracao_pesagem(db, tenant_id, "COMMODITY", commodity_ids[0], direcao)
+    return cfg["tipo_pesagem"]
 
 
 async def get_commodity_grupos_captura(
@@ -547,6 +517,9 @@ async def resolver_campos_captura_para_commodities(
     db: AsyncSession,
     tenant_id: str | UUID,
     commodity_ids: list[UUID],
+    *,
+    direcao: str | None = None,
+    tipo_pesagem: str | None = None,
 ) -> list[dict[str, Any]]:
     """Resolve campos de captura de 0, 1 ou N grupos vinculados às commodities (Colheita/Comercialização)."""
     if not commodity_ids:
@@ -563,7 +536,7 @@ async def resolver_campos_captura_para_commodities(
         .order_by(PondaxisCommodityGrupoCaptura.ordem.asc())
     )
     grupos = list((await db.execute(stmt)).scalars().all())
-    return await _resolver_de_grupos(db, tenant_uuid, grupos)
+    return await _resolver_de_grupos(db, tenant_uuid, grupos, direcao=direcao, tipo_pesagem=tipo_pesagem)
 
 
 async def sync_grupos_captura_pondaxis(db: AsyncSession, tenant_id: str | UUID) -> dict[str, Any]:
@@ -594,7 +567,8 @@ async def sync_grupos_captura_pondaxis(db: AsyncSession, tenant_id: str | UUID) 
             "external_id": str(g.id),
             "nome": g.nome,
             "descricao": g.descricao,
-            "etapas_padrao": list(g.etapas_padrao or []),
+            "momentos_padrao": normalizar_momentos(list(g.etapas_padrao or [])),
+            "etapas_padrao": traduzir_momentos_para_etapas_pondaxis(list(g.etapas_padrao or []), None),
             "direcoes_padrao": list(g.direcoes_padrao or []),
             "status": g.status,
             "itens": [
@@ -604,7 +578,8 @@ async def sync_grupos_captura_pondaxis(db: AsyncSession, tenant_id: str | UUID) 
                     "ordem": item.ordem,
                     "ativo": bool(getattr(item, "ativo", True)),
                     "obrigatorio": bool(item.obrigatorio),
-                    "etapas": item.etapas,
+                    "momentos": normalizar_momentos(item.etapas) if item.etapas is not None else None,
+                    "etapas": traduzir_momentos_para_etapas_pondaxis(item.etapas, None) if item.etapas is not None else None,
                     "direcoes": item.direcoes,
                 }
                 for item, campo in itens_map.get(g.id, [])
@@ -689,7 +664,8 @@ async def sync_produto_grupos_pondaxis(
         unidade = "SC"
     elif unidade not in ("KG", "SC", "TON"):
         unidade = "KG"
-    produto_payload = {
+    cfg_pesagem = await get_configuracao_pesagem(db, tenant_uuid, "PRODUTO", produto_id)
+    produto_payload: dict[str, Any] = {
         "external_id": str(produto.id),
         "codigo": (produto.codigo_interno or produto.sku or str(produto.id)[:12]).upper(),
         "descricao": produto.nome,
@@ -698,6 +674,9 @@ async def sync_produto_grupos_pondaxis(
         if produto.qtd_conteudo
         else 60.0 if unidade == "SC" else 1.0,
     }
+    for campo_cfg in ("subject_type_padrao", "tipo_pesagem_entrada", "tipo_pesagem_saida", "tipo_pesagem_interna"):
+        if cfg_pesagem.get(campo_cfg):
+            produto_payload[campo_cfg] = cfg_pesagem[campo_cfg]
     produto_ref = str(produto.id)
     client = await resolve_client(db, str(tenant_uuid))
     await client.import_catalog("produtos", [produto_payload])

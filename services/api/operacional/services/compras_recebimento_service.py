@@ -48,6 +48,31 @@ def _pondaxis_order_status(order: object) -> str:
     return str(value or "").strip().upper()
 
 
+def converter_quantidade_para_kg(
+    quantidade: float,
+    unidade: str | None,
+    qtd_conteudo: float | None = None,
+) -> float | None:
+    """Converte quantidade na unidade do item para quilogramas quando aplicável.
+
+    Args:
+        quantidade: Quantidade na unidade de origem.
+        unidade: Unidade de medida (KG, TON, T, TONELADA, SC, SACA, SACAS).
+        qtd_conteudo: Peso em kg por unidade (ex.: 60.0 para saca).
+    Return:
+        Valor em kg ou None se a unidade não for conversível em peso.
+    """
+    u = (unidade or "KG").strip().upper()
+    if u in {"KG", "QUILO", "QUILOGRAMA", "QUILOGRAMAS"}:
+        return float(quantidade)
+    if u in {"TON", "T", "TONELADA", "TONELADAS"}:
+        return float(quantidade) * 1000.0
+    if u in {"SC", "SACA", "SACAS", "SACA_60KG"}:
+        fator = float(qtd_conteudo) if qtd_conteudo and float(qtd_conteudo) > 0 else 60.0
+        return float(quantidade) * fator
+    return None
+
+
 class ComprasRecebimentoService:
     """Orquestra eventos de recebimento, conferência física da expedição e fechamento fiscal."""
 
@@ -173,11 +198,28 @@ class ComprasRecebimentoService:
             .scalars()
             .all()
         )
+        from core.cadastros.produtos.models import Produto
+
         itens_alvo = [i for i in itens if item_pedido_id is None or i.id == item_pedido_id]
-        saldo_pendente = sum(
-            max(0.0, float(i.quantidade_solicitada or 0.0) - float(i.quantidade_recebida or 0.0))
+        prod_ids = [i.produto_id for i in itens_alvo if getattr(i, "produto_id", None)]
+        qtd_conteudo_map: dict[uuid.UUID, float | None] = {}
+        if prod_ids:
+            prod_rows = (
+                await self.session.execute(
+                    select(Produto.id, Produto.qtd_conteudo).where(Produto.id.in_(prod_ids))
+                )
+            ).all()
+            qtd_conteudo_map = {pid: qc for pid, qc in prod_rows}
+
+        saldos_kg = [
+            converter_quantidade_para_kg(
+                max(0.0, float(i.quantidade_solicitada or 0.0) - float(i.quantidade_recebida or 0.0)),
+                getattr(i, "unidade", "KG"),
+                qtd_conteudo_map.get(getattr(i, "produto_id", None)),
+            )
             for i in itens_alvo
-        )
+        ]
+        saldo_pendente = sum(s for s in saldos_kg if s is not None) if all(s is not None for s in saldos_kg) else 0.0
         peso_retornado = (
             float(itens_alvo[0].peso_liquido_kg)
             if item_pedido_id is not None and itens_alvo and itens_alvo[0].peso_liquido_kg is not None

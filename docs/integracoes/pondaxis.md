@@ -62,7 +62,7 @@ credenciais. O cadastro inicial da identidade em `/v1/clients` exige
    - O **Pondaxis** e o processo de ingestão da balança no DeepFarms são **100% neutros**: apenas captam os pesos e os dados dinâmicos (`{ [chave]: valor }`), persistindo `peso_bruto_kg`, `peso_tara_kg`, `peso_liquido_kg` e `dados_captura_json` no pedido/romaneio e nos eventos de recebimento.
    - Regras de negócio (descontos, laudos e peso líquido classificado) ficam no módulo de **Recebimento / Qualidade**, nunca no processo de captação da balança.
 2. **Fluxo em 4 etapas:**
-   - **Campos** (`/tara/campos-captura`) -> **Grupos** (`/tara/grupos-captura`, com etapas, direções e toggle `ativo` por item) -> **Produtos / Commodities** (`/tara/produtos/{id}/grupos-captura` e `/tara/commodities/{id}/grupos-captura`) -> **Injeção em `contexto.campos_captura`** ao criar ordens (`POST /v1/orders`) em Compras, Romaneios e Comercialização.
+   - **Campos** (`/tara/campos-captura`) -> **Grupos** (`/tara/grupos-captura`, com momentos `ABERTURA`/`INTERMEDIARIA`/`FECHAMENTO`, direções em que se aplica e toggle `ativo` por item) -> **Configuração de Pesagem + Grupos por Produto/Commodity** (`/tara/configuracoes-pesagem/{alvo_tipo}/{alvo_id}`, `/tara/produtos/{id}/grupos-captura` e `/tara/commodities/{id}/grupos-captura`) -> **Injeção em `contexto.campos_captura`** ao criar ordens (`POST /v1/orders`) em Compras (1 ordem por item/fração), Romaneios e Comercialização.
 3. **Arquivamento (Soft-delete):**
    - Campos em uso por grupos/estações e grupos vinculados a produtos/commodities não podem ser excluídos fisicamente (`409 Conflict`); utilize `/arquivar` (`INATIVO`) e `/reativar` (`ATIVO`) para preservar o histórico.
 4. **Compatibilidade:**

@@ -601,7 +601,6 @@ async def test_grupos_captura_e_associacao_multipla_no_produto(monkeypatch) -> N
             tenant_id,
             GrupoCapturaCreate(
                 nome="Classificação Café",
-                tipo_pesagem_padrao="UNICA",
                 etapas_padrao=["CHEGADA", "UNICA"],
                 direcoes_padrao=["ENTRADA"],
                 itens=[
@@ -623,11 +622,11 @@ async def test_grupos_captura_e_associacao_multipla_no_produto(monkeypatch) -> N
             ),
         )
 
-        assert g_cafe["tipo_pesagem_padrao"] == "UNICA"
-        assert await resolver_tipo_pesagem_para_produtos(db, tenant_id, [produto_id]) == "UNICA"
+        assert g_cafe["etapas_padrao"] == ["ABERTURA"]
 
-        resolvidos = await resolver_campos_captura_para_produtos(db, tenant_id, [produto_id])
+        resolvidos = await resolver_campos_captura_para_produtos(db, tenant_id, [produto_id], direcao="ENTRADA", tipo_pesagem="DUPLA")
         assert [r["chave"] for r in resolvidos] == ["safra", "umidade_pct", "broca_pct"]
+        assert resolvidos[0]["momentos"] == ["ABERTURA"]
         assert resolvidos[0]["etapas"] == ["CHEGADA"]
         assert resolvidos[0]["direcoes"] == ["ENTRADA"]
         assert resolvidos[0]["obrigatorio"] is True

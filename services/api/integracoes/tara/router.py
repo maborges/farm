@@ -12,11 +12,13 @@ from core.dependencies import get_session, get_tenant_id, require_tenant_permiss
 
 from .client import TaraApiError
 from .schemas import (
+    AlvoPesagemTipo,
     CampoCapturaCreate,
     CampoCapturaUpdate,
     CatalogImportRequest,
     CatalogKind,
     CommodityGruposCapturaPut,
+    ConfiguracaoPesagemPut,
     DeliveryAckRequest,
     EstacaoCamposCapturaPut,
     GrupoCapturaCreate,
@@ -570,3 +572,42 @@ async def put_commodity_grupos_captura_endpoint(
 ) -> list[dict[str, Any]]:
     from .grupos_captura_service import put_commodity_grupos_captura
     return await put_commodity_grupos_captura(db, str(tenant_id), commodity_id, payload)
+
+
+@router.get("/configuracoes-pesagem/{alvo_tipo}/{alvo_id}")
+async def obter_configuracao_pesagem(
+    alvo_tipo: AlvoPesagemTipo,
+    alvo_id: UUID,
+    db: AsyncSession = Depends(get_session),
+    tenant_id: UUID = Depends(get_tenant_id),
+    _: None = Depends(require_tenant_permission("integracoes:read")),
+):
+    from .configuracao_pesagem_service import get_configuracao_pesagem
+
+    return await get_configuracao_pesagem(db, str(tenant_id), alvo_tipo, alvo_id)
+
+
+@router.put("/configuracoes-pesagem/{alvo_tipo}/{alvo_id}")
+async def salvar_configuracao_pesagem(
+    alvo_tipo: AlvoPesagemTipo,
+    alvo_id: UUID,
+    payload: ConfiguracaoPesagemPut,
+    db: AsyncSession = Depends(get_session),
+    tenant_id: UUID = Depends(get_tenant_id),
+    _: None = Depends(require_tenant_permission("integracoes:write")),
+):
+    from .configuracao_pesagem_service import put_configuracao_pesagem
+
+    return await put_configuracao_pesagem(db, str(tenant_id), alvo_tipo, alvo_id, payload)
+
+
+@router.get("/configuracoes-pesagem")
+async def listar_configuracoes_pesagem(
+    alvo_tipo: AlvoPesagemTipo | None = Query(default=None),
+    db: AsyncSession = Depends(get_session),
+    tenant_id: UUID = Depends(get_tenant_id),
+    _: None = Depends(require_tenant_permission("integracoes:read")),
+):
+    from .configuracao_pesagem_service import list_configuracoes_pesagem
+
+    return await list_configuracoes_pesagem(db, str(tenant_id), alvo_tipo=alvo_tipo)

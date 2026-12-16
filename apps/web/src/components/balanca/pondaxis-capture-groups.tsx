@@ -27,13 +27,9 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/comp
 import { useToast } from "@/hooks/use-toast";
 
 const ETAPAS_DISPONIVEIS: { value: CampoCapturaEtapa; label: string }[] = [
-  { value: "UNICA", label: "Pesagem única" },
-  { value: "CHEGADA", label: "Chegada" },
-  { value: "POS_DESCARGA", label: "Pós-descarga" },
-  { value: "SAIDA", label: "Saída" },
-  { value: "PRE_OPERACAO", label: "Pré-operação" },
-  { value: "INTERMEDIARIA", label: "Intermediária" },
-  { value: "POS_OPERACAO", label: "Pós-operação" },
+  { value: "ABERTURA", label: "Na abertura / 1ª pesagem" },
+  { value: "INTERMEDIARIA", label: "Durante / intermediárias" },
+  { value: "FECHAMENTO", label: "No fechamento / conclusão" },
 ];
 
 const DIRECOES_DISPONIVEIS: { value: CampoCapturaDirecao; label: string }[] = [
@@ -41,14 +37,6 @@ const DIRECOES_DISPONIVEIS: { value: CampoCapturaDirecao; label: string }[] = [
   { value: "INTERNA", label: "Interna" },
   { value: "SAIDA", label: "Saída" },
 ];
-
-const TIPOS_PESAGEM_DISPONIVEIS = [
-  { value: "UNICA", label: "Pesagem única" },
-  { value: "DUPLA", label: "Pesagem dupla" },
-  { value: "DUPLA_ENTRADA_DESCARGA", label: "Dupla: entrada e descarga" },
-  { value: "DUPLA_SAIDA_CARREGAMENTO", label: "Dupla: saída e carregamento" },
-  { value: "MULTIPLA", label: "Pesagem múltipla" },
-] as const;
 
 interface ProdutoOption {
   id: string;
@@ -91,7 +79,6 @@ export function PondaxisCaptureGroupsManager() {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [nome, setNome] = useState("");
   const [descricao, setDescricao] = useState("");
-  const [tipoPesagemPadrao, setTipoPesagemPadrao] = useState<PondaxisGrupoCaptura["tipo_pesagem_padrao"]>(null);
   const [etapasPadrao, setEtapasPadrao] = useState<CampoCapturaEtapa[]>([]);
   const [direcoesPadrao, setDirecoesPadrao] = useState<CampoCapturaDirecao[]>([]);
   const [status, setStatus] = useState<"ATIVO" | "INATIVO">("ATIVO");
@@ -111,7 +98,6 @@ export function PondaxisCaptureGroupsManager() {
     setEditingId(null);
     setNome("");
     setDescricao("");
-    setTipoPesagemPadrao(null);
     setEtapasPadrao([]);
     setDirecoesPadrao([]);
     setStatus("ATIVO");
@@ -122,7 +108,6 @@ export function PondaxisCaptureGroupsManager() {
     setEditingId(row.id);
     setNome(row.nome);
     setDescricao(row.descricao ?? "");
-    setTipoPesagemPadrao(row.tipo_pesagem_padrao ?? null);
     setEtapasPadrao(row.etapas_padrao ?? []);
     setDirecoesPadrao(row.direcoes_padrao ?? []);
     setStatus(row.status);
@@ -242,7 +227,6 @@ export function PondaxisCaptureGroupsManager() {
     saveGrupo.mutate({
       nome: nome.trim(),
       descricao: descricao.trim() || null,
-      tipo_pesagem_padrao: tipoPesagemPadrao,
       etapas_padrao: etapasPadrao,
       direcoes_padrao: direcoesPadrao,
       status,
@@ -261,13 +245,6 @@ export function PondaxisCaptureGroupsManager() {
 
   const columns: ColumnDef<PondaxisGrupoCaptura>[] = [
     { id: "nome", header: "Grupo", accessorKey: "nome" },
-    {
-      id: "tipo_pesagem_padrao",
-      header: "Tipo de pesagem",
-      accessorKey: "tipo_pesagem_padrao",
-      cell: (_v, row) =>
-        TIPOS_PESAGEM_DISPONIVEIS.find((tipo) => tipo.value === row.tipo_pesagem_padrao)?.label ?? "Padrão do fluxo",
-    },
     {
       id: "direcoes_padrao",
       header: "Direções",
@@ -390,32 +367,6 @@ export function PondaxisCaptureGroupsManager() {
                   <Input className="h-8 text-xs rounded-sm" value={descricao} onChange={(e) => setDescricao(e.target.value)} />
                 </div>
                 <div className="space-y-1">
-                  <GroupLabelHelp
-                    label="Tipo de pesagem padrão"
-                    help="Usado automaticamente nas solicitações de produtos ou commodities vinculados a este grupo. Se deixar no padrão, o fluxo mantém seu tipo padrão. Quando houver vários grupos configurados, todos devem usar o mesmo tipo."
-                  />
-                  <Select
-                    value={tipoPesagemPadrao ?? "PADRAO_PEDIDO"}
-                    onValueChange={(value) =>
-                      setTipoPesagemPadrao(
-                        value === "PADRAO_PEDIDO"
-                          ? null
-                          : (value as NonNullable<PondaxisGrupoCaptura["tipo_pesagem_padrao"]>),
-                      )
-                    }
-                  >
-                    <SelectTrigger className="h-8 text-xs rounded-sm">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="PADRAO_PEDIDO" className="text-xs">Padrão do fluxo</SelectItem>
-                      {TIPOS_PESAGEM_DISPONIVEIS.map((tipo) => (
-                        <SelectItem key={tipo.value} value={tipo.value} className="text-xs">{tipo.label}</SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
-                <div className="space-y-1">
                   <GroupLabelHelp label="Status" help="Grupos inativos não são enviados nas ordens de pesagem." />
                   <Select value={status} onValueChange={(v) => setStatus(v as "ATIVO" | "INATIVO")}>
                     <SelectTrigger className="h-8 text-xs rounded-sm">
@@ -431,7 +382,7 @@ export function PondaxisCaptureGroupsManager() {
 
               <div className="grid gap-3 md:grid-cols-2">
                 <div className="space-y-1">
-                  <GroupLabelHelp label="Etapas em que aparece (vazio = todas)" help="Define em qual(is) etapa(s) da pesagem os campos deste grupo são solicitados." />
+                  <GroupLabelHelp label="Momentos em que aparece (vazio = qualquer etapa)" help="Define em qual momento da pesagem os campos deste grupo são solicitados (traduzido automaticamente para o tipo de pesagem)." />
                   <div className="flex flex-wrap gap-2 pt-1">
                     {ETAPAS_DISPONIVEIS.map((etapa) => (
                       <label key={etapa.value} className="flex items-center gap-1 text-[11px] cursor-pointer">
@@ -442,7 +393,7 @@ export function PondaxisCaptureGroupsManager() {
                   </div>
                 </div>
                 <div className="space-y-1">
-                  <GroupLabelHelp label="Direções padrão (vazio = todas)" help="Define o sentido logístico da operação (Entrada, Interna, Saída)." />
+                  <GroupLabelHelp label="Direções em que se aplica (vazio = todas)" help="Filtra em quais sentidos logísticos (Entrada, Interna, Saída) este grupo se aplica." />
                   <div className="flex flex-wrap gap-2 pt-1">
                     {DIRECOES_DISPONIVEIS.map((dir) => (
                       <label key={dir.value} className="flex items-center gap-1 text-[11px] cursor-pointer">

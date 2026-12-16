@@ -51,3 +51,7 @@
   1. Ao retomar o aplicativo (`visibilitychange`), reconectar à internet (`online`) ou verificar manualmente em `/sync`, o cliente consulta o servidor por atualizações do Service Worker.
   2. Quando há nova build aguardando ativação, o banner **"Nova versão disponível — Atualizar"** aparece nas telas de PIN e operação mantendo o banco local Dexie/IndexedDB intacto.
   3. Ao tocar em **"Atualizar"**, o cliente envia `{ type: "SKIP_WAITING" }` ao Service Worker aguardando e recarrega a interface apenas quando a nova versão assume o controle.
+
+## Configuração de Pesagem por Direção, Momentos de Captura e Carga Fracionada
+- **Descrição curta:** Separação entre *como o item é pesado* (Configuração de Pesagem única para Produto/Commodity com sujeito padrão e tipo de pesagem por direção Entrada/Saída/Interna, fallback `UNICA`) e *quais campos extras perguntar* (Grupos de Captura com Momentos `ABERTURA`, `INTERMEDIARIA`, `FECHAMENTO` e filtro de direções).
+- **Fluxo de funcionamento:** Ao solicitar pesagem em um pedido de compra, o modal lista todos os itens com saldo pendente em `kg`, pré-marca os pesáveis e permite exceções, múltiplas frações por item e ajuste de sujeito/tipo. Cada item/fração gera 1 ordem autossuficiente no Pondaxis, e o retorno acumula os pesos líquidos por `ordem_pesagem_id` preservando `dados_captura` por viagem.

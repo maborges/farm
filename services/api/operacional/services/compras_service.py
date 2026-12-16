@@ -2292,29 +2292,46 @@ class ComprasService:
         if not item:
             raise EntityNotFoundError(f"Item de pedido {item_pedido_id} não encontrado.")
 
-        item.peso_bruto_kg = peso_bruto_kg
-        item.peso_tara_kg = peso_tara_kg
+        from operacional.services.compras_recebimento_service import ComprasRecebimentoService
+
+        rec_svc = ComprasRecebimentoService(self.session, self.tenant_id)
+        eventos_anteriores = await rec_svc.listar_eventos_pedido(item.pedido_id)
+        ordens_ja_vinculadas = {
+            str((ev.metadata_json or {}).get("ordem_pesagem_id") or "")
+            for ev in eventos_anteriores
+            if ev.tipo_evento == "PESAGEM_VINCULADA"
+            and ev.item_pedido_id == item.id
+            and (ev.metadata_json or {}).get("ordem_pesagem_id")
+        }
+        ordem_str = str(ordem_pesagem_id) if ordem_pesagem_id else None
         peso_liquido = peso_bruto_kg - peso_tara_kg
-        item.peso_liquido_kg = peso_liquido
+        if ordem_str and ordem_str in ordens_ja_vinculadas:
+            # Replay idempotente da mesma ordem: não soma novamente.
+            pass
+        elif ordens_ja_vinculadas:
+            item.peso_bruto_kg = float(item.peso_bruto_kg or 0.0) + peso_bruto_kg
+            item.peso_tara_kg = float(item.peso_tara_kg or 0.0) + peso_tara_kg
+            item.peso_liquido_kg = float(item.peso_liquido_kg or 0.0) + peso_liquido
+        else:
+            item.peso_bruto_kg = peso_bruto_kg
+            item.peso_tara_kg = peso_tara_kg
+            item.peso_liquido_kg = peso_liquido
 
         merged_captura = mesclar_dados_captura(getattr(item, "dados_captura_json", None), dados_captura)
         if merged_captura:
             item.dados_captura_json = merged_captura
         await self.session.flush()
 
-        from operacional.services.compras_recebimento_service import ComprasRecebimentoService
-
-        rec_svc = ComprasRecebimentoService(self.session, self.tenant_id)
-        meta: dict = {"peso_bruto_kg": peso_bruto_kg, "peso_tara_kg": peso_tara_kg}
+        meta: dict = {"peso_bruto_kg": peso_bruto_kg, "peso_tara_kg": peso_tara_kg, "peso_liquido_kg": peso_liquido}
         if ordem_pesagem_id:
             meta["ordem_pesagem_id"] = str(ordem_pesagem_id)
-        if merged_captura:
-            meta["dados_captura"] = merged_captura
+        if dados_captura:
+            meta["dados_captura"] = dados_captura
         await rec_svc.registrar_evento(
             pedido_id=item.pedido_id,
             item_pedido_id=item.id,
             tipo_evento="PESAGEM_VINCULADA",
-            quantidade=float(item.peso_liquido_kg),
+            quantidade=float(peso_liquido),
             motivo="BALANCA_ESTOQUE",
             metadata_json=meta,
         )

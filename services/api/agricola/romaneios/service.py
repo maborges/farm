@@ -345,24 +345,29 @@ class RomaneioService(BaseService[RomaneioColheita]):
         peso_bruto_kg/tara_kg deste romaneio a partir do evento publicado."""
         romaneio = await self.get_or_fail(romaneio_id)
 
+        from integracoes.tara.configuracao_pesagem_service import resolver_configuracao_pesagem
         from integracoes.tara.grupos_captura_service import resolver_campos_captura_para_commodities
         from integracoes.tara.schemas import TaraOrderCreate
         from integracoes.tara.service import resolve_client
         from integracoes.tara.product_context import product_reference
-        from integracoes.tara.grupos_captura_service import resolver_tipo_pesagem_para_commodities
         from core.cadastros.commodities.models import Commodity
 
+        cfg = await resolver_configuracao_pesagem(
+            self.session, self.tenant_id, "COMMODITY", romaneio.commodity_id, "ENTRADA"
+        )
+        tipo_pesagem = dados.tipo_pesagem or cfg["tipo_pesagem"]
         campos_captura = (
-            await resolver_campos_captura_para_commodities(self.session, self.tenant_id, [romaneio.commodity_id])
+            await resolver_campos_captura_para_commodities(
+                self.session,
+                self.tenant_id,
+                [romaneio.commodity_id],
+                direcao="ENTRADA",
+                tipo_pesagem=tipo_pesagem,
+            )
             if romaneio.commodity_id
             else []
         )
         commodity = await self.session.get(Commodity, romaneio.commodity_id) if romaneio.commodity_id else None
-        tipo_pesagem = dados.tipo_pesagem or await resolver_tipo_pesagem_para_commodities(
-            self.session,
-            self.tenant_id,
-            [romaneio.commodity_id] if romaneio.commodity_id else [],
-        ) or "DUPLA"
 
         ordem = await (await resolve_client(self.session, str(self.tenant_id))).create_order(
             TaraOrderCreate(

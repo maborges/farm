@@ -264,6 +264,21 @@ async def get_pedido_pdf(
     )
 
 
+class SolicitarPesagemItemFracaoInput(BaseModel):
+    item_id: uuid.UUID
+    subject_type: Literal["VEICULO", "PRODUTO", "VOLUME", "ANIMAL"] | None = None
+    tipo_pesagem: Literal[
+        "DUPLA", "MULTIPLA", "UNICA", "DUPLA_ENTRADA_DESCARGA", "DUPLA_SAIDA_CARREGAMENTO"
+    ] | None = None
+    estacao_id: str | None = None
+    peso_previsto_kg: float | None = None
+    fracionado: bool = False
+    placa: str | None = None
+    motorista_documento: str | None = None
+    observacoes: str | None = None
+    salvar_como_padrao: bool = False
+
+
 class SolicitarPesagemPedidoRequest(BaseModel):
     tipo_pesagem: Literal[
         "DUPLA", "MULTIPLA", "UNICA", "DUPLA_ENTRADA_DESCARGA", "DUPLA_SAIDA_CARREGAMENTO"
@@ -276,9 +291,11 @@ class SolicitarPesagemPedidoRequest(BaseModel):
     motorista_documento: str | None = None
     observacoes: str | None = None
     data_previsao_entrega: datetime | None = None
+    itens: list[SolicitarPesagemItemFracaoInput] | None = None
 
 
 class SolicitarPesagemItemRequest(BaseModel):
+    subject_type: Literal["VEICULO", "PRODUTO", "VOLUME", "ANIMAL"] | None = None
     tipo_pesagem: Literal[
         "UNICA", "DUPLA", "MULTIPLA", "DUPLA_ENTRADA_DESCARGA", "DUPLA_SAIDA_CARREGAMENTO"
     ] | None = None
@@ -305,6 +322,66 @@ def _produto_contexto_atual(produto, quantidade: float, unidade: str) -> dict:
     }
 
 
+@router.get("/pedidos/{pedido_id}/preparar-pesagem",
+    dependencies=[Depends(require_tenant_permission("operacional:*"))]
+)
+async def preparar_pesagem_pedido(
+    pedido_id: uuid.UUID,
+    tenant: Tenant = Depends(get_current_tenant),
+    session: AsyncSession = Depends(get_session),
+):
+    """Retorna os itens do pedido com saldo pendente e configuração padrão de pesagem para o modal."""
+    from core.cadastros.produtos.models import Produto
+    from integracoes.tara.configuracao_pesagem_service import resolver_configuracao_pesagem
+    from operacional.services.compras_recebimento_service import converter_quantidade_para_kg
+
+    tenant_uuid = tenant.id
+    tenant_id = str(tenant_uuid)
+    pedido = await session.get(PedidoCompra, pedido_id)
+    if not pedido or pedido.tenant_id != tenant_uuid:
+        raise HTTPException(status_code=404, detail="Pedido de compra não encontrado")
+
+    itens_rows = (
+        await session.execute(
+            select(ItemPedidoCompra, Produto)
+            .join(Produto, ItemPedidoCompra.produto_id == Produto.id)
+            .where(ItemPedidoCompra.pedido_id == pedido_id)
+        )
+    ).all()
+
+    rec_svc = ComprasRecebimentoService(session, tenant_uuid)
+    itens_resp = []
+    for item, prod in itens_rows:
+        cfg = await resolver_configuracao_pesagem(session, tenant_id, "PRODUTO", prod.id, "ENTRADA")
+        saldo_un = max(0.0, float(item.quantidade_solicitada or 0.0) - float(item.quantidade_recebida or 0.0))
+        saldo_kg = converter_quantidade_para_kg(saldo_un, item.unidade, getattr(prod, "qtd_conteudo", None))
+        peso_pesado = float(item.peso_liquido_kg or 0.0)
+        abertas = await rec_svc.listar_ordens_pesagem_abertas(pedido_id, item_pedido_id=item.id)
+        saldo_atendido = saldo_kg is not None and saldo_kg > 0 and peso_pesado >= saldo_kg
+        passa = bool(cfg["passa_pela_balanca"] or getattr(prod, "passa_pela_balanca", False))
+        itens_resp.append(
+            {
+                "item_id": str(item.id),
+                "produto_id": str(prod.id),
+                "produto_nome": prod.nome,
+                "unidade": item.unidade,
+                "quantidade_solicitada": float(item.quantidade_solicitada or 0.0),
+                "quantidade_recebida": float(item.quantidade_recebida or 0.0),
+                "saldo_pendente_unidade": saldo_un,
+                "saldo_pendente_kg": saldo_kg,
+                "peso_pesado_kg": peso_pesado,
+                "ordens_abertas": len(abertas),
+                "saldo_atendido": saldo_atendido,
+                "passa_pela_balanca": passa,
+                "subject_type_padrao": cfg["subject_type"],
+                "tipo_pesagem_padrao": cfg["tipo_pesagem"],
+                "configurado_para_direcao": cfg["configurado_para_direcao"],
+                "pre_selecionado": passa and not saldo_atendido and item.status_item not in {"COMPLETO", "CANCELADO"},
+            }
+        )
+    return {"pedido_id": str(pedido_id), "pedido_numero": pedido.numero, "itens": itens_resp}
+
+
 @router.post("/pedidos/{pedido_id}/solicitar-pesagem-balanca", status_code=201,
     dependencies=[Depends(require_tenant_permission("operacional:*"))]
 )
@@ -314,11 +391,16 @@ async def solicitar_pesagem_balanca(
     tenant: Tenant = Depends(get_current_tenant),
     session: AsyncSession = Depends(get_session),
 ):
-    """Vincula o pedido a uma pesagem oficial na estação de balança rodoviária."""
+    """Gera 1 ordem de pesagem no Pondaxis para cada item/fração confirmado do pedido."""
     from core.cadastros.produtos.models import Produto
     from integracoes.tara.client import TaraApiError
+    from integracoes.tara.configuracao_pesagem_service import (
+        put_configuracao_pesagem,
+        resolver_configuracao_pesagem,
+    )
+    from integracoes.tara.grupos_captura_service import resolver_campos_captura_para_produtos
     from integracoes.tara.router import tara_http_exception
-    from integracoes.tara.schemas import TaraOrderCreate
+    from integracoes.tara.schemas import ConfiguracaoPesagemPut, TaraOrderCreate
     from integracoes.tara.service import TaraNotConfigured, resolve_client
 
     tenant_uuid = tenant.id
@@ -332,15 +414,6 @@ async def solicitar_pesagem_balanca(
             detail=f"Não é possível solicitar pesagem para pedido com status {pedido.status}.",
         )
     req = dados or SolicitarPesagemPedidoRequest()
-    try:
-        await ComprasRecebimentoService(session, tenant_uuid).validar_nova_solicitacao_pesagem(
-            pedido,
-            placa=req.placa,
-            fracionado=req.fracionado,
-            peso_previsto_kg=req.peso_previsto_kg,
-        )
-    except BusinessRuleError as exc:
-        raise HTTPException(status_code=409, detail=str(exc)) from exc
 
     itens_rows = (
         await session.execute(
@@ -349,30 +422,41 @@ async def solicitar_pesagem_balanca(
             .where(ItemPedidoCompra.pedido_id == pedido_id)
         )
     ).all()
-    itens_contexto = [
-        _produto_contexto_atual(prod, item.quantidade_solicitada, item.unidade)
-        for item, prod in itens_rows
-    ]
-    itens_nomes = [item["produto_nome"] for item in itens_contexto]
-    itens_resumo = ", ".join(itens_nomes[:3]) + ("..." if len(itens_nomes) > 3 else "")
-    produto_nome = itens_resumo or None
-    produto_codigo = itens_contexto[0].get("produto_codigo") if len(itens_contexto) == 1 else None
-    pedido_numero = pedido.numero
-    fornecedor_nome = pedido.fornecedor_nome
-    descricao = (
-        f"Pedido {pedido_numero or 'de Compra'} · {produto_nome} · {fornecedor_nome}"
-        if produto_nome
-        else f"Pedido {pedido_numero or 'de Compra'} · {fornecedor_nome}"
-    )
+    itens_by_id = {item.id: (item, prod) for item, prod in itens_rows}
 
-    produto_ids = [item.produto_id for item, _ in itens_rows if getattr(item, "produto_id", None)]
-    from integracoes.tara.grupos_captura_service import resolver_campos_captura_para_produtos
-    campos_captura = await resolver_campos_captura_para_produtos(session, tenant_id, produto_ids)
-    from integracoes.tara.grupos_captura_service import resolver_tipo_pesagem_para_produtos
-    tipo_pesagem = req.tipo_pesagem or await resolver_tipo_pesagem_para_produtos(
-        session, tenant_id, produto_ids
-    ) or "DUPLA"
-    natureza = req.natureza_operacao or ("RECEBIMENTO" if tipo_pesagem == "MULTIPLA" else None)
+    solicitacoes: list[SolicitarPesagemItemFracaoInput] = []
+    if req.itens:
+        solicitacoes = req.itens
+    else:
+        elegiveis = [(item, prod) for item, prod in itens_rows if getattr(prod, "passa_pela_balanca", False)]
+        if not elegiveis:
+            elegiveis = list(itens_rows)
+        for item, _ in elegiveis:
+            solicitacoes.append(
+                SolicitarPesagemItemFracaoInput(
+                    item_id=item.id,
+                    tipo_pesagem=req.tipo_pesagem,
+                    estacao_id=req.estacao_id,
+                    peso_previsto_kg=req.peso_previsto_kg,
+                    fracionado=req.fracionado,
+                    placa=req.placa,
+                    motorista_documento=req.motorista_documento,
+                    observacoes=req.observacoes,
+                )
+            )
+
+    if not solicitacoes:
+        raise HTTPException(status_code=400, detail="Nenhum item selecionado para pesagem.")
+
+    # Se houver 2+ frações para o mesmo item no lote, todas são consideradas fracionadas.
+    contagem_por_item: dict[uuid.UUID, int] = {}
+    for sol in solicitacoes:
+        if sol.item_id not in itens_by_id:
+            raise HTTPException(status_code=404, detail=f"Item {sol.item_id} não pertence ao pedido.")
+        contagem_por_item[sol.item_id] = contagem_por_item.get(sol.item_id, 0) + 1
+
+    rec_svc = ComprasRecebimentoService(session, tenant_uuid)
+    ordens_criadas: list[dict] = []
 
     try:
         client = await resolve_client(session, tenant_id)
@@ -380,107 +464,117 @@ async def solicitar_pesagem_balanca(
             text("SELECT set_config('app.current_tenant_id', :tenant_id, true)"),
             {"tenant_id": tenant_id},
         )
-        pedido = (
-            await session.execute(
-                select(PedidoCompra)
-                .where(PedidoCompra.id == pedido_id, PedidoCompra.tenant_id == tenant_uuid)
-                .with_for_update()
-            )
-        ).scalar_one()
-        try:
-            await ComprasRecebimentoService(session, tenant_uuid).validar_nova_solicitacao_pesagem(
-                pedido,
-                placa=req.placa,
-                fracionado=req.fracionado,
-                peso_previsto_kg=req.peso_previsto_kg,
-                reconciliar_pondaxis=False,
-            )
-        except BusinessRuleError as exc:
-            raise HTTPException(status_code=409, detail=str(exc)) from exc
-        eventos_pesagem = await ComprasRecebimentoService(session, tenant_uuid).listar_eventos_pedido(pedido_id)
-        ids_existentes = {
-            str((evento.metadata_json or {}).get("ordem_pesagem_id"))
-            for evento in eventos_pesagem
-            if evento.tipo_evento == "PESAGEM_SOLICITADA"
-            and (evento.metadata_json or {}).get("ordem_pesagem_id")
-        }
-        sessao = f"s{len(ids_existentes) + 1}"
         if req.data_previsao_entrega is not None:
             pedido.data_previsao_entrega = req.data_previsao_entrega
             session.add(pedido)
         previsao_entrega = req.data_previsao_entrega or pedido.data_previsao_entrega
-        referencia_externa = f"operacional:compra:{pedido_id}:{sessao}"
-        correlacao = f"compra-pesagem:{pedido_id}:{sessao}"
-        ordem = await client.create_order(
-            TaraOrderCreate(
-                client_system="deepfarms",
-                client_tenant_id=tenant_id,
-                external_reference=referencia_externa,
-                correlation_id=correlacao,
-                subject_type="VEICULO",
-                estacao_id=req.estacao_id,
-                tipo_pesagem=tipo_pesagem,
-                natureza_operacao=natureza,
-                modalidade="MULTIPLA" if tipo_pesagem == "MULTIPLA" else None,
-                data_agendada=previsao_entrega.isoformat() if previsao_entrega else None,
-                contexto={
-                    "descricao": descricao,
-                    "tipo_balanca": "RODOVIARIA",
-                    "pedido_numero": pedido_numero,
-                    "fornecedor_nome": fornecedor_nome,
-                    **({"produto_nome": produto_nome} if produto_nome else {}),
-                    **({"produto_codigo": produto_codigo} if produto_codigo else {}),
-                    **(
-                        {
-                            key: itens_contexto[0][key]
-                            for key in (
-                                "produto_id",
-                                "produto_codigo",
-                                "produto_descricao",
-                                "produto",
-                                "carga",
-                            )
-                            if key in itens_contexto[0]
-                        }
-                        if itens_contexto
-                        else {}
-                    ),
-                    **(
-                        {
-                            "quantidade_solicitada": itens_contexto[0]["quantidade"],
-                            "unidade": itens_contexto[0]["unidade"],
-                        }
-                        if len(itens_contexto) == 1
-                        else {}
-                    ),
-                    **({"itens": itens_contexto} if len(itens_contexto) > 1 else {}),
-                    "itens_resumo": itens_resumo or None,
-                    **({"peso_previsto_kg": req.peso_previsto_kg} if req.peso_previsto_kg is not None else {}),
-                    **({"fracionado": True} if req.fracionado else {}),
-                    **({"placa": req.placa} if req.placa else {}),
-                    **({"motorista_documento": req.motorista_documento} if req.motorista_documento else {}),
-                    **({"observacoes": req.observacoes} if req.observacoes else {}),
-                    **({"data_previsao_entrega": previsao_entrega.isoformat()} if previsao_entrega else {}),
-                    **({"campos_captura": campos_captura} if campos_captura else {}),
+
+        eventos_pesagem = await rec_svc.listar_eventos_pedido(pedido_id)
+        sessoes_por_item: dict[uuid.UUID, int] = {}
+        for ev in eventos_pesagem:
+            if ev.tipo_evento == "PESAGEM_SOLICITADA" and ev.item_pedido_id and (ev.metadata_json or {}).get("ordem_pesagem_id"):
+                sessoes_por_item[ev.item_pedido_id] = sessoes_por_item.get(ev.item_pedido_id, 0) + 1
+
+        for sol in solicitacoes:
+            item, prod = itens_by_id[sol.item_id]
+            fracionado_efetivo = bool(sol.fracionado or contagem_por_item[sol.item_id] > 1)
+            try:
+                await rec_svc.validar_nova_solicitacao_pesagem(
+                    pedido,
+                    item_pedido_id=item.id,
+                    placa=sol.placa,
+                    fracionado=fracionado_efetivo,
+                    peso_previsto_kg=sol.peso_previsto_kg,
+                    reconciliar_pondaxis=False,
+                )
+            except BusinessRuleError as exc:
+                raise HTTPException(status_code=409, detail=str(exc)) from exc
+
+            cfg = await resolver_configuracao_pesagem(session, tenant_id, "PRODUTO", prod.id, "ENTRADA")
+            subject_type = sol.subject_type or cfg["subject_type"]
+            tipo_pesagem = sol.tipo_pesagem or cfg["tipo_pesagem"]
+            natureza = req.natureza_operacao or ("RECEBIMENTO" if tipo_pesagem == "MULTIPLA" else None)
+            campos_captura = await resolver_campos_captura_para_produtos(
+                session, tenant_id, [prod.id], direcao="ENTRADA", tipo_pesagem=tipo_pesagem
+            )
+
+            sessoes_por_item[item.id] = sessoes_por_item.get(item.id, 0) + 1
+            sessao = f"s{sessoes_por_item[item.id]}"
+            referencia_externa = f"operacional:compra_item:{item.id}:{sessao}"
+            correlacao = f"compra-item-pesagem:{item.id}:{sessao}"
+            item_ctx = _produto_contexto_atual(prod, item.quantidade_solicitada, item.unidade)
+
+            ordem = await client.create_order(
+                TaraOrderCreate(
+                    client_system="deepfarms",
+                    client_tenant_id=tenant_id,
+                    external_reference=referencia_externa,
+                    correlation_id=correlacao,
+                    subject_type=subject_type,
+                    estacao_id=sol.estacao_id or req.estacao_id,
+                    tipo_pesagem=tipo_pesagem,
+                    natureza_operacao=natureza,
+                    modalidade="MULTIPLA" if tipo_pesagem == "MULTIPLA" else None,
+                    data_agendada=previsao_entrega.isoformat() if previsao_entrega else None,
+                    contexto={
+                        "descricao": f"Pedido {pedido.numero or 'de Compra'} · {prod.nome} · {pedido.fornecedor_nome}",
+                        "tipo_balanca": "RODOVIARIA" if subject_type == "VEICULO" else "ESTOQUE",
+                        "pedido_numero": pedido.numero,
+                        "fornecedor_nome": pedido.fornecedor_nome,
+                        **item_ctx,
+                        "quantidade_solicitada": float(item.quantidade_solicitada),
+                        **({"peso_previsto_kg": sol.peso_previsto_kg} if sol.peso_previsto_kg is not None else {}),
+                        **({"fracionado": True} if fracionado_efetivo else {}),
+                        **({"placa": sol.placa} if sol.placa else {}),
+                        **({"motorista_documento": sol.motorista_documento} if sol.motorista_documento else {}),
+                        **({"observacoes": sol.observacoes} if sol.observacoes else {}),
+                        **({"data_previsao_entrega": previsao_entrega.isoformat()} if previsao_entrega else {}),
+                        **({"campos_captura": campos_captura} if campos_captura else {}),
+                    },
+                ).model_dump(mode="json", exclude_none=True),
+            )
+            await rec_svc.registrar_evento(
+                pedido_id=pedido_id,
+                item_pedido_id=item.id,
+                tipo_evento="PESAGEM_SOLICITADA",
+                motivo=f"ORDEM:{ordem['id']}",
+                metadata_json={
+                    "ordem_pesagem_id": str(ordem["id"]),
+                    "tipo_pesagem": tipo_pesagem,
+                    "subject_type": subject_type,
+                    "placa": sol.placa.strip().upper() if sol.placa else None,
+                    "fracionado": fracionado_efetivo,
+                    "peso_previsto_kg": sol.peso_previsto_kg,
                 },
-            ).model_dump(mode="json", exclude_none=True),
-        )
+            )
+            if sol.salvar_como_padrao:
+                await put_configuracao_pesagem(
+                    session,
+                    tenant_id,
+                    "PRODUTO",
+                    prod.id,
+                    ConfiguracaoPesagemPut(
+                        passa_pela_balanca=True,
+                        subject_type_padrao=subject_type,
+                        tipo_pesagem_entrada=tipo_pesagem,
+                    ),
+                )
+            ordens_criadas.append(
+                {
+                    "ordem_pesagem_id": ordem["id"],
+                    "status": ordem["status"],
+                    "item_id": str(item.id),
+                }
+            )
     except (TaraApiError, TaraNotConfigured) as exc:
         raise tara_http_exception(exc) from exc
-    await ComprasRecebimentoService(session, tenant_uuid).registrar_evento(
-        pedido_id=pedido_id,
-        tipo_evento="PESAGEM_SOLICITADA",
-        motivo=f"ORDEM:{ordem['id']}",
-        metadata_json={
-            "ordem_pesagem_id": str(ordem["id"]),
-            "tipo_pesagem": tipo_pesagem,
-            "placa": req.placa.strip().upper() if req.placa else None,
-            "fracionado": bool(req.fracionado),
-            "peso_previsto_kg": req.peso_previsto_kg,
-        },
-    )
+
     await session.commit()
-    return {"ordem_pesagem_id": ordem["id"], "status": ordem["status"]}
+    return {
+        "ordens": ordens_criadas,
+        "ordem_pesagem_id": ordens_criadas[0]["ordem_pesagem_id"],
+        "status": ordens_criadas[0]["status"],
+    }
 
 
 @router.post("/pedidos/{pedido_id}/itens/{item_id}/solicitar-pesagem-balanca", status_code=201,
@@ -557,14 +651,19 @@ async def solicitar_pesagem_item_balanca(
         **({"observacoes": req.observacoes} if req.observacoes else {}),
     }
 
+    from integracoes.tara.configuracao_pesagem_service import resolver_configuracao_pesagem
     from integracoes.tara.grupos_captura_service import resolver_campos_captura_para_produtos
+
+    cfg = await resolver_configuracao_pesagem(session, tenant_id, "PRODUTO", item.produto_id, "ENTRADA")
+    tipo_pesagem = req.tipo_pesagem or cfg["tipo_pesagem"]
+    subject_type = req.subject_type or cfg["subject_type"]
     campos_captura = await resolver_campos_captura_para_produtos(
-        session, tenant_id, [item.produto_id] if getattr(item, "produto_id", None) else []
+        session,
+        tenant_id,
+        [item.produto_id] if getattr(item, "produto_id", None) else [],
+        direcao="ENTRADA",
+        tipo_pesagem=tipo_pesagem,
     )
-    from integracoes.tara.grupos_captura_service import resolver_tipo_pesagem_para_produtos
-    tipo_pesagem = req.tipo_pesagem or await resolver_tipo_pesagem_para_produtos(
-        session, tenant_id, [item.produto_id] if item.produto_id else []
-    ) or "UNICA"
 
     try:
         client = await resolve_client(session, tenant_id)

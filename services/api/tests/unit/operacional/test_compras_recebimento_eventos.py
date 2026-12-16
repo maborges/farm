@@ -302,6 +302,7 @@ async def test_solicitar_pesagem_balanca_envia_produto_no_contexto() -> None:
     session = AsyncMock()
     session.add = MagicMock()
     session.get.return_value = pedido
+    item.id = uuid.uuid4()
     session.execute.return_value = SimpleNamespace(all=lambda: [(item, produto)], scalar_one=lambda: pedido)
 
     mock_client = AsyncMock()
@@ -316,7 +317,7 @@ async def test_solicitar_pesagem_balanca_envia_produto_no_contexto() -> None:
         patch.object(ComprasRecebimentoService, "validar_nova_solicitacao_pesagem", AsyncMock()),
         patch.object(ComprasRecebimentoService, "listar_eventos_pedido", AsyncMock(return_value=[])),
         patch("integracoes.tara.grupos_captura_service.resolver_campos_captura_para_produtos", AsyncMock(return_value=[])),
-        patch("integracoes.tara.grupos_captura_service.resolver_tipo_pesagem_para_produtos", AsyncMock(return_value="UNICA")),
+        patch("integracoes.tara.configuracao_pesagem_service.resolver_configuracao_pesagem", AsyncMock(return_value={"passa_pela_balanca": True, "subject_type": "VEICULO", "tipo_pesagem": "UNICA", "configurado_para_direcao": True})),
     ):
         res = await solicitar_pesagem_balanca(
             pedido_id=pedido_id,
@@ -594,7 +595,7 @@ async def test_validar_nova_solicitacao_pesagem_permite_multiplos_caminhoes_com_
         ]),
         _ScalarListResult([item]),
     ]
-    await svc.validar_nova_solicitacao_pesagem(pedido, placa="DEF2E34", fracionado=True, peso_previsto_kg=30000.0)
+    await svc.validar_nova_solicitacao_pesagem(pedido, placa="DEF2E34", fracionado=True, peso_previsto_kg=30000.0, reconciliar_pondaxis=False)
 
     # 2. Mesma placa ABC1D23 em aberto -> bloqueia
     session.execute.side_effect = [
@@ -608,7 +609,7 @@ async def test_validar_nova_solicitacao_pesagem_permite_multiplos_caminhoes_com_
         _ScalarListResult([item]),
     ]
     with pytest.raises(BusinessRuleError, match="placa ABC1D23"):
-        await svc.validar_nova_solicitacao_pesagem(pedido, placa="ABC1D23", fracionado=True, peso_previsto_kg=10000.0)
+        await svc.validar_nova_solicitacao_pesagem(pedido, placa="ABC1D23", fracionado=True, peso_previsto_kg=10000.0, reconciliar_pondaxis=False)
 
     # 3. Soma dos pesos previstos excede saldo -> bloqueia
     session.execute.side_effect = [
@@ -622,7 +623,7 @@ async def test_validar_nova_solicitacao_pesagem_permite_multiplos_caminhoes_com_
         _ScalarListResult([item]),
     ]
     with pytest.raises(BusinessRuleError, match="excede o saldo pendente"):
-        await svc.validar_nova_solicitacao_pesagem(pedido, placa="XYZ9Z99", fracionado=True, peso_previsto_kg=35000.0)
+        await svc.validar_nova_solicitacao_pesagem(pedido, placa="XYZ9Z99", fracionado=True, peso_previsto_kg=35000.0, reconciliar_pondaxis=False)
 
 
 @pytest.mark.asyncio

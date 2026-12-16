@@ -121,7 +121,12 @@ EtapaCampoCaptura = Literal[
     "PRE_OPERACAO",
     "INTERMEDIARIA",
     "POS_OPERACAO",
+    "ABERTURA",
+    "FECHAMENTO",
 ]
+MomentoCampoCaptura = Literal["ABERTURA", "INTERMEDIARIA", "FECHAMENTO"]
+AlvoPesagemTipo = Literal["PRODUTO", "COMMODITY"]
+SubjectTypePesagem = Literal["VEICULO", "PRODUTO", "VOLUME", "ANIMAL"]
 DirecaoCampoCaptura = Literal["ENTRADA", "INTERNA", "SAIDA"]
 StatusCampoCaptura = Literal["ATIVO", "INATIVO"]
 TipoPesagemOrdem = Literal[
@@ -192,6 +197,7 @@ class CampoCapturaOrdem(_CampoCapturaBase):
     """Campo pontual enviado em contexto.campos_captura no POST /v1/orders."""
 
     obrigatorio: bool = False
+    momentos: list[MomentoCampoCaptura] = Field(default_factory=list)
     etapas: list[EtapaCampoCaptura] = Field(default_factory=list)
     direcoes: list[DirecaoCampoCaptura] = Field(default_factory=list)
 
@@ -224,11 +230,10 @@ class GrupoCampoItemInput(BaseModel):
 
 
 class GrupoCapturaCreate(BaseModel):
-    """Cadastro de Grupo de Campos de Captura com etapas e direções padrão."""
+    """Cadastro de Grupo de Campos de Captura com momentos e direções em que se aplica."""
 
     nome: str = Field(min_length=1, max_length=140)
     descricao: str | None = Field(default=None, max_length=255)
-    tipo_pesagem_padrao: TipoPesagemOrdem | None = None
     etapas_padrao: list[EtapaCampoCaptura] = Field(default_factory=list)
     direcoes_padrao: list[DirecaoCampoCaptura] = Field(default_factory=list)
     status: StatusCampoCaptura = "ATIVO"
@@ -240,11 +245,29 @@ class GrupoCapturaUpdate(BaseModel):
 
     nome: str | None = Field(default=None, min_length=1, max_length=140)
     descricao: str | None = Field(default=None, max_length=255)
-    tipo_pesagem_padrao: TipoPesagemOrdem | None = None
     etapas_padrao: list[EtapaCampoCaptura] | None = None
     direcoes_padrao: list[DirecaoCampoCaptura] | None = None
     status: StatusCampoCaptura | None = None
     itens: list[GrupoCampoItemInput] | None = None
+
+
+class ConfiguracaoPesagemPut(BaseModel):
+    """Configuração de pesagem por Produto ou Commodity."""
+
+    passa_pela_balanca: bool = False
+    subject_type_padrao: SubjectTypePesagem | None = None
+    tipo_pesagem_entrada: TipoPesagemOrdem | None = None
+    tipo_pesagem_saida: TipoPesagemOrdem | None = None
+    tipo_pesagem_interna: TipoPesagemOrdem | None = None
+
+
+class ConfiguracaoPesagemResponse(ConfiguracaoPesagemPut):
+    """Resposta da configuração de pesagem de um alvo."""
+
+    id: str | None = None
+    tenant_id: str
+    alvo_tipo: AlvoPesagemTipo
+    alvo_id: str
 
 
 class ProdutoGrupoItemInput(BaseModel):

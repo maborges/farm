@@ -652,7 +652,6 @@ class PondaxisGrupoCaptura(Base):
     pondaxis_id = Column(String(64), nullable=True, index=True)
     nome = Column(String(140), nullable=False)
     descricao = Column(String(255), nullable=True)
-    tipo_pesagem_padrao = Column(String(40), nullable=True)
     etapas_padrao = Column(JSON, nullable=False, default=list)
     direcoes_padrao = Column(JSON, nullable=False, default=list)
     status = Column(String(20), nullable=False, default="ATIVO")
@@ -760,3 +759,25 @@ class PondaxisCommodityGrupoCaptura(Base):
     updated_at = Column(DateTime(timezone=True), default=datetime.utcnow, onupdate=datetime.utcnow, nullable=False)
 
     grupo = relationship("PondaxisGrupoCaptura", foreign_keys=[grupo_id], lazy="noload")
+
+
+class PondaxisConfiguracaoPesagem(Base):
+    """Configuração de pesagem por Produto ou Commodity (sujeito padrão e tipo por direção)."""
+
+    __tablename__ = "pondaxis_configuracoes_pesagem"
+    __table_args__ = (
+        UniqueConstraint("tenant_id", "alvo_tipo", "alvo_id", name="uq_pondaxis_config_pesagem_tenant_alvo"),
+        Index("ix_pondaxis_config_pesagem_tenant_alvo", "tenant_id", "alvo_tipo", "alvo_id"),
+    )
+
+    id = Column(UUIDType(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    tenant_id = Column(UUIDType(as_uuid=True), _tenant_fk(), nullable=False, index=True)
+    alvo_tipo = Column(String(20), nullable=False)  # PRODUTO | COMMODITY
+    alvo_id = Column(UUIDType(as_uuid=True), nullable=False)
+    passa_pela_balanca = Column(Boolean, nullable=False, default=False)
+    subject_type_padrao = Column(String(20), nullable=True)  # VEICULO | PRODUTO | VOLUME | ANIMAL
+    tipo_pesagem_entrada = Column(String(40), nullable=True)
+    tipo_pesagem_saida = Column(String(40), nullable=True)
+    tipo_pesagem_interna = Column(String(40), nullable=True)
+    created_at = Column(DateTime(timezone=True), default=datetime.utcnow, nullable=False)
+    updated_at = Column(DateTime(timezone=True), default=datetime.utcnow, onupdate=datetime.utcnow, nullable=False)

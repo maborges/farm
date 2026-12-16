@@ -81,16 +81,18 @@ async def solicitar_pesagem_balanca(
     comprador_nome = comprador.nome if comprador else "Comprador"
     descricao = f"Venda {contrato_ref} · {commodity.nome} · {comprador_nome}"
 
+    from integracoes.tara.configuracao_pesagem_service import resolver_configuracao_pesagem
     from integracoes.tara.grupos_captura_service import resolver_campos_captura_para_commodities
     commodity_id = getattr(comercializacao, "commodity_id", None)
+    cfg = await resolver_configuracao_pesagem(session, tenant_id, "COMMODITY", commodity_id, "SAIDA")
+    tipo_pesagem = cfg["tipo_pesagem"]
     campos_captura = (
-        await resolver_campos_captura_para_commodities(session, tenant_id, [commodity_id])
+        await resolver_campos_captura_para_commodities(
+            session, tenant_id, [commodity_id], direcao="SAIDA", tipo_pesagem=tipo_pesagem
+        )
         if commodity_id
         else []
     )
-    tipo_pesagem = await resolver_tipo_pesagem_para_commodities(
-        session, tenant_id, [commodity_id] if commodity_id else []
-    ) or "DUPLA"
 
     try:
         ordem = await (await resolve_client(session, str(tenant_id))).create_order(

@@ -212,6 +212,7 @@ export type PondaxisCatalogKind =
 
 export type CampoCapturaTipo = "TEXTO" | "NUMERO" | "BOOLEANO" | "SELECAO";
 export type ClassificacaoPapel = "NENHUM" | "UMIDADE" | "IMPUREZA" | "DEFEITO" | "SAFRA";
+export type MomentoCampoCaptura = "ABERTURA" | "INTERMEDIARIA" | "FECHAMENTO";
 export type CampoCapturaEtapa =
   | "UNICA"
   | "CHEGADA"
@@ -219,8 +220,48 @@ export type CampoCapturaEtapa =
   | "SAIDA"
   | "PRE_OPERACAO"
   | "INTERMEDIARIA"
-  | "POS_OPERACAO";
+  | "POS_OPERACAO"
+  | MomentoCampoCaptura;
 export type CampoCapturaDirecao = "ENTRADA" | "INTERNA" | "SAIDA";
+export type SubjectTypePesagem = "VEICULO" | "PRODUTO" | "VOLUME" | "ANIMAL";
+export type TipoPesagemOrdem =
+  | "UNICA"
+  | "DUPLA"
+  | "DUPLA_ENTRADA_DESCARGA"
+  | "DUPLA_SAIDA_CARREGAMENTO"
+  | "MULTIPLA";
+
+export interface ConfiguracaoPesagemAlvo {
+  id?: string | null;
+  tenant_id: string;
+  alvo_tipo: "PRODUTO" | "COMMODITY";
+  alvo_id: string;
+  passa_pela_balanca: boolean;
+  subject_type_padrao?: SubjectTypePesagem | null;
+  tipo_pesagem_entrada?: TipoPesagemOrdem | null;
+  tipo_pesagem_saida?: TipoPesagemOrdem | null;
+  tipo_pesagem_interna?: TipoPesagemOrdem | null;
+}
+
+export const TIPOS_PESAGEM_POR_DIRECAO: Record<CampoCapturaDirecao, { value: TipoPesagemOrdem; label: string }[]> = {
+  ENTRADA: [
+    { value: "UNICA", label: "Pesagem única" },
+    { value: "DUPLA", label: "Pesagem dupla" },
+    { value: "DUPLA_ENTRADA_DESCARGA", label: "Dupla: entrada e descarga" },
+    { value: "MULTIPLA", label: "Pesagem múltipla" },
+  ],
+  SAIDA: [
+    { value: "UNICA", label: "Pesagem única" },
+    { value: "DUPLA", label: "Pesagem dupla" },
+    { value: "DUPLA_SAIDA_CARREGAMENTO", label: "Dupla: saída e carregamento" },
+    { value: "MULTIPLA", label: "Pesagem múltipla" },
+  ],
+  INTERNA: [
+    { value: "UNICA", label: "Pesagem única" },
+    { value: "DUPLA", label: "Pesagem dupla" },
+    { value: "MULTIPLA", label: "Pesagem múltipla" },
+  ],
+};
 
 export interface PondaxisCampoCaptura {
   id: string;
@@ -274,7 +315,6 @@ export interface PondaxisGrupoCaptura {
   pondaxis_id?: string | null;
   nome: string;
   descricao?: string | null;
-  tipo_pesagem_padrao?: "UNICA" | "DUPLA" | "DUPLA_ENTRADA_DESCARGA" | "DUPLA_SAIDA_CARREGAMENTO" | "MULTIPLA" | null;
   etapas_padrao: CampoCapturaEtapa[];
   direcoes_padrao: CampoCapturaDirecao[];
   status: "ATIVO" | "INATIVO";
