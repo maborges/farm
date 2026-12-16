@@ -278,6 +278,7 @@ class Produto(Base):
     # Extensibilidade por tenant
     dados_extras: Mapped[dict | None] = mapped_column(JSON, nullable=True)
 
+    passa_pela_balanca: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false", nullable=False)
     ativo: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
     updated_at: Mapped[datetime] = mapped_column(

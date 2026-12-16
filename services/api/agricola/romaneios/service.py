@@ -324,52 +324,19 @@ class RomaneioService(BaseService[RomaneioColheita]):
         peso_bruto_kg: float | None = None,
         tara_kg: float | None = None,
     ) -> RomaneioColheita:
-        """Persiste dados_captura no romaneio e recalcula descontos e peso líquido classificado."""
-        from operacional.services.classificacao_captura_service import (
-            calcular_classificacao_recebimento,
-            carregar_papeis_classificacao,
-            extrair_numero,
-            mesclar_dados_captura,
-        )
+        """Persiste peso e dados_captura brutos da balança no romaneio (sem aplicar descontos de negócio)."""
+        from operacional.services.classificacao_captura_service import mesclar_dados_captura
 
         romaneio = await self.get_or_fail(id)
         merged_captura = mesclar_dados_captura(getattr(romaneio, "dados_captura_json", None), dados_captura)
-        papeis = await carregar_papeis_classificacao(self.session, self.tenant_id)
-        classif = calcular_classificacao_recebimento(0.0, merged_captura, papeis_por_chave=papeis)
-
-        umidade_pct = classif.umidade_pct
-        impureza_pct = classif.impureza_pct
-        avariados_pct = extrair_numero(merged_captura, "avariados_pct", "avariados")
-        broca_pct = extrair_numero(merged_captura, "broca_pct", "broca")
 
         update_kwargs: dict = {"dados_captura_json": merged_captura}
         if peso_bruto_kg is not None:
             update_kwargs["peso_bruto_kg"] = peso_bruto_kg
         if tara_kg is not None:
             update_kwargs["tara_kg"] = tara_kg
-        if umidade_pct is not None:
-            update_kwargs["umidade_pct"] = umidade_pct
-        if impureza_pct is not None:
-            update_kwargs["impureza_pct"] = impureza_pct
-        if avariados_pct is not None:
-            update_kwargs["avariados_pct"] = avariados_pct
 
-        updated = await self.atualizar(id, RomaneioColheitaUpdate(**update_kwargs))
-
-        # Aplica desconto adicional de defeitos (broca/avariados) sobre o peso_liquido_padrao_kg
-        pct_defeitos = min(100.0, max(0.0, broca_pct or 0.0) + max(0.0, avariados_pct or 0.0))
-        if pct_defeitos > 0 and updated.peso_liquido_padrao_kg is not None:
-            peso_base = float(updated.peso_liquido_padrao_kg)
-            desconto_qualidade = round(peso_base * (pct_defeitos / 100.0), 3)
-            peso_comercial = round(max(0.0, peso_base - desconto_qualidade), 3)
-            updated.peso_desconto_qualidade_kg = desconto_qualidade
-            updated.peso_liquido_comercial_kg = peso_comercial
-            await self.session.flush()
-        elif updated.peso_liquido_padrao_kg is not None and updated.peso_liquido_comercial_kg is None:
-            updated.peso_liquido_comercial_kg = float(updated.peso_liquido_padrao_kg)
-            await self.session.flush()
-
-        return updated
+        return await self.atualizar(id, RomaneioColheitaUpdate(**update_kwargs))
 
     async def solicitar_pesagem_balanca(self, romaneio_id: UUID, dados: SolicitarPesagemBalancaRequest):
         """Solicita pesagem oficial na Balança para este romaneio — módulo
@@ -381,12 +348,21 @@ class RomaneioService(BaseService[RomaneioColheita]):
         from integracoes.tara.grupos_captura_service import resolver_campos_captura_para_commodities
         from integracoes.tara.schemas import TaraOrderCreate
         from integracoes.tara.service import resolve_client
+        from integracoes.tara.product_context import product_reference
+        from integracoes.tara.grupos_captura_service import resolver_tipo_pesagem_para_commodities
+        from core.cadastros.commodities.models import Commodity
 
         campos_captura = (
             await resolver_campos_captura_para_commodities(self.session, self.tenant_id, [romaneio.commodity_id])
             if romaneio.commodity_id
             else []
         )
+        commodity = await self.session.get(Commodity, romaneio.commodity_id) if romaneio.commodity_id else None
+        tipo_pesagem = dados.tipo_pesagem or await resolver_tipo_pesagem_para_commodities(
+            self.session,
+            self.tenant_id,
+            [romaneio.commodity_id] if romaneio.commodity_id else [],
+        ) or "DUPLA"
 
         ordem = await (await resolve_client(self.session, str(self.tenant_id))).create_order(
             TaraOrderCreate(
@@ -395,11 +371,14 @@ class RomaneioService(BaseService[RomaneioColheita]):
                 external_reference=f"agricola:romaneio:{romaneio.id}",
                 correlation_id=f"romaneio-pesagem:{romaneio.id}",
                 subject_type=dados.subject_type,
-                tipo_pesagem=dados.tipo_pesagem,
+                tipo_pesagem=tipo_pesagem,
+                natureza_operacao="RECEBIMENTO" if tipo_pesagem == "MULTIPLA" else None,
+                modalidade="MULTIPLA" if tipo_pesagem == "MULTIPLA" else None,
                 contexto={
                     "placa": dados.placa,
                     "motorista": dados.motorista,
                     "numero_romaneio": romaneio.numero_romaneio,
+                    **(product_reference(commodity.id, commodity.codigo, commodity.descricao or commodity.nome) if commodity else {}),
                     **({"campos_captura": campos_captura} if campos_captura else {}),
                 },
             ).model_dump(mode="json", exclude_none=True),

@@ -6,7 +6,7 @@ from typing import Any
 from uuid import UUID
 
 from fastapi import HTTPException
-from sqlalchemy import delete, select, text
+from sqlalchemy import delete, select, text, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from integracoes.models import (
@@ -44,6 +44,7 @@ def _serialize_grupo(
         "pondaxis_id": grupo.pondaxis_id,
         "nome": grupo.nome,
         "descricao": grupo.descricao,
+        "tipo_pesagem_padrao": grupo.tipo_pesagem_padrao,
         "etapas_padrao": list(grupo.etapas_padrao or []),
         "direcoes_padrao": list(grupo.direcoes_padrao or []),
         "status": grupo.status,
@@ -155,6 +156,7 @@ async def create_grupo_captura(
         tenant_id=tenant_uuid,
         nome=payload.nome,
         descricao=payload.descricao,
+        tipo_pesagem_padrao=payload.tipo_pesagem_padrao,
         etapas_padrao=list(payload.etapas_padrao),
         direcoes_padrao=list(payload.direcoes_padrao),
         status=payload.status,
@@ -401,6 +403,79 @@ async def resolver_campos_captura_para_produtos(
     return await _resolver_de_grupos(db, tenant_uuid, grupos)
 
 
+async def resolver_tipo_pesagem_para_produtos(
+    db: AsyncSession,
+    tenant_id: str | UUID,
+    produto_ids: list[UUID],
+) -> str | None:
+    """Resolve o tipo padrão configurado nos grupos ativos dos produtos.
+
+    Quando vários grupos configuram tipos diferentes, rejeita a solicitação em
+    vez de selecionar um valor arbitrário. Grupos sem tipo definido não entram
+    em conflito.
+    """
+    if not produto_ids:
+        return None
+    tenant_uuid = await _set_rls(db, tenant_id)
+    stmt = (
+        select(PondaxisGrupoCaptura.nome, PondaxisGrupoCaptura.tipo_pesagem_padrao)
+        .join(PondaxisProdutoGrupoCaptura, PondaxisProdutoGrupoCaptura.grupo_id == PondaxisGrupoCaptura.id)
+        .where(
+            PondaxisProdutoGrupoCaptura.tenant_id == tenant_uuid,
+            PondaxisProdutoGrupoCaptura.produto_id.in_(produto_ids),
+            PondaxisGrupoCaptura.status == "ATIVO",
+            PondaxisGrupoCaptura.tipo_pesagem_padrao.is_not(None),
+        )
+        .order_by(PondaxisProdutoGrupoCaptura.ordem.asc(), PondaxisGrupoCaptura.nome.asc())
+    )
+    configuracoes = list((await db.execute(stmt)).all())
+    tipos = {tipo for _, tipo in configuracoes if tipo}
+    if len(tipos) > 1:
+        grupos = ", ".join(f"{nome}: {tipo}" for nome, tipo in configuracoes)
+        raise HTTPException(
+            status_code=409,
+            detail=(
+                "Os grupos de captura dos produtos definem tipos de pesagem diferentes. "
+                f"Ajuste os grupos para usar o mesmo tipo. Configurações: {grupos}."
+            ),
+        )
+    return next(iter(tipos), None)
+
+
+async def resolver_tipo_pesagem_para_commodities(
+    db: AsyncSession,
+    tenant_id: str | UUID,
+    commodity_ids: list[UUID],
+) -> str | None:
+    """Resolve o tipo padrão dos grupos de captura associados às commodities."""
+    if not commodity_ids:
+        return None
+    tenant_uuid = await _set_rls(db, tenant_id)
+    stmt = (
+        select(PondaxisGrupoCaptura.nome, PondaxisGrupoCaptura.tipo_pesagem_padrao)
+        .join(PondaxisCommodityGrupoCaptura, PondaxisCommodityGrupoCaptura.grupo_id == PondaxisGrupoCaptura.id)
+        .where(
+            PondaxisCommodityGrupoCaptura.tenant_id == tenant_uuid,
+            PondaxisCommodityGrupoCaptura.commodity_id.in_(commodity_ids),
+            PondaxisGrupoCaptura.status == "ATIVO",
+            PondaxisGrupoCaptura.tipo_pesagem_padrao.is_not(None),
+        )
+        .order_by(PondaxisCommodityGrupoCaptura.ordem.asc(), PondaxisGrupoCaptura.nome.asc())
+    )
+    configuracoes = list((await db.execute(stmt)).all())
+    tipos = {tipo for _, tipo in configuracoes if tipo}
+    if len(tipos) > 1:
+        grupos = ", ".join(f"{nome}: {tipo}" for nome, tipo in configuracoes)
+        raise HTTPException(
+            status_code=409,
+            detail=(
+                "Os grupos de captura das commodities definem tipos de pesagem diferentes. "
+                f"Ajuste os grupos para usar o mesmo tipo. Configurações: {grupos}."
+            ),
+        )
+    return next(iter(tipos), None)
+
+
 async def get_commodity_grupos_captura(
     db: AsyncSession, tenant_id: str | UUID, commodity_id: UUID
 ) -> list[dict[str, Any]]:
@@ -508,6 +583,11 @@ async def sync_grupos_captura_pondaxis(db: AsyncSession, tenant_id: str | UUID) 
     if not grupos:
         return {"sent": 0, "pending_pondaxis": False, "result": {"imported": 0}}
 
+    # Keep plain values for the response reconciliation below. The ORM instances
+    # may be expired by the time the remote request completes, and reading an
+    # expired attribute from an AsyncSession would attempt implicit IO.
+    grupo_refs = [(g.id, str(g.id), g.nome) for g in grupos]
+
     itens_map = await _load_grupo_itens(db, tenant_uuid, [g.id for g in grupos])
     payload_items = [
         {
@@ -546,14 +626,23 @@ async def sync_grupos_captura_pondaxis(db: AsyncSession, tenant_id: str | UUID) 
 
     if isinstance(result, dict) and isinstance(result.get("items"), list):
         await _set_rls(db, tenant_uuid)
-        by_ext = {str(g.id): g for g in grupos}
-        by_nome = {g.nome: g for g in grupos}
+        by_ext = {external_id: (grupo_id, nome) for grupo_id, external_id, nome in grupo_refs}
+        by_nome = {nome: grupo_id for grupo_id, _, nome in grupo_refs}
         for item in result["items"]:
             if not isinstance(item, dict):
                 continue
-            target = by_ext.get(str(item.get("external_id") or "")) or by_nome.get(str(item.get("nome") or ""))
-            if target and item.get("id"):
-                target.pondaxis_id = str(item["id"])
+            target = by_ext.get(str(item.get("external_id") or ""))
+            grupo_id = target[0] if target else by_nome.get(str(item.get("nome") or ""))
+            pondaxis_id = item.get("id")
+            if grupo_id and pondaxis_id:
+                await db.execute(
+                    update(PondaxisGrupoCaptura)
+                    .where(
+                        PondaxisGrupoCaptura.id == grupo_id,
+                        PondaxisGrupoCaptura.tenant_id == tenant_uuid,
+                    )
+                    .values(pondaxis_id=str(pondaxis_id))
+                )
         await db.commit()
 
     return {"sent": len(payload_items), "pending_pondaxis": False, "result": result}
@@ -562,8 +651,22 @@ async def sync_grupos_captura_pondaxis(db: AsyncSession, tenant_id: str | UUID) 
 async def sync_produto_grupos_pondaxis(
     db: AsyncSession, tenant_id: str | UUID, produto_id: UUID
 ) -> dict[str, Any]:
-    """Sincroniza os grupos de um produto para PUT /v1/catalogs/produtos/{ref}/capture-groups (tolerante a 404)."""
+    """Sincroniza primeiro o produto e depois seus grupos para o Pondaxis."""
     tenant_uuid = await _set_rls(db, tenant_id)
+    from core.cadastros.produtos.models import Produto
+
+    produto = (
+        await db.execute(
+            select(Produto).where(
+                Produto.id == produto_id,
+                Produto.ativo.is_(True),
+                (Produto.tenant_id == tenant_uuid) | (Produto.tenant_id.is_(None)),
+            )
+        )
+    ).scalar_one_or_none()
+    if produto is None:
+        raise HTTPException(404, "Produto não encontrado para este tenant.")
+
     assocs = (
         await db.execute(
             select(PondaxisProdutoGrupoCaptura, PondaxisGrupoCaptura)
@@ -579,9 +682,27 @@ async def sync_produto_grupos_pondaxis(
         {"grupo_id": grupo.pondaxis_id or str(grupo.id), "ordem": assoc.ordem}
         for assoc, grupo in assocs
     ]
+    unidade = (produto.unidade_medida or "KG").upper()
+    if unidade in ("T", "TONELADA"):
+        unidade = "TON"
+    elif unidade in ("SACA", "SACAS"):
+        unidade = "SC"
+    elif unidade not in ("KG", "SC", "TON"):
+        unidade = "KG"
+    produto_payload = {
+        "external_id": str(produto.id),
+        "codigo": (produto.codigo_interno or produto.sku or str(produto.id)[:12]).upper(),
+        "descricao": produto.nome,
+        "unidade_padrao": unidade,
+        "peso_unidade_kg": float(produto.qtd_conteudo)
+        if produto.qtd_conteudo
+        else 60.0 if unidade == "SC" else 1.0,
+    }
+    produto_ref = str(produto.id)
     client = await resolve_client(db, str(tenant_uuid))
+    await client.import_catalog("produtos", [produto_payload])
     try:
-        result = await client.put_product_capture_groups(str(produto_id), grupos_payload)
+        result = await client.put_product_capture_groups(produto_ref, grupos_payload)
     except TaraApiError as exc:
         if exc.status_code == 404:
             return {

@@ -124,6 +124,13 @@ EtapaCampoCaptura = Literal[
 ]
 DirecaoCampoCaptura = Literal["ENTRADA", "INTERNA", "SAIDA"]
 StatusCampoCaptura = Literal["ATIVO", "INATIVO"]
+TipoPesagemOrdem = Literal[
+    "UNICA",
+    "DUPLA",
+    "DUPLA_ENTRADA_DESCARGA",
+    "DUPLA_SAIDA_CARREGAMENTO",
+    "MULTIPLA",
+]
 
 
 class _CampoCapturaBase(BaseModel):
@@ -221,6 +228,7 @@ class GrupoCapturaCreate(BaseModel):
 
     nome: str = Field(min_length=1, max_length=140)
     descricao: str | None = Field(default=None, max_length=255)
+    tipo_pesagem_padrao: TipoPesagemOrdem | None = None
     etapas_padrao: list[EtapaCampoCaptura] = Field(default_factory=list)
     direcoes_padrao: list[DirecaoCampoCaptura] = Field(default_factory=list)
     status: StatusCampoCaptura = "ATIVO"
@@ -232,6 +240,7 @@ class GrupoCapturaUpdate(BaseModel):
 
     nome: str | None = Field(default=None, min_length=1, max_length=140)
     descricao: str | None = Field(default=None, max_length=255)
+    tipo_pesagem_padrao: TipoPesagemOrdem | None = None
     etapas_padrao: list[EtapaCampoCaptura] | None = None
     direcoes_padrao: list[DirecaoCampoCaptura] | None = None
     status: StatusCampoCaptura | None = None

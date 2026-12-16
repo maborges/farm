@@ -6,7 +6,7 @@ import uuid
 from datetime import datetime, timezone
 from typing import Optional
 
-from sqlalchemy import select
+from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from core.cadastros.produtos.models import Produto
@@ -29,6 +29,23 @@ from operacional.schemas.compras import (
     FechamentoFiscalRequest,
     RecusaEntregaRequest,
 )
+
+_PONDAXIS_STATUS_CANCELADO = {"CANCELADA", "CANCELADO", "CANCELED", "CANCELLED", "ABORTADA", "ABORTADO"}
+_PONDAXIS_STATUS_ABERTO = {"ABERTA", "ABERTO", "PENDENTE", "AGENDADA", "EM_PESAGEM", "EM_ANDAMENTO", "EM_EXECUCAO"}
+_PONDAXIS_STATUS_CONCLUIDO = {"CONCLUIDA", "CONCLUIDO", "COMPLETED", "FINALIZADA", "FINALIZADO", "ENCERRADA", "ENCERRADO"}
+
+
+def _pondaxis_order_status(order: object) -> str:
+    if not isinstance(order, dict):
+        return ""
+    value = order.get("status")
+    if not value:
+        for key in ("order", "data", "item"):
+            nested = order.get(key)
+            if isinstance(nested, dict) and nested.get("status"):
+                value = nested["status"]
+                break
+    return str(value or "").strip().upper()
 
 
 class ComprasRecebimentoService:
@@ -90,36 +107,42 @@ class ComprasRecebimentoService:
     ) -> list[dict]:
         """Retorna metadados das solicitações de pesagem ainda aguardando retorno ou cancelamento."""
         eventos = await self.listar_eventos_pedido(pedido_id)
-        encerradas_ids = {
-            str((ev.metadata_json or {}).get("ordem_pesagem_id"))
-            for ev in eventos
-            if ev.tipo_evento == "PESAGEM_CANCELADA" and (ev.metadata_json or {}).get("ordem_pesagem_id")
-        }
-        abertas: list[dict] = []
+        solicitacoes: dict[str, dict] = {}
+        encerradas_ids: set[str] = set()
         for ev in eventos:
             if item_pedido_id is not None and ev.item_pedido_id is not None and ev.item_pedido_id != item_pedido_id:
                 continue
             if ev.tipo_evento == "PESAGEM_SOLICITADA":
                 ordem_id = str((ev.metadata_json or {}).get("ordem_pesagem_id") or "")
-                if ordem_id and ordem_id in encerradas_ids:
+                if not ordem_id:
                     continue
-                abertas.append(
-                    {
-                        "ordem_pesagem_id": ordem_id,
-                        "placa": (ev.metadata_json or {}).get("placa"),
-                        "fracionado": bool((ev.metadata_json or {}).get("fracionado")),
-                        "peso_previsto_kg": (ev.metadata_json or {}).get("peso_previsto_kg"),
-                    }
-                )
+                solicitacoes[ordem_id] = {
+                    "ordem_pesagem_id": ordem_id,
+                    "placa": (ev.metadata_json or {}).get("placa"),
+                    "fracionado": bool((ev.metadata_json or {}).get("fracionado")),
+                    "peso_previsto_kg": (ev.metadata_json or {}).get("peso_previsto_kg"),
+                }
+                encerradas_ids.discard(ordem_id)
+            elif ev.tipo_evento == "PESAGEM_REABERTA":
+                ordem_id = str((ev.metadata_json or {}).get("ordem_pesagem_id") or "")
+                if ordem_id:
+                    encerradas_ids.discard(ordem_id)
             elif ev.tipo_evento == "PESAGEM_VINCULADA":
                 ordem_id = str((ev.metadata_json or {}).get("ordem_pesagem_id") or "")
                 if ordem_id:
-                    abertas = [a for a in abertas if a["ordem_pesagem_id"] != ordem_id]
+                    encerradas_ids.add(ordem_id)
                 else:
-                    abertas = []
-            elif ev.tipo_evento == "PESAGEM_CANCELADA" and not (ev.metadata_json or {}).get("ordem_pesagem_id"):
-                abertas = []
-        return abertas
+                    # Evento legado sem ID só pode fechar a única ordem em aberto.
+                    ids_abertos = set(solicitacoes) - encerradas_ids
+                    if len(ids_abertos) == 1:
+                        encerradas_ids.update(ids_abertos)
+            elif ev.tipo_evento == "PESAGEM_CANCELADA":
+                ordem_id = str((ev.metadata_json or {}).get("ordem_pesagem_id") or "")
+                if ordem_id:
+                    encerradas_ids.add(ordem_id)
+                else:
+                    encerradas_ids.update(solicitacoes)
+        return [solicitacao for ordem_id, solicitacao in solicitacoes.items() if ordem_id not in encerradas_ids]
 
     async def tem_pesagem_aberta(
         self,
@@ -137,8 +160,11 @@ class ComprasRecebimentoService:
         placa: str | None = None,
         fracionado: bool = False,
         peso_previsto_kg: float | None = None,
+        reconciliar_pondaxis: bool = True,
     ) -> None:
         """Valida se uma nova solicitação de pesagem pode ser criada para o pedido/item."""
+        if reconciliar_pondaxis:
+            await self._reconciliar_ordens_canceladas_pondaxis(pedido)
         abertas = await self.listar_ordens_pesagem_abertas(pedido.id, item_pedido_id=item_pedido_id)
         placa_norm = placa.strip().upper() if placa and placa.strip() else None
 
@@ -181,6 +207,89 @@ class ComprasRecebimentoService:
             if soma_prevista > saldo_pendente + 1e-6:
                 raise BusinessRuleError(
                     f"A soma dos pesos previstos ({soma_prevista:.2f}) excede o saldo pendente ({saldo_pendente:.2f})."
+                )
+
+    async def _reconciliar_ordens_canceladas_pondaxis(self, pedido: PedidoCompra) -> None:
+        """Marca como encerradas localmente ordens canceladas diretamente no Pondaxis."""
+        pedido_id = pedido.id
+        eventos = await self.listar_eventos_pedido(pedido_id)
+        estado_local: dict[str, str] = {}
+        for ev in eventos:
+            ordem_id = str((ev.metadata_json or {}).get("ordem_pesagem_id") or "")
+            if not ordem_id:
+                continue
+            if ev.tipo_evento == "PESAGEM_SOLICITADA":
+                estado_local[ordem_id] = "ABERTA"
+            elif ev.tipo_evento == "PESAGEM_CANCELADA":
+                estado_local[ordem_id] = "CANCELADA"
+            elif ev.tipo_evento == "PESAGEM_REABERTA":
+                estado_local[ordem_id] = "ABERTA"
+            elif ev.tipo_evento == "PESAGEM_VINCULADA":
+                estado_local[ordem_id] = "VINCULADA"
+        pendentes = list(dict.fromkeys(
+            str((ev.metadata_json or {}).get("ordem_pesagem_id"))
+            for ev in eventos
+            if ev.tipo_evento == "PESAGEM_SOLICITADA"
+            and (ev.metadata_json or {}).get("ordem_pesagem_id")
+        ))
+        if not pendentes:
+            return
+
+        from integracoes.tara.service import resolve_client
+
+        try:
+            client = await resolve_client(self.session, str(self.tenant_id))
+        except Exception as exc:
+            raise BusinessRuleError(
+                "Não foi possível consultar a balança para confirmar as solicitações existentes. Tente novamente."
+            ) from exc
+
+        # resolve_client faz rollback antes das chamadas HTTP, então restaura o
+        # escopo RLS e recarrega o pedido expirado pela sessão assíncrona.
+        await self.session.execute(
+            text("SELECT set_config('app.current_tenant_id', :tenant_id, true)"),
+            {"tenant_id": str(self.tenant_id)},
+        )
+        await self.session.refresh(pedido)
+
+        for ordem_id in pendentes:
+            try:
+                ordem = await client.get_order(ordem_id)
+            except Exception as exc:
+                raise BusinessRuleError(
+                    "Não foi possível confirmar o status da pesagem na balança. Tente novamente antes de criar outra solicitação."
+                ) from exc
+            status = _pondaxis_order_status(ordem)
+            if status in _PONDAXIS_STATUS_CANCELADO:
+                if estado_local.get(ordem_id) != "CANCELADA":
+                    await self.registrar_evento(
+                        pedido_id=pedido_id,
+                        tipo_evento="PESAGEM_CANCELADA",
+                        motivo=f"ORDEM:{ordem_id}",
+                        observacao="Cancelamento sincronizado do Pondaxis",
+                        metadata_json={"ordem_pesagem_id": ordem_id},
+                    )
+            elif status in _PONDAXIS_STATUS_ABERTO:
+                if estado_local.get(ordem_id) == "CANCELADA":
+                    await self.registrar_evento(
+                        pedido_id=pedido_id,
+                        tipo_evento="PESAGEM_REABERTA",
+                        motivo=f"ORDEM:{ordem_id}",
+                        observacao="A ordem permanece aberta na balança; cancelamento local não confirmado.",
+                        metadata_json={"ordem_pesagem_id": ordem_id, "status_pondaxis": status or None},
+                    )
+            elif status in _PONDAXIS_STATUS_CONCLUIDO:
+                if estado_local.get(ordem_id) != "VINCULADA":
+                    await self.registrar_evento(
+                        pedido_id=pedido_id,
+                        tipo_evento="PESAGEM_VINCULADA",
+                        motivo=f"ORDEM:{ordem_id}",
+                        observacao="Conclusão sincronizada do Pondaxis",
+                        metadata_json={"ordem_pesagem_id": ordem_id},
+                    )
+            else:
+                raise BusinessRuleError(
+                    "A balança retornou um status que o DeepFarms não reconheceu. Verifique a ordem antes de reenviar."
                 )
 
     def validar_pesagem_obrigatoria(self, pedido: PedidoCompra, item: ItemPedidoCompra) -> None:
@@ -280,6 +389,7 @@ class ComprasRecebimentoService:
         pedido_id: uuid.UUID,
         motivo: str = "Pedido de compra cancelado",
         usuario_id: uuid.UUID | None = None,
+        falhas: list[dict[str, str]] | None = None,
     ) -> list[str]:
         """Cancela no Pondaxis todas as ordens de pesagem abertas vinculadas ao pedido."""
         from loguru import logger
@@ -287,17 +397,24 @@ class ComprasRecebimentoService:
         from integracoes.tara.service import TaraNotConfigured, resolve_client
 
         eventos = await self.listar_eventos_pedido(pedido_id)
-        canceladas_existentes = {
-            str((ev.metadata_json or {}).get("ordem_pesagem_id"))
-            for ev in eventos
-            if ev.tipo_evento == "PESAGEM_CANCELADA" and (ev.metadata_json or {}).get("ordem_pesagem_id")
-        }
+        estado_local: dict[str, str] = {}
+        for ev in eventos:
+            ordem_id = str((ev.metadata_json or {}).get("ordem_pesagem_id") or "")
+            if not ordem_id:
+                continue
+            if ev.tipo_evento == "PESAGEM_SOLICITADA":
+                estado_local[ordem_id] = "ABERTA"
+            elif ev.tipo_evento == "PESAGEM_CANCELADA":
+                estado_local[ordem_id] = "CANCELADA"
+            elif ev.tipo_evento == "PESAGEM_REABERTA":
+                estado_local[ordem_id] = "ABERTA"
+            elif ev.tipo_evento == "PESAGEM_VINCULADA":
+                estado_local[ordem_id] = "VINCULADA"
         ordens_pendentes = [
             str((ev.metadata_json or {}).get("ordem_pesagem_id"))
             for ev in eventos
             if ev.tipo_evento == "PESAGEM_SOLICITADA"
             and (ev.metadata_json or {}).get("ordem_pesagem_id")
-            and str((ev.metadata_json or {}).get("ordem_pesagem_id")) not in canceladas_existentes
         ]
         if not ordens_pendentes:
             return []
@@ -307,19 +424,43 @@ class ComprasRecebimentoService:
             client = await resolve_client(self.session, str(self.tenant_id))
         except (TaraNotConfigured, Exception) as exc:
             logger.warning("Pondaxis não configurado ao cancelar pesagens do pedido {}: {}", pedido_id, exc)
+            if falhas is not None:
+                falhas.append({"ordem_pesagem_id": "", "erro": str(exc)})
             return []
+
+        # resolve_client encerra a transação antes da chamada HTTP; restaure o
+        # tenant no novo contexto antes de persistir os eventos de cancelamento.
+        await self.session.execute(
+            text("SELECT set_config('app.current_tenant_id', :tenant_id, true)"),
+            {"tenant_id": str(self.tenant_id)},
+        )
 
         for ordem_id in dict.fromkeys(ordens_pendentes):
             try:
-                await client.cancel_order(ordem_id, {"motivo": motivo[:255], "abort_in_progress": False})
-                await self.registrar_evento(
-                    pedido_id=pedido_id,
-                    tipo_evento="PESAGEM_CANCELADA",
-                    motivo=f"ORDEM:{ordem_id}",
-                    observacao=motivo[:500],
-                    metadata_json={"ordem_pesagem_id": ordem_id},
-                    usuario_id=usuario_id,
-                )
+                ordem = await client.get_order(ordem_id)
+                status_atual = _pondaxis_order_status(ordem)
+                if status_atual not in _PONDAXIS_STATUS_CANCELADO:
+                    if status_atual in _PONDAXIS_STATUS_CONCLUIDO:
+                        raise RuntimeError("Esta pesagem já foi concluída e não pode ser cancelada.")
+                    resultado_cancelamento = await client.cancel_order(
+                        ordem_id,
+                        {"motivo": motivo[:255], "abort_in_progress": True},
+                    )
+                    status_atual = _pondaxis_order_status(resultado_cancelamento)
+                    if status_atual not in _PONDAXIS_STATUS_CANCELADO:
+                        ordem = await client.get_order(ordem_id)
+                        status_atual = _pondaxis_order_status(ordem)
+                    if status_atual not in _PONDAXIS_STATUS_CANCELADO:
+                        raise RuntimeError("A balança não confirmou o cancelamento da pesagem.")
+                if estado_local.get(ordem_id) != "CANCELADA":
+                    await self.registrar_evento(
+                        pedido_id=pedido_id,
+                        tipo_evento="PESAGEM_CANCELADA",
+                        motivo=f"ORDEM:{ordem_id}",
+                        observacao=motivo[:500],
+                        metadata_json={"ordem_pesagem_id": ordem_id},
+                        usuario_id=usuario_id,
+                    )
                 canceladas_agora.append(ordem_id)
             except (TaraApiError, Exception) as exc:
                 logger.warning(
@@ -328,6 +469,8 @@ class ComprasRecebimentoService:
                     pedido_id,
                     exc,
                 )
+                if falhas is not None:
+                    falhas.append({"ordem_pesagem_id": ordem_id, "erro": str(exc)})
         return canceladas_agora
 
     async def _montar_pedido_expedicao(self, pedido: PedidoCompra) -> dict | None:

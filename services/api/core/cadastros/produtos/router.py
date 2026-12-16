@@ -264,6 +264,7 @@ async def listar_produtos(
     ativo: Optional[bool] = Query(None),
     q: Optional[str] = Query(None),
     incluir_sistema: bool = Query(False),
+    passa_pela_balanca: Optional[bool] = Query(None),
     session: AsyncSession = Depends(get_session),
     tenant_id: uuid.UUID = Depends(get_tenant_id),
 ):
@@ -274,6 +275,7 @@ async def listar_produtos(
         ativo=ativo,
         q=q,
         incluir_sistema=incluir_sistema,
+        passa_pela_balanca=passa_pela_balanca,
     )
     return [_enrich_produto(o) for o in objs]
 

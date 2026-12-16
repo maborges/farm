@@ -274,6 +274,7 @@ export interface PondaxisGrupoCaptura {
   pondaxis_id?: string | null;
   nome: string;
   descricao?: string | null;
+  tipo_pesagem_padrao?: "UNICA" | "DUPLA" | "DUPLA_ENTRADA_DESCARGA" | "DUPLA_SAIDA_CARREGAMENTO" | "MULTIPLA" | null;
   etapas_padrao: CampoCapturaEtapa[];
   direcoes_padrao: CampoCapturaDirecao[];
   status: "ATIVO" | "INATIVO";

@@ -141,6 +141,7 @@ export interface Produto {
   estoque_minimo: number;
   preco_medio: number;
   preco_ultima_compra?: number;
+  passa_pela_balanca?: boolean;
   ativo: boolean;
   principio_ativo?: string;
   detalhe_agricola?: {
@@ -155,7 +156,7 @@ export interface Produto {
 type FormState = Omit<Partial<Produto>, "id" | "marca_nome" | "modelo_nome" | "categoria_nome">;
 
 const emptyForm = (): FormState => ({
-  nome: "", unidade_medida: "UN", ativo: true,
+  nome: "", unidade_medida: "UN", ativo: true, passa_pela_balanca: false,
   codigo_interno: "", sku: "", descricao: "",
   marca_id: undefined, modelo_id: undefined,
   marca: "", fabricante: "", referencia_fabricante: "",
@@ -551,6 +552,7 @@ export function ProdutosClient({
       qtd_conteudo: p.qtd_conteudo, unidade_conteudo: p.unidade_conteudo,
       preco_medio: p.preco_medio,
       preco_ultima_compra: p.preco_ultima_compra,
+      passa_pela_balanca: Boolean(p.passa_pela_balanca),
     });
     setDialog({ open: true, produto: p });
   };
@@ -950,6 +952,31 @@ export function ProdutosClient({
                     Conversão: 1 {watchedForm.unidade_medida} = {watchedForm.qtd_conteudo} {watchedForm.unidade_conteudo}
                   </p>
                 )}
+
+                <FormField
+                  control={formMethods.control}
+                  name="passa_pela_balanca"
+                  render={({ field }) => (
+                    <FormItem className="flex items-center gap-2 space-y-0 rounded-sm border p-2.5">
+                      <FormControl>
+                        <input
+                          type="checkbox"
+                          className="h-4 w-4 rounded-sm border"
+                          checked={Boolean(field.value)}
+                          onChange={(e) => field.onChange(e.target.checked)}
+                        />
+                      </FormControl>
+                      <div className="space-y-0.5 leading-none">
+                        <FormLabel className="text-xs font-medium cursor-pointer">
+                          Passa pela balança (Pondaxis)
+                        </FormLabel>
+                        <p className="text-[11px] text-muted-foreground">
+                          Habilita este produto para sincronização com o Pondaxis, vínculo de grupos de captura e pesagem obrigatória em compras.
+                        </p>
+                      </div>
+                    </FormItem>
+                  )}
+                />
 
               </DialogBody>
 

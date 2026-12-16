@@ -65,6 +65,15 @@ export function PondaxisCatalogs() {
       toArray<CatalogRecord>(await apiFetch<unknown>(`/integracoes/tara/catalogs/${activeKind}`)),
   });
 
+  const elegiveisProdutosQuery = useQuery({
+    queryKey: ["cadastros-produtos", "elegiveis-pondaxis"],
+    enabled: activeKind === "produtos",
+    queryFn: () =>
+      apiFetch<Array<{ id: string; nome: string; codigo_interno?: string | null; unidade_medida: string }>>(
+        "/cadastros/produtos?ativo=true&incluir_sistema=false&passa_pela_balanca=true"
+      ),
+  });
+
   const syncBatch = useMutation({
     mutationFn: () =>
       apiFetch<{ kind: string; sent: number }>(`/integracoes/tara/catalogs/${activeKind}/sync-from-deepfarms`, {
@@ -279,6 +288,16 @@ export function PondaxisCatalogs() {
         </CardHeader>
 
         <CardContent className="space-y-6">
+          {activeKind === "produtos" && (
+            <Alert className="rounded-sm">
+              <AlertTitle className="text-xs font-semibold">
+                Elegíveis para envio ao Pondaxis: {(elegiveisProdutosQuery.data ?? []).length} produto(s) do assinante marcados com &quot;Passa pela balança&quot;
+              </AlertTitle>
+              <AlertDescription className="text-xs text-muted-foreground">
+                Apenas produtos próprios do assinante com a opção <strong>Passa pela balança</strong> ativada são enviados na sincronização (produtos do catálogo base são excluídos). A tabela abaixo reflete os itens já gravados no Pondaxis.
+              </AlertDescription>
+            </Alert>
+          )}
           <form onSubmit={handleSubmit} className="grid gap-3 md:grid-cols-4 rounded-sm border p-3">
             <div className="space-y-1">
               <Label className="text-xs">

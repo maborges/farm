@@ -652,6 +652,7 @@ class PondaxisGrupoCaptura(Base):
     pondaxis_id = Column(String(64), nullable=True, index=True)
     nome = Column(String(140), nullable=False)
     descricao = Column(String(255), nullable=True)
+    tipo_pesagem_padrao = Column(String(40), nullable=True)
     etapas_padrao = Column(JSON, nullable=False, default=list)
     direcoes_padrao = Column(JSON, nullable=False, default=list)
     status = Column(String(20), nullable=False, default="ATIVO")

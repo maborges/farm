@@ -51,6 +51,7 @@ from integracoes.tara.grupos_captura_service import (
     put_produto_grupos_captura,
     resolver_campos_captura_para_commodities,
     resolver_campos_captura_para_produtos,
+    resolver_tipo_pesagem_para_produtos,
     set_grupo_captura_status,
     sync_grupos_captura_pondaxis,
 )
@@ -440,8 +441,8 @@ async def test_integracao_sqlite_sync_estacao_e_consumo_webhook_dados_captura(mo
             "impureza_pct": 3.0,
             "broca_pct": 2.0,
         }
-        assert float(pedido.desconto_classificacao_kg) > 0
-        assert float(pedido.peso_liquido_classificado_kg) < 20000.0
+        assert pedido.desconto_classificacao_kg is None
+        assert pedido.peso_liquido_classificado_kg is None
 
         eventos = (
             await db.execute(
@@ -600,6 +601,7 @@ async def test_grupos_captura_e_associacao_multipla_no_produto(monkeypatch) -> N
             tenant_id,
             GrupoCapturaCreate(
                 nome="Classificação Café",
+                tipo_pesagem_padrao="UNICA",
                 etapas_padrao=["CHEGADA", "UNICA"],
                 direcoes_padrao=["ENTRADA"],
                 itens=[
@@ -620,6 +622,9 @@ async def test_grupos_captura_e_associacao_multipla_no_produto(monkeypatch) -> N
                 ]
             ),
         )
+
+        assert g_cafe["tipo_pesagem_padrao"] == "UNICA"
+        assert await resolver_tipo_pesagem_para_produtos(db, tenant_id, [produto_id]) == "UNICA"
 
         resolvidos = await resolver_campos_captura_para_produtos(db, tenant_id, [produto_id])
         assert [r["chave"] for r in resolvidos] == ["safra", "umidade_pct", "broca_pct"]
@@ -787,5 +792,33 @@ async def test_item_ativo_soft_delete_commodity_e_sync_404(monkeypatch) -> None:
         # Sync com Pondaxis tolera 404 graciosamente
         sync_res = await sync_grupos_captura_pondaxis(db, tenant_id)
         assert sync_res["pending_pondaxis"] is True
+
+    await engine.dispose()
+
+
+@pytest.mark.asyncio
+async def test_collect_catalog_produtos_exclui_produtos_de_sistema() -> None:
+    from integracoes.tara.service import _collect_catalog_items
+
+    engine = create_async_engine("sqlite+aiosqlite:///:memory:")
+    async with engine.begin() as conn:
+        await conn.run_sync(
+            lambda sync_conn: Base.metadata.create_all(
+                sync_conn,
+                tables=[Tenant.__table__, Produto.__table__],
+            )
+        )
+
+    session_factory = async_sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)
+    tenant_id = uuid4()
+    async with session_factory() as db:
+        db.add(Tenant(id=tenant_id, nome="Assinante", slug="assinante"))
+        db.add(Produto(id=uuid4(), tenant_id=None, nome="Produto Sistema", tipo="INSUMO", unidade_medida="KG", ativo=True, passa_pela_balanca=True))
+        db.add(Produto(id=uuid4(), tenant_id=tenant_id, nome="EPI Assinante", tipo="EPI", unidade_medida="UN", ativo=True, passa_pela_balanca=False))
+        db.add(Produto(id=uuid4(), tenant_id=tenant_id, nome="Café Assinante", tipo="GRAO", unidade_medida="SC", ativo=True, passa_pela_balanca=True))
+        await db.commit()
+
+        items = await _collect_catalog_items(db, tenant_id, "produtos")
+        assert [i["descricao"] for i in items] == ["Café Assinante"]
 
     await engine.dispose()

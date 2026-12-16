@@ -59,6 +59,8 @@ async def solicitar_pesagem_balanca(
     from integracoes.tara.router import tara_http_exception
     from integracoes.tara.schemas import TaraOrderCreate
     from integracoes.tara.service import TaraNotConfigured, resolve_client
+    from integracoes.tara.product_context import product_reference
+    from integracoes.tara.grupos_captura_service import resolver_tipo_pesagem_para_commodities
 
     row = (
         await session.execute(
@@ -86,6 +88,9 @@ async def solicitar_pesagem_balanca(
         if commodity_id
         else []
     )
+    tipo_pesagem = await resolver_tipo_pesagem_para_commodities(
+        session, tenant_id, [commodity_id] if commodity_id else []
+    ) or "DUPLA"
 
     try:
         ordem = await (await resolve_client(session, str(tenant_id))).create_order(
@@ -95,13 +100,15 @@ async def solicitar_pesagem_balanca(
                 external_reference=f"financeiro:comercializacao:{comercializacao_id}",
                 correlation_id=f"comercializacao-pesagem:{comercializacao_id}",
                 subject_type="VEICULO",
-                tipo_pesagem="DUPLA",
+                tipo_pesagem=tipo_pesagem,
                 natureza_operacao="EXPEDICAO",
+                modalidade="MULTIPLA" if tipo_pesagem == "MULTIPLA" else None,
                 contexto={
                     "descricao": descricao,
                     "tipo_balanca": "RODOVIARIA",
                     "produto_nome": commodity.nome,
                     "produto_codigo": commodity.codigo,
+                    **product_reference(commodity.id, commodity.codigo, commodity.descricao or commodity.nome),
                     "numero_contrato": comercializacao.numero_contrato,
                     "comprador_nome": comprador_nome,
                     **({"campos_captura": campos_captura} if campos_captura else {}),

@@ -193,6 +193,7 @@ class ProdutoService(BaseService[Produto]):
         self, tipo: Optional[str] = None, categoria_id: Optional[uuid.UUID] = None,
         marca_id: Optional[uuid.UUID] = None, ativo: Optional[bool] = None, q: Optional[str] = None,
         incluir_sistema: bool = False,
+        passa_pela_balanca: Optional[bool] = None,
     ) -> list[Produto]:
         stmt = select(Produto).options(*_PRODUTO_LOADS).order_by(Produto.nome)
         if incluir_sistema:
@@ -207,6 +208,8 @@ class ProdutoService(BaseService[Produto]):
             stmt = stmt.where(Produto.marca_id == marca_id)
         if ativo is not None:
             stmt = stmt.where(Produto.ativo == ativo)
+        if passa_pela_balanca is not None:
+            stmt = stmt.where(Produto.passa_pela_balanca == passa_pela_balanca)
         if q:
             stmt = stmt.where(or_(Produto.nome.ilike(f"%{q}%"), Produto.codigo_interno.ilike(f"%{q}%")))
         return list((await self.session.execute(stmt)).scalars().all())

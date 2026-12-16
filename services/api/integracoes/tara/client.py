@@ -155,8 +155,9 @@ class TaraClient:
         return await self._request("POST", f"/v1/catalogs/{kind}", json=payload, idempotency_key=key)
 
     async def import_catalog(self, kind: str, items: list[dict[str, Any]]) -> Any:
-        """Importa/sincroniza itens em lote (POST /v1/catalogs/{kind}/import)."""
-        return await self._request("POST", f"/v1/catalogs/{kind}/import", json={"items": items})
+        """Importa itens em lote usando o formato definido para cada catálogo Pondaxis."""
+        payload: Any = {"items": items} if kind == "grupos-campos-captura" else items
+        return await self._request("POST", f"/v1/catalogs/{kind}/import", json=payload)
 
     async def get_order(self, order_id: str) -> Any:
         """Consulta uma Ordem por seu identificador Pondaxis."""

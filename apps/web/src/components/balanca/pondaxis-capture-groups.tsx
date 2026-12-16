@@ -42,6 +42,14 @@ const DIRECOES_DISPONIVEIS: { value: CampoCapturaDirecao; label: string }[] = [
   { value: "SAIDA", label: "Saída" },
 ];
 
+const TIPOS_PESAGEM_DISPONIVEIS = [
+  { value: "UNICA", label: "Pesagem única" },
+  { value: "DUPLA", label: "Pesagem dupla" },
+  { value: "DUPLA_ENTRADA_DESCARGA", label: "Dupla: entrada e descarga" },
+  { value: "DUPLA_SAIDA_CARREGAMENTO", label: "Dupla: saída e carregamento" },
+  { value: "MULTIPLA", label: "Pesagem múltipla" },
+] as const;
+
 interface ProdutoOption {
   id: string;
   nome: string;
@@ -83,6 +91,7 @@ export function PondaxisCaptureGroupsManager() {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [nome, setNome] = useState("");
   const [descricao, setDescricao] = useState("");
+  const [tipoPesagemPadrao, setTipoPesagemPadrao] = useState<PondaxisGrupoCaptura["tipo_pesagem_padrao"]>(null);
   const [etapasPadrao, setEtapasPadrao] = useState<CampoCapturaEtapa[]>([]);
   const [direcoesPadrao, setDirecoesPadrao] = useState<CampoCapturaDirecao[]>([]);
   const [status, setStatus] = useState<"ATIVO" | "INATIVO">("ATIVO");
@@ -102,6 +111,7 @@ export function PondaxisCaptureGroupsManager() {
     setEditingId(null);
     setNome("");
     setDescricao("");
+    setTipoPesagemPadrao(null);
     setEtapasPadrao([]);
     setDirecoesPadrao([]);
     setStatus("ATIVO");
@@ -112,6 +122,7 @@ export function PondaxisCaptureGroupsManager() {
     setEditingId(row.id);
     setNome(row.nome);
     setDescricao(row.descricao ?? "");
+    setTipoPesagemPadrao(row.tipo_pesagem_padrao ?? null);
     setEtapasPadrao(row.etapas_padrao ?? []);
     setDirecoesPadrao(row.direcoes_padrao ?? []);
     setStatus(row.status);
@@ -231,6 +242,7 @@ export function PondaxisCaptureGroupsManager() {
     saveGrupo.mutate({
       nome: nome.trim(),
       descricao: descricao.trim() || null,
+      tipo_pesagem_padrao: tipoPesagemPadrao,
       etapas_padrao: etapasPadrao,
       direcoes_padrao: direcoesPadrao,
       status,
@@ -249,6 +261,13 @@ export function PondaxisCaptureGroupsManager() {
 
   const columns: ColumnDef<PondaxisGrupoCaptura>[] = [
     { id: "nome", header: "Grupo", accessorKey: "nome" },
+    {
+      id: "tipo_pesagem_padrao",
+      header: "Tipo de pesagem",
+      accessorKey: "tipo_pesagem_padrao",
+      cell: (_v, row) =>
+        TIPOS_PESAGEM_DISPONIVEIS.find((tipo) => tipo.value === row.tipo_pesagem_padrao)?.label ?? "Padrão do fluxo",
+    },
     {
       id: "direcoes_padrao",
       header: "Direções",
@@ -361,7 +380,7 @@ export function PondaxisCaptureGroupsManager() {
               </AlertDescription>
             </Alert>
             <form onSubmit={handleSubmit} className="space-y-4 rounded-sm border p-3">
-              <div className="grid gap-3 md:grid-cols-3">
+              <div className="grid gap-3 md:grid-cols-4">
                 <div className="space-y-1">
                   <GroupLabelHelp label="Nome do grupo *" help="Ex.: Classificação Café - Chegada, Classificação Pimenta." />
                   <Input required className="h-8 text-xs rounded-sm" value={nome} onChange={(e) => setNome(e.target.value)} />
@@ -369,6 +388,32 @@ export function PondaxisCaptureGroupsManager() {
                 <div className="space-y-1">
                   <GroupLabelHelp label="Descrição (opcional)" help="Breve explicação de quando este grupo deve ser usado." />
                   <Input className="h-8 text-xs rounded-sm" value={descricao} onChange={(e) => setDescricao(e.target.value)} />
+                </div>
+                <div className="space-y-1">
+                  <GroupLabelHelp
+                    label="Tipo de pesagem padrão"
+                    help="Usado automaticamente nas solicitações de produtos ou commodities vinculados a este grupo. Se deixar no padrão, o fluxo mantém seu tipo padrão. Quando houver vários grupos configurados, todos devem usar o mesmo tipo."
+                  />
+                  <Select
+                    value={tipoPesagemPadrao ?? "PADRAO_PEDIDO"}
+                    onValueChange={(value) =>
+                      setTipoPesagemPadrao(
+                        value === "PADRAO_PEDIDO"
+                          ? null
+                          : (value as NonNullable<PondaxisGrupoCaptura["tipo_pesagem_padrao"]>),
+                      )
+                    }
+                  >
+                    <SelectTrigger className="h-8 text-xs rounded-sm">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="PADRAO_PEDIDO" className="text-xs">Padrão do fluxo</SelectItem>
+                      {TIPOS_PESAGEM_DISPONIVEIS.map((tipo) => (
+                        <SelectItem key={tipo.value} value={tipo.value} className="text-xs">{tipo.label}</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
                 </div>
                 <div className="space-y-1">
                   <GroupLabelHelp label="Status" help="Grupos inativos não são enviados nas ordens de pesagem." />
@@ -522,12 +567,12 @@ export function PondaxisProductCaptureGroupsPanel() {
 
   const produtosQuery = useQuery({
     queryKey: ["cadastros-produtos", "balanca-grupos"],
-    queryFn: () => apiFetch<ProdutoOption[]>("/cadastros/produtos?ativo=true"),
+    queryFn: () => apiFetch<ProdutoOption[]>("/cadastros/produtos?ativo=true&incluir_sistema=false&passa_pela_balanca=true"),
   });
 
   const commoditiesQuery = useQuery({
     queryKey: ["cadastros-commodities", "balanca-grupos"],
-    queryFn: () => apiFetch<ProdutoOption[]>("/cadastros/commodities"),
+    queryFn: () => apiFetch<ProdutoOption[]>("/cadastros/commodities?incluir_sistema=false"),
   });
 
   const gruposQuery = useQuery({

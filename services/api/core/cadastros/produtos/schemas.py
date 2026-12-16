@@ -237,6 +237,7 @@ class ProdutoCreate(BaseModel):
     preco_medio: float = 0.0
     preco_ultima_compra: Optional[float] = None
     dados_extras: Optional[dict[str, Any]] = None
+    passa_pela_balanca: bool = False
     # Extensões opcionais inline
     detalhe_agricola: Optional[ProdutoAgricolaCreate] = None
     detalhe_estoque: Optional[ProdutoEstoqueCreate] = None
@@ -265,6 +266,7 @@ class ProdutoUpdate(BaseModel):
     preco_medio: Optional[float] = None
     preco_ultima_compra: Optional[float] = None
     dados_extras: Optional[dict[str, Any]] = None
+    passa_pela_balanca: Optional[bool] = None
     ativo: Optional[bool] = None
     detalhe_agricola: Optional[ProdutoAgricolaCreate] = None
     detalhe_estoque: Optional[ProdutoEstoqueCreate] = None
@@ -295,6 +297,7 @@ class ProdutoResponse(BaseModel):
     preco_medio: float
     preco_ultima_compra: Optional[float]
     dados_extras: Optional[dict[str, Any]]
+    passa_pela_balanca: bool = False
     ativo: bool
     created_at: datetime
     updated_at: datetime

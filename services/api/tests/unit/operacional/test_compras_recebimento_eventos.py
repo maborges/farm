@@ -281,33 +281,61 @@ async def test_solicitar_pesagem_balanca_envia_produto_no_contexto() -> None:
         data_previsao_entrega=None,
     )
     item = SimpleNamespace(quantidade_solicitada=15000.0, quantidade_recebida=0.0, peso_liquido_kg=None, unidade="KG")
-    produto = SimpleNamespace(nome="Farelo de Soja", codigo_interno="FS-01", sku="SKU-FS")
+    produto_id = uuid.uuid4()
+
+    class ProductProxy:
+        expired = False
+
+        def _value(self, value):
+            if self.expired:
+                raise RuntimeError("tentativa de carregar atributo ORM após rollback")
+            return value
+
+        id = property(lambda self: self._value(produto_id))
+        nome = property(lambda self: self._value("Farelo de Soja"))
+        descricao = property(lambda self: self._value("Farelo de soja para ração"))
+        codigo_interno = property(lambda self: self._value("FS-01"))
+        sku = property(lambda self: self._value("SKU-FS"))
+
+    produto = ProductProxy()
 
     session = AsyncMock()
     session.add = MagicMock()
     session.get.return_value = pedido
-    session.execute.side_effect = [
-        _ScalarListResult([]),
-        _ScalarListResult([item]),
-        SimpleNamespace(all=lambda: [(item, produto)]),
-    ]
+    session.execute.return_value = SimpleNamespace(all=lambda: [(item, produto)], scalar_one=lambda: pedido)
 
     mock_client = AsyncMock()
     mock_client.create_order = AsyncMock(return_value={"id": "ord-99", "status": "ABERTA"})
 
-    with patch("integracoes.tara.service.resolve_client", AsyncMock(return_value=mock_client)):
+    async def resolve_client_after_rollback(*_args):
+        produto.expired = True
+        return mock_client
+
+    with (
+        patch("integracoes.tara.service.resolve_client", AsyncMock(side_effect=resolve_client_after_rollback)),
+        patch.object(ComprasRecebimentoService, "validar_nova_solicitacao_pesagem", AsyncMock()),
+        patch.object(ComprasRecebimentoService, "listar_eventos_pedido", AsyncMock(return_value=[])),
+        patch("integracoes.tara.grupos_captura_service.resolver_campos_captura_para_produtos", AsyncMock(return_value=[])),
+        patch("integracoes.tara.grupos_captura_service.resolver_tipo_pesagem_para_produtos", AsyncMock(return_value="UNICA")),
+    ):
         res = await solicitar_pesagem_balanca(
             pedido_id=pedido_id,
-            dados=SolicitarPesagemPedidoRequest(tipo_pesagem="DUPLA"),
+            dados=SolicitarPesagemPedidoRequest(),
             tenant=tenant,
             session=session,
         )
 
     assert res["ordem_pesagem_id"] == "ord-99"
     payload = mock_client.create_order.call_args.args[0]
+    assert payload["tipo_pesagem"] == "UNICA"
     ctx = payload["contexto"]
     assert ctx["produto_nome"] == "Farelo de Soja"
     assert ctx["produto_codigo"] == "FS-01"
+    assert ctx["produto_id"] == str(produto_id)
+    assert ctx["produto"]["external_id"] == str(produto_id)
+    assert ctx["produto"]["codigo"] == "FS-01"
+    assert ctx["produto"]["descricao"] == "Farelo de soja para ração"
+    assert ctx["carga"]["produto"]["external_id"] == str(produto_id)
     assert "Farelo de Soja" in ctx["descricao"]
     assert "PED-2026-000006" in ctx["descricao"]
     assert "FORNECEDOR LTDA" in ctx["descricao"]
@@ -332,23 +360,24 @@ async def test_solicitar_pesagem_balanca_multiplos_itens_envia_lista_itens() -> 
     item1 = SimpleNamespace(quantidade_solicitada=10.0, quantidade_recebida=0.0, peso_liquido_kg=None, unidade="TON")
     item2 = SimpleNamespace(quantidade_solicitada=5.0, quantidade_recebida=0.0, peso_liquido_kg=None, unidade="TON")
     rows = [
-        (item1, SimpleNamespace(nome="Milho Grão", codigo_interno="MG-1", sku=None)),
-        (item2, SimpleNamespace(nome="Farelo de Soja", codigo_interno=None, sku="FS-2")),
+        (item1, SimpleNamespace(id=uuid.uuid4(), nome="Milho Grão", descricao=None, codigo_interno="MG-1", sku=None)),
+        (item2, SimpleNamespace(id=uuid.uuid4(), nome="Farelo de Soja", descricao=None, codigo_interno=None, sku="FS-2")),
     ]
 
     session = AsyncMock()
     session.add = MagicMock()
     session.get.return_value = pedido
-    session.execute.side_effect = [
-        _ScalarListResult([]),
-        _ScalarListResult([item1, item2]),
-        SimpleNamespace(all=lambda: rows),
-    ]
+    session.execute.return_value = SimpleNamespace(all=lambda: rows, scalar_one=lambda: pedido)
 
     mock_client = AsyncMock()
     mock_client.create_order = AsyncMock(return_value={"id": "ord-100", "status": "ABERTA"})
 
-    with patch("integracoes.tara.service.resolve_client", AsyncMock(return_value=mock_client)):
+    with (
+        patch("integracoes.tara.service.resolve_client", AsyncMock(return_value=mock_client)),
+        patch.object(ComprasRecebimentoService, "validar_nova_solicitacao_pesagem", AsyncMock()),
+        patch.object(ComprasRecebimentoService, "listar_eventos_pedido", AsyncMock(return_value=[])),
+        patch("integracoes.tara.grupos_captura_service.resolver_campos_captura_para_produtos", AsyncMock(return_value=[])),
+    ):
         await solicitar_pesagem_balanca(
             pedido_id=pedido_id,
             dados=SolicitarPesagemPedidoRequest(tipo_pesagem="DUPLA"),
@@ -371,7 +400,7 @@ async def test_comercializacao_solicitar_pesagem_envia_produto_no_contexto() -> 
     tenant_id = uuid.uuid4()
     com_id = uuid.uuid4()
     com = SimpleNamespace(id=com_id, numero_contrato="CTR-2026-10")
-    commodity = SimpleNamespace(nome="Soja em Grão", codigo="SOJA")
+    commodity = SimpleNamespace(id=uuid.uuid4(), nome="Soja em Grão", descricao="Soja", codigo="SOJA")
     comprador = SimpleNamespace(nome="Trading Exportadora")
 
     session = AsyncMock()
@@ -380,7 +409,10 @@ async def test_comercializacao_solicitar_pesagem_envia_produto_no_contexto() -> 
     mock_client = AsyncMock()
     mock_client.create_order = AsyncMock(return_value={"id": "ord-venda-1", "status": "ABERTA"})
 
-    with patch("integracoes.tara.service.resolve_client", AsyncMock(return_value=mock_client)):
+    with (
+        patch("integracoes.tara.service.resolve_client", AsyncMock(return_value=mock_client)),
+        patch("integracoes.tara.grupos_captura_service.resolver_tipo_pesagem_para_commodities", AsyncMock(return_value=None)),
+    ):
         res = await solicitar_pesagem_venda(comercializacao_id=com_id, session=session, tenant_id=tenant_id)
 
     assert res["ordem_pesagem_id"] == "ord-venda-1"
@@ -389,7 +421,103 @@ async def test_comercializacao_solicitar_pesagem_envia_produto_no_contexto() -> 
     ctx = payload["contexto"]
     assert ctx["produto_nome"] == "Soja em Grão"
     assert ctx["produto_codigo"] == "SOJA"
+    assert ctx["produto"]["external_id"] == str(commodity.id)
     assert "Soja em Grão" in ctx["descricao"]
+
+
+@pytest.mark.asyncio
+async def test_atualizar_pesagem_aberta_refresca_produto_sem_apagar_contexto_existente() -> None:
+    from operacional.routers.compras import atualizar_pesagens_balanca
+
+    tenant_id, pedido_id, item_id, product_id = (uuid.uuid4() for _ in range(4))
+
+    class ExpiringPedido:
+        def __init__(self):
+            self.expired = False
+            self.id = pedido_id
+            self.tenant_id = tenant_id
+
+        def _value(self, value):
+            if self.expired:
+                raise RuntimeError("tentativa de carregar atributo ORM após rollback")
+            return value
+
+        numero = property(lambda self: self._value("PED-ATUAL"))
+        fornecedor_nome = property(lambda self: self._value("Fornecedor"))
+        data_previsao_entrega = property(lambda self: self._value(None))
+
+    pedido = ExpiringPedido()
+    item = SimpleNamespace(id=item_id, produto_id=product_id, quantidade_solicitada=42.0, unidade="KG")
+    produto = SimpleNamespace(
+        id=product_id, nome="Café", descricao="Café tipo A", codigo_interno="CAF-A", sku=None,
+    )
+    evento = SimpleNamespace(
+        tipo_evento="PESAGEM_SOLICITADA", item_pedido_id=item_id,
+        metadata_json={"ordem_pesagem_id": "ord-open"},
+    )
+    session = AsyncMock()
+    session.get.return_value = pedido
+    session.execute.return_value = SimpleNamespace(all=lambda: [(item, produto)])
+    session.add = MagicMock()
+    tenant = SimpleNamespace(id=tenant_id)
+    client = AsyncMock()
+    client.get_order.return_value = {
+        "id": "ord-open", "status": "ABERTA",
+        "contexto": {"placa": "ABC1D23", "observacoes": "Manter prioridade", "produto_id": None},
+    }
+
+    async def resolve_client_after_rollback(*_args):
+        pedido.expired = True
+        return client
+
+    with (
+        patch("integracoes.tara.service.resolve_client", AsyncMock(side_effect=resolve_client_after_rollback)),
+        patch.object(ComprasRecebimentoService, "listar_ordens_pesagem_abertas", AsyncMock(return_value=[{"ordem_pesagem_id": "ord-open"}])),
+        patch.object(ComprasRecebimentoService, "listar_eventos_pedido", AsyncMock(return_value=[evento])),
+        patch("integracoes.tara.grupos_captura_service.resolver_campos_captura_para_produtos", AsyncMock(return_value=[])),
+    ):
+        result = await atualizar_pesagens_balanca(pedido_id, tenant, session)
+
+    assert result["atualizadas"] == ["ord-open"]
+    ctx = client.update_order.call_args.args[1]["contexto"]
+    assert ctx["placa"] == "ABC1D23"
+    assert ctx["observacoes"] == "Manter prioridade"
+    assert ctx["produto_id"] == str(product_id)
+    assert ctx["produto"]["external_id"] == str(product_id)
+    assert ctx["produto"]["codigo"] == "CAF-A"
+    assert ctx["produto"]["descricao"] == "Café tipo A"
+
+
+@pytest.mark.asyncio
+async def test_atualizar_pesagem_nao_altera_ordem_que_ja_comecou() -> None:
+    from operacional.routers.compras import atualizar_pesagens_balanca
+
+    tenant_id, pedido_id = uuid.uuid4(), uuid.uuid4()
+    pedido = SimpleNamespace(
+        id=pedido_id,
+        tenant_id=tenant_id,
+        numero="PED-STARTED",
+        fornecedor_nome="Fornecedor",
+        data_previsao_entrega=None,
+    )
+    session = AsyncMock()
+    session.get.return_value = pedido
+    session.execute.return_value = SimpleNamespace(all=lambda: [])
+    session.add = MagicMock()
+    tenant = SimpleNamespace(id=tenant_id)
+    client = AsyncMock()
+    client.get_order.return_value = {"status": "EM_PESAGEM", "contexto": {"placa": "ABC1D23"}}
+
+    with (
+        patch("integracoes.tara.service.resolve_client", AsyncMock(return_value=client)),
+        patch.object(ComprasRecebimentoService, "listar_ordens_pesagem_abertas", AsyncMock(return_value=[{"ordem_pesagem_id": "ord-running"}])),
+        patch.object(ComprasRecebimentoService, "listar_eventos_pedido", AsyncMock(return_value=[])),
+    ):
+        result = await atualizar_pesagens_balanca(pedido_id, tenant, session)
+
+    assert result["atualizadas"] == []
+    assert result["ignoradas"][0]["ordem_pesagem_id"] == "ord-running"
+    client.update_order.assert_not_awaited()
 
 
 @pytest.mark.asyncio

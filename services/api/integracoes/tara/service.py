@@ -267,7 +267,15 @@ async def _collect_catalog_items(db: AsyncSession, tenant_id: str, kind: Catalog
     """Coleta cadastros nativos do DeepFarms e mapeia para o contrato Pondaxis."""
     if kind == "produtos":
         from core.cadastros.produtos.models import Produto
-        rows = (await db.execute(select(Produto).where(Produto.ativo.is_(True), (Produto.tenant_id == tenant_id) | (Produto.tenant_id.is_(None))))).scalars().all()
+        rows = (
+            await db.execute(
+                select(Produto).where(
+                    Produto.ativo.is_(True),
+                    Produto.tenant_id == tenant_id,
+                    Produto.passa_pela_balanca.is_(True),
+                )
+            )
+        ).scalars().all()
         return [
             {
                 "external_id": str(r.id),
@@ -280,7 +288,7 @@ async def _collect_catalog_items(db: AsyncSession, tenant_id: str, kind: Catalog
         ]
     if kind == "sacarias":
         from core.cadastros.produtos.models import Produto
-        rows = (await db.execute(select(Produto).where(Produto.ativo.is_(True), Produto.tipo == "EMBALAGEM", (Produto.tenant_id == tenant_id) | (Produto.tenant_id.is_(None))))).scalars().all()
+        rows = (await db.execute(select(Produto).where(Produto.ativo.is_(True), Produto.tipo == "EMBALAGEM", Produto.tenant_id == tenant_id))).scalars().all()
         return [
             {
                 "external_id": str(r.id),

@@ -5,15 +5,18 @@ from decimal import Decimal, InvalidOperation
 from time import perf_counter
 
 from loguru import logger
-from sqlalchemy import text
+from sqlalchemy import select, text
 
 from core.exceptions import EntityNotFoundError
 from events.base import DomainEvent, EventSubscriber, EventSubscriberResult
 from events.registry import register_event_subscriber
 
 from operacional.services.compras_service import ComprasService
+from operacional.models.compras import ItemPedidoCompra
+from operacional.services.compras_recebimento_service import ComprasRecebimentoService
 from integracoes.balanca.events import (
     BALANCA_COMPLETED_EVENT,
+    BALANCA_ORDER_CANCELED_EVENT,
     BALANCA_STEP_REGISTERED_EVENT,
     completed_weighing_metadata,
 )
@@ -30,6 +33,7 @@ class ComprasBalancaEventSubscriber(EventSubscriber):
     event_types = (
         "balanca.pesagem.concluida",
         BALANCA_COMPLETED_EVENT,
+        BALANCA_ORDER_CANCELED_EVENT,
         "balanca.pesagem.etapa_registrada",
         BALANCA_STEP_REGISTERED_EVENT,
     )
@@ -50,6 +54,33 @@ class ComprasBalancaEventSubscriber(EventSubscriber):
             raise ValueError("session must be provided for ComprasBalancaEventSubscriber")
 
         await self._set_rls_context(event)
+
+        if event.event_type == BALANCA_ORDER_CANCELED_EVENT:
+            order_id = metadata.get("ordem_pesagem_id") or (
+                str(event.entity_id) if event.entity_type == "ordem_pesagem" and event.entity_id else None
+            )
+            if not order_id:
+                return self._result(event, "failed", started, errors=1, reason="cancelamento sem ordem_pesagem_id")
+            item_id = uuid.UUID(origem_id) if origem_tipo == "COMPRA_ITEM" else None
+            if item_id:
+                pedido_id = (
+                    await self.session.execute(
+                        select(ItemPedidoCompra.pedido_id).where(ItemPedidoCompra.id == item_id)
+                    )
+                ).scalar_one_or_none()
+                if not pedido_id:
+                    return self._result(event, "ignored", started, ignored=1, reason="item de compra não encontrado")
+            else:
+                pedido_id = uuid.UUID(origem_id)
+            await ComprasRecebimentoService(self.session, event.tenant_id).registrar_evento(
+                pedido_id=pedido_id,
+                item_pedido_id=item_id,
+                tipo_evento="PESAGEM_CANCELADA",
+                motivo=f"ORDEM:{order_id}",
+                observacao="Cancelamento recebido da balança.",
+                metadata_json={"ordem_pesagem_id": str(order_id), "webhook_event_id": str(event.event_id)},
+            )
+            return self._result(event, "processed", started, updated=1)
 
         dados_captura = metadata.get("dados_captura") or {}
         is_step_event = event.event_type in ("balanca.pesagem.etapa_registrada", BALANCA_STEP_REGISTERED_EVENT)
@@ -82,17 +113,25 @@ class ComprasBalancaEventSubscriber(EventSubscriber):
             if origem_tipo == "COMPRA_ITEM":
                 if dados_captura:
                     await svc.atualizar_peso_balanca_item(
-                        uuid.UUID(origem_id), float(peso_bruto), float(peso_tara), dados_captura=dados_captura
+                        uuid.UUID(origem_id), float(peso_bruto), float(peso_tara),
+                        dados_captura=dados_captura, ordem_pesagem_id=metadata.get("ordem_pesagem_id")
                     )
                 else:
-                    await svc.atualizar_peso_balanca_item(uuid.UUID(origem_id), float(peso_bruto), float(peso_tara))
+                    await svc.atualizar_peso_balanca_item(
+                        uuid.UUID(origem_id), float(peso_bruto), float(peso_tara),
+                        ordem_pesagem_id=metadata.get("ordem_pesagem_id")
+                    )
             else:
                 if dados_captura:
                     await svc.atualizar_peso_balanca(
-                        uuid.UUID(origem_id), float(peso_bruto), float(peso_tara), dados_captura=dados_captura
+                        uuid.UUID(origem_id), float(peso_bruto), float(peso_tara),
+                        dados_captura=dados_captura, ordem_pesagem_id=metadata.get("ordem_pesagem_id")
                     )
                 else:
-                    await svc.atualizar_peso_balanca(uuid.UUID(origem_id), float(peso_bruto), float(peso_tara))
+                    await svc.atualizar_peso_balanca(
+                        uuid.UUID(origem_id), float(peso_bruto), float(peso_tara),
+                        ordem_pesagem_id=metadata.get("ordem_pesagem_id")
+                    )
         except EntityNotFoundError:
             return self._result(event, "ignored", started, ignored=1, reason="pedido não encontrado")
 

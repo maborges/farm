@@ -47,9 +47,9 @@ class SolicitarPesagemBalancaRequest(BaseModel):
     """Vincula o romaneio a uma pesagem oficial na balança — o peso_bruto_kg/
     tara_kg informados na criação ficam provisórios até a estação concluir."""
     subject_type: str = Field(default="VEICULO", pattern="^(VEICULO|ANIMAL)$")
-    tipo_pesagem: str = Field(
-        default="DUPLA",
-        pattern="^(UNICA|DUPLA|DUPLA_ENTRADA_DESCARGA|DUPLA_SAIDA_CARREGAMENTO)$",
+    tipo_pesagem: str | None = Field(
+        default=None,
+        pattern="^(UNICA|DUPLA|DUPLA_ENTRADA_DESCARGA|DUPLA_SAIDA_CARREGAMENTO|MULTIPLA)$",
     )
     placa: str | None = None
     motorista: str | None = None

@@ -98,6 +98,14 @@ function getItemLabel(pedido: Pedido) {
   return "Item não informado";
 }
 
+function mensagemFalhaCancelamentoPesagem(erro: string) {
+  const erroNormalizado = erro.toLocaleLowerCase("pt-BR");
+  if (erroNormalizado.includes("ordem já possui pesagens registradas")) {
+    return "A balança não permitiu encerrar a pesagem em andamento. Verifique a operação atual e tente cancelar novamente.";
+  }
+  return erro;
+}
+
 function getQuantidadeLabel(pedido: Pedido) {
   if (pedido.quantidade != null && pedido.unidade) {
     return `${pedido.quantidade.toLocaleString("pt-BR")} ${pedido.unidade}`;
@@ -284,7 +292,6 @@ export function PedidosClient({ initialData }: { initialData: Pedido[] }) {
       apiFetch(`/compras/pedidos/${id}/solicitar-pesagem-balanca`, {
         method: "POST",
         body: JSON.stringify({
-          tipo_pesagem: "DUPLA",
           data_previsao_entrega: dataPrevisao ? new Date(dataPrevisao).toISOString() : undefined,
           placa: placa?.trim() || undefined,
           peso_previsto_kg: pesoPrevistoKg,
@@ -301,7 +308,7 @@ export function PedidosClient({ initialData }: { initialData: Pedido[] }) {
 
   const cancelarPesagemMutation = useMutation({
     mutationFn: (id: string) =>
-      apiFetch<{ ordens_canceladas: string[] }>(`/compras/pedidos/${id}/cancelar-pesagem`, {
+      apiFetch<{ ordens_canceladas: string[]; ordens_com_falha?: { ordem_pesagem_id: string; erro: string }[] }>(`/compras/pedidos/${id}/cancelar-pesagem`, {
         method: "POST",
         body: JSON.stringify({ motivo: "Cancelamento manual pelo usuário" }),
       }),
@@ -309,11 +316,34 @@ export function PedidosClient({ initialData }: { initialData: Pedido[] }) {
       queryClient.invalidateQueries({ queryKey: ["compras-pedidos"] });
       if (res.ordens_canceladas?.length) {
         toast.success(`${res.ordens_canceladas.length} solicitação(ões) de pesagem cancelada(s).`);
-      } else {
+      }
+      if (res.ordens_com_falha?.length) {
+        toast.error(res.ordens_com_falha.map((item) => mensagemFalhaCancelamentoPesagem(item.erro)).join("; "));
+      } else if (!res.ordens_canceladas?.length) {
         toast.info("Nenhuma solicitação de pesagem em aberto encontrada para este pedido.");
       }
     },
     onError: (e: unknown) => toast.error(e instanceof Error ? e.message : "Falha ao cancelar pesagem."),
+  });
+
+  const atualizarPesagensMutation = useMutation({
+    mutationFn: (id: string) =>
+      apiFetch<{ atualizadas: string[]; ignoradas?: { ordem_pesagem_id: string; motivo: string }[]; falhas?: { ordem_pesagem_id: string; erro: string }[] }>(`/compras/pedidos/${id}/atualizar-pesagens-balanca`, { method: "POST" }),
+    onSuccess: (res) => {
+      queryClient.invalidateQueries({ queryKey: ["compras-pedidos"] });
+      if (res.atualizadas?.length) toast.success(`${res.atualizadas.length} ordem(ns) de pesagem atualizada(s).`);
+      if (res.ignoradas?.length) toast.info(`${res.ignoradas.length} ordem(ns) ignorada(s) porque a pesagem já começou ou foi encerrada.`);
+      if (res.falhas?.length) {
+        toast.error(
+          res.falhas
+            .map((falha) => `Ordem ${falha.ordem_pesagem_id}: ${falha.erro}`)
+            .join("; "),
+          { duration: 10000 },
+        );
+      }
+      if (!res.atualizadas?.length && !res.ignoradas?.length && !res.falhas?.length) toast.info("Nenhuma solicitação em aberto encontrada.");
+    },
+    onError: (e: unknown) => toast.error(e instanceof Error ? e.message : "Falha ao atualizar ordens de pesagem."),
   });
 
   const estornarRecebimentoMutation = useMutation({
@@ -723,6 +753,14 @@ export function PedidosClient({ initialData }: { initialData: Pedido[] }) {
                       >
                         <RotateCcw data-icon="inline-start" className={cn(menuIconClass, "text-amber-600")} />
                         Cancelar Pesagem em Aberto
+                      </DropdownMenuItem>
+                      <DropdownMenuItem
+                        className={cn(menuItemClass, "text-blue-600")}
+                        onClick={() => atualizarPesagensMutation.mutate(pedido.id)}
+                        disabled={atualizarPesagensMutation.isPending || ["RECEBIDO", "CANCELADO", "RECUSADO_FORNECEDOR"].includes(pedido.status)}
+                      >
+                        <RotateCcw data-icon="inline-start" className={cn(menuIconClass, "text-blue-600")} />
+                        Atualizar ordens de pesagem em aberto
                       </DropdownMenuItem>
                       <DropdownMenuSeparator />
                       <DropdownMenuItem className={menuItemClass} onClick={() => handleDownloadPdf(pedido)}>

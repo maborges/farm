@@ -114,9 +114,9 @@ async function proxy(request: NextRequest, ctx: { params: Promise<{ path: string
 
     for (const backendOrigin of getBackendOrigins()) {
         const targetUrl = buildTargetUrl(request, path, backendOrigin);
+        usedTargetUrl = targetUrl;
         try {
             response = await forwardRequest(targetUrl, headers, method, body);
-            usedTargetUrl = targetUrl;
             break;
         } catch (error) {
             lastError = error;
