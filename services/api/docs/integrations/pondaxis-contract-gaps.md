@@ -4,9 +4,7 @@ Verificado nos schemas e rotas do Pondaxis em 17/12/2026. Nenhum arquivo Pondaxi
 
 ## Eventos e reabertura
 
-O Pondaxis publica `balanca.ordem.cancelada.v1`, que o DeepFarms consome para reconciliar o estado local da ordem sem apagar pesos já medidos. O código Pondaxis disponível não define endpoint nem evento de reabertura. Portanto, não há evento de reabertura sendo fabricado pelo DeepFarms.
-
-Contrato proposto para o Pondaxis: publicar `balanca.ordem.reaberta.v1` após reabrir uma ordem, com `event_id`, `event_type`, versão e timestamps no envelope padrão; `account_id`, `client_tenant_id`, `external_reference`, `correlation_id`, `entity_id` (id da ordem) e `payload` contendo `ordem_id`, status `PENDENTE`, motivo e `reopened_at`. A reabertura deve manter a identidade/referência externa da ordem e possuir idempotência por ordem e transição. Até esse contrato existir, o DeepFarms não pode reconciliar reaberturas originadas no Pondaxis.
+O DeepFarms consome `balanca.ordem.cancelada.v1` e `balanca.ordem.reaberta.v1` pelo mesmo endpoint autenticado por HMAC, deduplicado por `event_id` e roteado pelo `external_reference`. A reabertura atualiza o vínculo local para `PENDENTE`, mantendo pesos e capturas históricos. O consumidor ignora replay, versão repetida ou mais antiga; o Pondaxis só reabre ordens sem pesagens, e ordens com pesagem recusadas com HTTP 409 devem originar uma nova ordem.
 
 ## Escopos
 

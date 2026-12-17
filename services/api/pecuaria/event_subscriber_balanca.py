@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import uuid
+import hashlib
 from datetime import date
 from time import perf_counter
 
@@ -15,6 +16,7 @@ from pecuaria.models.manejo import ManejoLote
 from integracoes.balanca.events import (
     BALANCA_COMPLETED_EVENT,
     BALANCA_ORDER_CANCELED_EVENT,
+    BALANCA_ORDER_REOPENED_EVENT,
     completed_weighing_metadata,
     completed_weighing_weights,
 )
@@ -30,7 +32,7 @@ class PecuariaBalancaEventSubscriber(EventSubscriber):
     quando chamado no meio do processamento de um evento."""
 
     subscriber_name = "pecuaria-balanca"
-    event_types = ("balanca.pesagem.concluida", BALANCA_COMPLETED_EVENT, BALANCA_ORDER_CANCELED_EVENT)
+    event_types = ("balanca.pesagem.concluida", BALANCA_COMPLETED_EVENT, BALANCA_ORDER_CANCELED_EVENT, BALANCA_ORDER_REOPENED_EVENT)
 
     async def handle(self, event: DomainEvent) -> EventSubscriberResult:
         started = perf_counter()
@@ -48,6 +50,13 @@ class PecuariaBalancaEventSubscriber(EventSubscriber):
             raise ValueError("session must be provided for PecuariaBalancaEventSubscriber")
 
         await self._set_rls_context(event)
+
+        if event.event_type == BALANCA_ORDER_REOPENED_EVENT:
+            order_id = metadata.get("ordem_pesagem_id") or str(event.entity_id or "")
+            versao = int(metadata.get("reabertura_versao") or 0)
+            if not order_id:
+                return self._result(event, "ignored", started, ignored=1, reason="sem ordem_pesagem_id")
+            return await self._registrar_reabertura(event, metadata, str(origem_id), order_id, versao, started)
 
         ordem_id = metadata.get("ordem_pesagem_id") or (
             str(event.entity_id) if event.event_type == BALANCA_ORDER_CANCELED_EVENT and event.entity_id else None
@@ -231,6 +240,60 @@ class PecuariaBalancaEventSubscriber(EventSubscriber):
                 dados_extras={"ordem_pesagem_id": ordem_id, "motivo": motivo},
             ))
             await self.session.flush()
+        return self._result(event, "processed", started, updated=1)
+
+    async def _registrar_reabertura(self, event, metadata, origem_id: str, ordem_id: str, versao: int, started):
+        import json
+
+        extras = {"event_id": str(event.event_id), "ordem_pesagem_id": ordem_id,
+                  "reabertura_versao": versao, "status": "PENDENTE"}
+        if metadata.get("origem_tipo") == "PECUARIA_LOTE":
+            lote_id = uuid.UUID(origem_id)
+            lote = (await self.session.execute(select(LoteAnimal).where(
+                LoteAnimal.id == lote_id, LoteAnimal.tenant_id == event.tenant_id
+            ).with_for_update())).scalar_one_or_none()
+            if not lote:
+                return self._result(event, "ignored", started, ignored=1, reason="lote não encontrado")
+            prior = (await self.session.execute(select(ManejoLote).where(
+                ManejoLote.tenant_id == event.tenant_id, ManejoLote.lote_id == lote_id,
+                ManejoLote.tipo_evento == "PESAGEM_REABERTA_BALANCA",
+            ))).scalars().all()
+            prior_meta = []
+            for row in prior:
+                try:
+                    prior_meta.append(json.loads(row.observacoes or "{}"))
+                except (ValueError, TypeError):
+                    continue
+            if any(m.get("event_id") == str(event.event_id) for m in prior_meta) or versao <= max(
+                (int(m.get("reabertura_versao") or 0) for m in prior_meta
+                 if m.get("ordem_pesagem_id") == ordem_id), default=0
+            ):
+                return self._result(event, "ignored", started, ignored=1, reason="versão de reabertura repetida/antiga")
+            suffix = hashlib.sha256(f"{ordem_id}:{versao}".encode()).hexdigest()[:14]
+            self.session.add(ManejoLote(tenant_id=event.tenant_id, lote_id=lote_id,
+                codigo_referencia=f"R{versao}-{suffix}"[:20], tipo_evento="PESAGEM_REABERTA_BALANCA",
+                data_evento=date.today(), observacoes=json.dumps(extras)))
+            await self.session.flush()
+            return self._result(event, "processed", started, updated=1)
+
+        animal_id = uuid.UUID(origem_id)
+        animal = (await self.session.execute(select(Animal).where(
+            Animal.id == animal_id, Animal.tenant_id == event.tenant_id
+        ).with_for_update())).scalar_one_or_none()
+        if not animal:
+            return self._result(event, "ignored", started, ignored=1, reason="animal não encontrado")
+        prior = (await self.session.execute(select(EventoAnimal).where(
+            EventoAnimal.tenant_id == event.tenant_id, EventoAnimal.animal_id == animal_id,
+            EventoAnimal.tipo == "PESAGEM_REABERTA_BALANCA",
+            EventoAnimal.dados_extras["ordem_pesagem_id"].as_string() == ordem_id,
+        ))).scalars().all()
+        max_version = max((int((row.dados_extras or {}).get("reabertura_versao") or 0) for row in prior), default=0)
+        if versao <= max_version or any((row.dados_extras or {}).get("event_id") == str(event.event_id) for row in prior):
+            return self._result(event, "ignored", started, ignored=1, reason="versão de reabertura repetida/antiga")
+        self.session.add(EventoAnimal(tenant_id=event.tenant_id, animal_id=animal_id,
+            tipo="PESAGEM_REABERTA_BALANCA", data_evento=date.today(),
+            observacoes=f"Ordem de pesagem {ordem_id} reaberta na balança.", dados_extras=extras))
+        await self.session.flush()
         return self._result(event, "processed", started, updated=1)
 
     async def _set_rls_context(self, event: DomainEvent) -> None:

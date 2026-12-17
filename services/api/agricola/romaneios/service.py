@@ -442,6 +442,23 @@ class RomaneioService(BaseService[RomaneioColheita]):
         romaneio.dados_captura_json = {**captures, "balanca_ordens": orders}
         await self.session.flush()
 
+    async def registrar_reabertura_balanca(self, id: UUID, ordem_pesagem_id: str, event_id: str, versao: int) -> None:
+        romaneio = (await self.session.execute(select(RomaneioColheita).where(
+            RomaneioColheita.id == id, RomaneioColheita.tenant_id == self.tenant_id
+        ).with_for_update())).scalar_one_or_none()
+        if romaneio is None:
+            raise EntityNotFoundError(f"Romaneio {id} não encontrado.")
+        captures = dict(romaneio.dados_captura_json or {})
+        orders = dict(captures.get("balanca_ordens") or {})
+        order = dict(orders.get(str(ordem_pesagem_id)) or {})
+        if event_id in order.get("reabertura_event_ids", []) or versao <= int(order.get("reabertura_versao") or 0):
+            return
+        order.update({"status": "PENDENTE", "reabertura_versao": versao,
+                      "reabertura_event_ids": [*order.get("reabertura_event_ids", []), event_id]})
+        orders[str(ordem_pesagem_id)] = order
+        romaneio.dados_captura_json = {**captures, "balanca_ordens": orders}
+        await self.session.flush()
+
     async def solicitar_pesagem_balanca(self, romaneio_id: UUID, dados: SolicitarPesagemBalancaRequest):
         """Solicita pesagem oficial na Balança para este romaneio — módulo
         desacoplado, chamado só por referência (origem_tipo/origem_id). Quando

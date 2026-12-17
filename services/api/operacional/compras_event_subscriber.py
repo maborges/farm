@@ -11,11 +11,12 @@ from events.base import DomainEvent, EventSubscriber, EventSubscriberResult
 from events.registry import register_event_subscriber
 
 from operacional.services.compras_service import ComprasService
-from operacional.models.compras import ItemPedidoCompra
+from operacional.models.compras import ItemPedidoCompra, PedidoCompra
 from operacional.services.compras_recebimento_service import ComprasRecebimentoService
 from integracoes.balanca.events import (
     BALANCA_COMPLETED_EVENT,
     BALANCA_ORDER_CANCELED_EVENT,
+    BALANCA_ORDER_REOPENED_EVENT,
     BALANCA_STEP_REGISTERED_EVENT,
     completed_weighing_metadata,
     completed_weighing_weights,
@@ -34,6 +35,7 @@ class ComprasBalancaEventSubscriber(EventSubscriber):
         "balanca.pesagem.concluida",
         BALANCA_COMPLETED_EVENT,
         BALANCA_ORDER_CANCELED_EVENT,
+        BALANCA_ORDER_REOPENED_EVENT,
         "balanca.pesagem.etapa_registrada",
         BALANCA_STEP_REGISTERED_EVENT,
     )
@@ -80,6 +82,32 @@ class ComprasBalancaEventSubscriber(EventSubscriber):
                 observacao="Cancelamento recebido da balança.",
                 metadata_json={"ordem_pesagem_id": str(order_id), "webhook_event_id": str(event.event_id)},
             )
+            return self._result(event, "processed", started, updated=1)
+
+        if event.event_type == BALANCA_ORDER_REOPENED_EVENT:
+            order_id = metadata.get("ordem_pesagem_id") or str(event.entity_id or "")
+            if not order_id:
+                return self._result(event, "ignored", started, ignored=1, reason="sem ordem_pesagem_id")
+            item_id = uuid.UUID(origem_id) if origem_tipo == "COMPRA_ITEM" else None
+            pedido_id = (await self.session.execute(select(ItemPedidoCompra.pedido_id).join(
+                PedidoCompra, ItemPedidoCompra.pedido_id == PedidoCompra.id,
+            ).where(ItemPedidoCompra.id == item_id, PedidoCompra.tenant_id == event.tenant_id
+            ))).scalar_one_or_none() if item_id else uuid.UUID(origem_id)
+            if not pedido_id:
+                return self._result(event, "ignored", started, ignored=1, reason="item de compra não encontrado")
+            rec = ComprasRecebimentoService(self.session, event.tenant_id)
+            eventos = await rec.listar_eventos_pedido(pedido_id)
+            versao = int(metadata.get("reabertura_versao") or 0)
+            if any((e.metadata_json or {}).get("webhook_event_id") == str(event.event_id) for e in eventos):
+                return self._result(event, "ignored", started, ignored=1, reason="replay de reabertura")
+            maior = max((int((e.metadata_json or {}).get("reabertura_versao") or 0) for e in eventos
+                         if str((e.metadata_json or {}).get("ordem_pesagem_id") or "") == str(order_id)), default=0)
+            if versao <= maior:
+                return self._result(event, "ignored", started, ignored=1, reason="versão de reabertura já processada")
+            await rec.registrar_evento(pedido_id=pedido_id, item_pedido_id=item_id, tipo_evento="PESAGEM_REABERTA",
+                motivo=f"ORDEM:{order_id}", metadata_json={"ordem_pesagem_id": str(order_id),
+                "webhook_event_id": str(event.event_id), "reabertura_versao": versao,
+                "status": "PENDENTE"})
             return self._result(event, "processed", started, updated=1)
 
         dados_captura = metadata.get("dados_captura") or {}

@@ -5,7 +5,7 @@ import bcrypt
 from datetime import date, timedelta
 from datetime import datetime, timezone
 from typing import List, Optional
-from sqlalchemy import select, func, union_all, literal_column, cast, Numeric, or_
+from sqlalchemy import select, func, union_all, literal_column, cast, Numeric, or_, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from loguru import logger
 
@@ -2370,13 +2370,15 @@ class ComprasService:
         if dados_captura:
             meta["dados_captura"] = dados_captura
         if ordem_str:
-            evento_claim = (await self.session.execute(select(RecebimentoEvento).where(
-                RecebimentoEvento.tenant_id == self.tenant_id,
-                RecebimentoEvento.item_pedido_id == item.id,
-                RecebimentoEvento.ordem_pesagem_id == ordem_str,
-            ).with_for_update())).scalar_one()
-            evento_claim.metadata_json = meta
-            evento_claim.quantidade = float(peso_liquido)
+            await self.session.execute(
+                update(RecebimentoEvento)
+                .where(
+                    RecebimentoEvento.tenant_id == self.tenant_id,
+                    RecebimentoEvento.item_pedido_id == item.id,
+                    RecebimentoEvento.ordem_pesagem_id == ordem_str,
+                )
+                .values(metadata_json=meta, quantidade=float(peso_liquido))
+            )
         else:
             await rec_svc.registrar_evento(
             pedido_id=item.pedido_id,

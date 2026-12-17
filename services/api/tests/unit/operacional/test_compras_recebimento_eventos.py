@@ -256,7 +256,7 @@ async def test_cancelar_pesagens_abertas_pedido_cancela_apenas_ordens_pendentes(
     assert canceladas == ["ord-2"]
     mock_client.cancel_order.assert_awaited_once_with(
         "ord-2",
-        {"motivo": "Solicitação cancelada", "abort_in_progress": False},
+        {"motivo": "Solicitação cancelada", "abort_in_progress": True},
     )
     eventos = [call.args[0] for call in session.add.call_args_list if isinstance(call.args[0], RecebimentoEvento)]
     assert len(eventos) == 1
@@ -280,8 +280,9 @@ async def test_solicitar_pesagem_balanca_envia_produto_no_contexto() -> None:
         peso_liquido_kg=None,
         data_previsao_entrega=None,
     )
-    item = SimpleNamespace(quantidade_solicitada=15000.0, quantidade_recebida=0.0, peso_liquido_kg=None, unidade="KG")
     produto_id = uuid.uuid4()
+    item = SimpleNamespace(id=uuid.uuid4(), produto_id=produto_id, quantidade_solicitada=15000.0,
+                           quantidade_recebida=0.0, peso_liquido_kg=None, unidade="KG")
 
     class ProductProxy:
         expired = False
@@ -296,13 +297,13 @@ async def test_solicitar_pesagem_balanca_envia_produto_no_contexto() -> None:
         descricao = property(lambda self: self._value("Farelo de soja para ração"))
         codigo_interno = property(lambda self: self._value("FS-01"))
         sku = property(lambda self: self._value("SKU-FS"))
+        passa_pela_balanca = property(lambda self: self._value(True))
 
     produto = ProductProxy()
 
     session = AsyncMock()
     session.add = MagicMock()
     session.get.return_value = pedido
-    item.id = uuid.uuid4()
     session.execute.return_value = SimpleNamespace(all=lambda: [(item, produto)], scalar_one=lambda: pedido)
 
     mock_client = AsyncMock()
@@ -358,11 +359,11 @@ async def test_solicitar_pesagem_balanca_multiplos_itens_envia_lista_itens() -> 
         peso_liquido_kg=None,
         data_previsao_entrega=None,
     )
-    item1 = SimpleNamespace(quantidade_solicitada=10.0, quantidade_recebida=0.0, peso_liquido_kg=None, unidade="TON")
-    item2 = SimpleNamespace(quantidade_solicitada=5.0, quantidade_recebida=0.0, peso_liquido_kg=None, unidade="TON")
+    item1 = SimpleNamespace(id=uuid.uuid4(), produto_id=uuid.uuid4(), quantidade_solicitada=10.0, quantidade_recebida=0.0, peso_liquido_kg=None, unidade="TON")
+    item2 = SimpleNamespace(id=uuid.uuid4(), produto_id=uuid.uuid4(), quantidade_solicitada=5.0, quantidade_recebida=0.0, peso_liquido_kg=None, unidade="TON")
     rows = [
-        (item1, SimpleNamespace(id=uuid.uuid4(), nome="Milho Grão", descricao=None, codigo_interno="MG-1", sku=None)),
-        (item2, SimpleNamespace(id=uuid.uuid4(), nome="Farelo de Soja", descricao=None, codigo_interno=None, sku="FS-2")),
+        (item1, SimpleNamespace(id=item1.produto_id, nome="Milho Grão", descricao=None, codigo_interno="MG-1", sku=None, passa_pela_balanca=True)),
+        (item2, SimpleNamespace(id=item2.produto_id, nome="Farelo de Soja", descricao=None, codigo_interno=None, sku="FS-2", passa_pela_balanca=True)),
     ]
 
     session = AsyncMock()
@@ -378,6 +379,7 @@ async def test_solicitar_pesagem_balanca_multiplos_itens_envia_lista_itens() -> 
         patch.object(ComprasRecebimentoService, "validar_nova_solicitacao_pesagem", AsyncMock()),
         patch.object(ComprasRecebimentoService, "listar_eventos_pedido", AsyncMock(return_value=[])),
         patch("integracoes.tara.grupos_captura_service.resolver_campos_captura_para_produtos", AsyncMock(return_value=[])),
+        patch("integracoes.tara.configuracao_pesagem_service.resolver_configuracao_pesagem", AsyncMock(return_value={"passa_pela_balanca": True, "subject_type": "VEICULO", "tipo_pesagem": "DUPLA", "configurado_para_direcao": True})),
     ):
         await solicitar_pesagem_balanca(
             pedido_id=pedido_id,
@@ -386,12 +388,9 @@ async def test_solicitar_pesagem_balanca_multiplos_itens_envia_lista_itens() -> 
             session=session,
         )
 
-    ctx = mock_client.create_order.call_args.args[0]["contexto"]
-    assert ctx["produto_nome"] == "Milho Grão, Farelo de Soja"
-    assert len(ctx["itens"]) == 2
-    assert ctx["itens"][0]["produto_nome"] == "Milho Grão"
-    assert ctx["itens"][1]["produto_codigo"] == "FS-2"
-    assert "Milho Grão, Farelo de Soja" in ctx["descricao"]
+    assert mock_client.create_order.await_count == 2
+    contexts = [call.args[0]["contexto"] for call in mock_client.create_order.await_args_list]
+    assert {ctx["produto_nome"] for ctx in contexts} == {"Milho Grão", "Farelo de Soja"}
 
 
 @pytest.mark.asyncio
@@ -551,26 +550,34 @@ async def test_solicitar_pesagem_balanca_bloqueia_duplicidade_com_409() -> None:
     tenant_id = uuid.uuid4()
     pedido_id = uuid.uuid4()
     tenant = SimpleNamespace(id=tenant_id)
-    pedido = SimpleNamespace(id=pedido_id, tenant_id=tenant_id, status="ENVIADO", peso_liquido_kg=None)
+    pedido = SimpleNamespace(id=pedido_id, tenant_id=tenant_id, status="ENVIADO", peso_liquido_kg=None,
+                             numero="PED-TESTE", fornecedor_nome="Fornecedor", data_previsao_entrega=None)
 
     session = AsyncMock()
     session.get.return_value = pedido
-    session.execute.side_effect = [
-        _ScalarListResult([
-            SimpleNamespace(tipo_evento="PESAGEM_SOLICITADA", item_pedido_id=None, metadata_json={"ordem_pesagem_id": "ord-1"}),
-        ]),
-        _ScalarListResult([
-            SimpleNamespace(quantidade_solicitada=10000.0, quantidade_recebida=0.0, peso_liquido_kg=None),
-        ]),
-    ]
+    item_id, produto_id = uuid.uuid4(), uuid.uuid4()
+    item = SimpleNamespace(id=item_id, produto_id=produto_id, quantidade_solicitada=10000.0,
+                           quantidade_recebida=0.0, peso_liquido_kg=None, unidade="KG")
+    produto = SimpleNamespace(id=produto_id, nome="Produto", descricao=None, codigo_interno=None,
+                              sku=None, passa_pela_balanca=True)
+    session.execute.return_value = SimpleNamespace(all=lambda: [(item, produto)])
 
-    with pytest.raises(HTTPException) as exc_info:
-        await solicitar_pesagem_balanca(
-            pedido_id=pedido_id,
-            dados=SolicitarPesagemPedidoRequest(tipo_pesagem="DUPLA"),
-            tenant=tenant,
-            session=session,
-        )
+    with (
+        patch.object(ComprasRecebimentoService, "listar_eventos_pedido", AsyncMock(return_value=[
+            SimpleNamespace(tipo_evento="PESAGEM_SOLICITADA", item_pedido_id=item_id,
+                            metadata_json={"ordem_pesagem_id": "ord-1"})
+        ])),
+        patch.object(ComprasRecebimentoService, "validar_nova_solicitacao_pesagem",
+                     AsyncMock(side_effect=BusinessRuleError("já existe pesagem aberta"))),
+        patch("integracoes.tara.service.resolve_client", AsyncMock()),
+    ):
+        with pytest.raises(HTTPException) as exc_info:
+            await solicitar_pesagem_balanca(
+                pedido_id=pedido_id,
+                dados=SolicitarPesagemPedidoRequest(tipo_pesagem="DUPLA"),
+                tenant=tenant,
+                session=session,
+            )
     assert exc_info.value.status_code == 409
 
 

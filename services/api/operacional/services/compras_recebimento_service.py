@@ -140,8 +140,9 @@ class ComprasRecebimentoService:
                 continue
             if ev.tipo_evento == "PESAGEM_SOLICITADA":
                 ordem_id = str((ev.metadata_json or {}).get("ordem_pesagem_id") or "")
+                # Compatibilidade com eventos legados que não tinham ID externo.
                 if not ordem_id:
-                    continue
+                    ordem_id = "__LEGACY__"
                 solicitacoes[ordem_id] = {
                     "ordem_pesagem_id": ordem_id,
                     "placa": (ev.metadata_json or {}).get("placa"),
@@ -458,6 +459,7 @@ class ComprasRecebimentoService:
             for ev in eventos
             if ev.tipo_evento == "PESAGEM_SOLICITADA"
             and (ev.metadata_json or {}).get("ordem_pesagem_id")
+            and estado_local.get(str((ev.metadata_json or {}).get("ordem_pesagem_id"))) == "ABERTA"
         ]
         if not ordens_pendentes:
             return []

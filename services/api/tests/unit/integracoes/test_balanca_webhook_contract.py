@@ -65,6 +65,23 @@ def test_envelope_translates_to_internal_event_and_preserves_metadata() -> None:
     assert event.metadata["external_reference"] == envelope.external_reference
 
 
+@pytest.mark.parametrize("prefix", [
+    "operacional:compra", "operacional:compra_item", "agricola:romaneio",
+    "financeiro:comercializacao", "pecuaria:animal", "pecuaria:lote",
+])
+def test_evento_reabertura_e_roteado_com_versao_por_referencia(prefix: str) -> None:
+    envelope = _envelope().model_copy(update={
+        "event_type": "balanca.ordem.reaberta.v1",
+        "external_reference": f"{prefix}:{uuid4()}:session1",
+        "payload": {"ordem_id": "order-1", "referencia_externa": f"{prefix}:ref",
+                    "status": "PENDENTE", "contexto": {"reabertura_versao": 3}},
+    })
+    event = to_domain_event(envelope)
+    assert event.event_type == "balanca.ordem.reaberta.v1"
+    assert event.entity_type == "ordem_pesagem"
+    assert event.metadata["payload"]["contexto"]["reabertura_versao"] == 3
+
+
 @pytest.mark.asyncio
 async def test_evento_duplicado_por_event_id_nao_publica_novamente(monkeypatch) -> None:
     envelope = _envelope()

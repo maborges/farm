@@ -14,6 +14,7 @@ from agricola.romaneios.service import RomaneioService
 from integracoes.balanca.events import (
     BALANCA_COMPLETED_EVENT,
     BALANCA_ORDER_CANCELED_EVENT,
+    BALANCA_ORDER_REOPENED_EVENT,
     BALANCA_STEP_REGISTERED_EVENT,
     completed_weighing_metadata,
     completed_weighing_weights,
@@ -31,6 +32,7 @@ class RomaneioBalancaEventSubscriber(EventSubscriber):
         "balanca.pesagem.concluida",
         BALANCA_COMPLETED_EVENT,
         BALANCA_ORDER_CANCELED_EVENT,
+        BALANCA_ORDER_REOPENED_EVENT,
         "balanca.pesagem.etapa_registrada",
         BALANCA_STEP_REGISTERED_EVENT,
     )
@@ -56,6 +58,16 @@ class RomaneioBalancaEventSubscriber(EventSubscriber):
         order_id = metadata.get("ordem_pesagem_id") or (
             str(event.entity_id) if event.event_type == BALANCA_ORDER_CANCELED_EVENT and event.entity_id else None
         )
+
+        if event.event_type == BALANCA_ORDER_REOPENED_EVENT:
+            if not order_id:
+                return self._result(event, "ignored", started, ignored=1, reason="sem ordem_pesagem_id")
+            try:
+                await svc.registrar_reabertura_balanca(uuid.UUID(origem_id), str(order_id),
+                    str(event.event_id), int(metadata.get("reabertura_versao") or 0))
+            except EntityNotFoundError:
+                return self._result(event, "ignored", started, ignored=1, reason="romaneio não encontrado")
+            return self._result(event, "processed", started, updated=1)
 
         if event.event_type == BALANCA_ORDER_CANCELED_EVENT:
             if not order_id:

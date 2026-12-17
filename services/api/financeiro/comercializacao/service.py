@@ -147,6 +147,27 @@ class ComercializacaoService:
         await self.session.flush()
         return com
 
+    async def registrar_reabertura_balanca(self, comercializacao_id: uuid.UUID, ordem_pesagem_id: str,
+                                           event_id: str, versao: int) -> ComercializacaoCommodity:
+        com = (await self.session.execute(select(ComercializacaoCommodity).where(
+            ComercializacaoCommodity.id == comercializacao_id,
+            ComercializacaoCommodity.tenant_id == self.tenant_id,
+        ).with_for_update())).scalar_one_or_none()
+        if not com:
+            raise EntityNotFoundError(f"Comercialização {comercializacao_id} não encontrada.")
+        extras = dict(com.dados_extras or {})
+        orders = dict(extras.get("balanca_ordens") or {})
+        order = dict(orders.get(str(ordem_pesagem_id)) or {})
+        if event_id in order.get("reabertura_event_ids", []) or versao <= int(order.get("reabertura_versao") or 0):
+            return com
+        order.update({"status": "PENDENTE", "reabertura_versao": versao,
+                      "reabertura_event_ids": [*order.get("reabertura_event_ids", []), event_id]})
+        orders[str(ordem_pesagem_id)] = order
+        extras["balanca_ordens"] = orders
+        com.dados_extras = extras
+        await self.session.flush()
+        return com
+
     async def get_receita_por_safra(
         self,
         safra_id: uuid.UUID,

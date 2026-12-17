@@ -8,6 +8,7 @@ from uuid import UUID
 BALANCA_COMPLETED_EVENT = "balanca.pesagem.concluida.v1"
 BALANCA_STEP_REGISTERED_EVENT = "balanca.pesagem.etapa_registrada.v1"
 BALANCA_ORDER_CANCELED_EVENT = "balanca.ordem.cancelada.v1"
+BALANCA_ORDER_REOPENED_EVENT = "balanca.ordem.reaberta.v1"
 
 _REFERENCE_TYPES = {
     "agricola:romaneio": "COLHEITA",
@@ -61,6 +62,7 @@ def completed_weighing_metadata(event: Any) -> dict[str, Any]:
         "dados_captura": dados_captura,
         "etapa": payload.get("etapa"),
         "ordem_pesagem_id": payload.get("ordem_id") or payload.get("ordem_pesagem_id") or metadata.get("ordem_pesagem_id"),
+        "reabertura_versao": (payload.get("contexto") or {}).get("reabertura_versao"),
         "peso_bruto_kg": payload.get("peso_bruto_kg", payload.get("peso_aferido_kg")),
         "peso_tara_kg": payload.get("peso_tara_kg"),
         "peso_liquido_kg": payload.get("peso_liquido_kg"),

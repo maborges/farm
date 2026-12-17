@@ -92,12 +92,26 @@ async def test_pesagens_fracionadas_acumulam_uma_vez_e_preservam_captura_por_ord
     movimentos = []
 
     class Result:
+        def __init__(self, value):
+            self.value = value
+
         def scalar_one_or_none(self):
-            return item
+            return self.value
 
     class Session:
-        async def execute(self, *_args, **_kwargs):
-            return Result()
+        async def execute(self, statement, *_args, **_kwargs):
+            sql = str(statement)
+            if "INSERT INTO compras_recebimentos_eventos" in sql:
+                order_id = statement.compile().params["ordem_pesagem_id"]
+                if any(getattr(ev, "ordem_pesagem_id", None) == order_id for ev in movimentos):
+                    return Result(None)
+                event_id = uuid4()
+                movimentos.append(SimpleNamespace(
+                    tipo_evento="PESAGEM_VINCULADA", item_pedido_id=item_id,
+                    ordem_pesagem_id=order_id, metadata_json={},
+                ))
+                return Result(event_id)
+            return Result(item)
 
         async def flush(self):
             return None
@@ -288,3 +302,201 @@ def test_novos_eventos_webhook_sao_aceitos_no_envelope_e_domain_event(
     domain_event = to_domain_event(envelope)
     assert domain_event.event_type == event_type
     assert domain_event.entity_type == expected_entity_type
+
+
+@pytest.mark.asyncio
+async def test_compras_subscriber_ignora_replay_e_versoes_antigas_de_reabertura(monkeypatch) -> None:
+    from integracoes.balanca.events import BALANCA_ORDER_REOPENED_EVENT
+
+    item_id, order_id, pedido_id = uuid4(), uuid4(), uuid4()
+    event_v4, event_v3 = uuid4(), uuid4()
+    recorded = [SimpleNamespace(tipo_evento="PESAGEM_REABERTA", metadata_json={
+        "ordem_pesagem_id": str(order_id), "reabertura_versao": 4,
+        "webhook_event_id": str(event_v4),
+    })]
+
+    class FakeSession:
+        async def execute(self, *_args, **_kwargs):
+            return SimpleNamespace(scalar_one_or_none=lambda: pedido_id)
+
+    async def listar(_self, _pedido_id):
+        return recorded
+
+    registrar = AsyncMock()
+    monkeypatch.setattr("operacional.services.compras_recebimento_service.ComprasRecebimentoService.listar_eventos_pedido", listar)
+    monkeypatch.setattr("operacional.services.compras_recebimento_service.ComprasRecebimentoService.registrar_evento", registrar)
+    subscriber = ComprasBalancaEventSubscriber(session=FakeSession())
+
+    def reopen_event(event_id: str, version: int):
+        event = _event(f"operacional:compra_item:{item_id}:s1", {
+            "ordem_id": str(order_id), "contexto": {"reabertura_versao": version},
+        })
+        event.event_type = BALANCA_ORDER_REOPENED_EVENT
+        event.event_id = event_id
+        return event
+
+    replay = await subscriber.handle(reopen_event(str(event_v4), 4))
+    old_version = await subscriber.handle(reopen_event(str(event_v3), 3))
+
+    assert replay.status == "ignored"
+    assert old_version.status == "ignored"
+    registrar.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_comercializacao_preserva_resultado_e_captura_por_ordem_em_replay() -> None:
+    from financeiro.comercializacao.service import ComercializacaoService
+
+    tenant_id, comercializacao_id = uuid4(), uuid4()
+    comercializacao = SimpleNamespace(
+        id=comercializacao_id, tenant_id=tenant_id, peso_bruto_kg=None,
+        peso_tara_kg=None, peso_liquido_kg=None, dados_extras=None,
+    )
+
+    class FakeResult:
+        def scalar_one_or_none(self):
+            return comercializacao
+
+    class FakeSession:
+        async def execute(self, *_args, **_kwargs):
+            return FakeResult()
+
+        async def flush(self):
+            return None
+
+    service = ComercializacaoService(FakeSession(), tenant_id)
+    await service.registrar_peso_balanca(
+        comercializacao_id, 1000, 100, 875, "ord-v1", {"umidade": 12}
+    )
+    await service.registrar_peso_balanca(
+        comercializacao_id, 2000, 200, 1790, "ord-v1", {"umidade": 99}
+    )
+
+    assert comercializacao.peso_bruto_kg == 1000
+    assert comercializacao.peso_tara_kg == 100
+    assert comercializacao.peso_liquido_kg == 875
+    assert comercializacao.dados_extras["balanca_ordens"]["ord-v1"] == {
+        "status": "CONCLUIDA", "dados_captura": {"umidade": 12}
+    }
+
+
+@pytest.mark.asyncio
+async def test_comercializacao_reabertura_ignora_replay_e_versao_antiga() -> None:
+    from financeiro.comercializacao.service import ComercializacaoService
+
+    tenant_id, comercializacao_id = uuid4(), uuid4()
+    comercializacao = SimpleNamespace(
+        id=comercializacao_id, tenant_id=tenant_id,
+        dados_extras={"balanca_ordens": {"ord-v1": {
+            "status": "PENDENTE", "reabertura_versao": 4,
+            "reabertura_event_ids": ["event-v4"], "dados_captura": {"q": 3},
+        }}},
+    )
+
+    class FakeResult:
+        def scalar_one_or_none(self):
+            return comercializacao
+
+    class FakeSession:
+        async def execute(self, *_args, **_kwargs):
+            return FakeResult()
+
+        async def flush(self):
+            return None
+
+    service = ComercializacaoService(FakeSession(), tenant_id)
+    await service.registrar_reabertura_balanca(comercializacao_id, "ord-v1", "event-v4", 4)
+    await service.registrar_reabertura_balanca(comercializacao_id, "ord-v1", "event-v3", 3)
+
+    order = comercializacao.dados_extras["balanca_ordens"]["ord-v1"]
+    assert order["reabertura_versao"] == 4
+    assert order["reabertura_event_ids"] == ["event-v4"]
+    assert order["dados_captura"] == {"q": 3}
+
+
+@pytest.mark.asyncio
+async def test_pecuaria_subscriber_ignora_replay_e_versao_antiga_de_reabertura() -> None:
+    from integracoes.balanca.events import BALANCA_ORDER_REOPENED_EVENT
+
+    animal_id, order_id, tenant_id = uuid4(), uuid4(), uuid4()
+    animal = SimpleNamespace(id=animal_id, tenant_id=tenant_id)
+    existing = SimpleNamespace(dados_extras={
+        "event_id": "", "ordem_pesagem_id": str(order_id), "reabertura_versao": 5,
+    })
+
+    class Rows:
+        def scalars(self):
+            return self
+
+        def all(self):
+            return [existing]
+
+    class Result:
+        def __init__(self, value=None):
+            self.value = value
+
+        def scalar_one_or_none(self):
+            return self.value
+
+        def scalars(self):
+            return Rows()
+
+    class FakeSession:
+        async def execute(self, *_args, **_kwargs):
+            statement = str(_args[0])
+            return Result(animal) if "FOR UPDATE" in statement else Rows()
+
+        def add(self, _obj):
+            raise AssertionError("replay/versão antiga não deve inserir evento")
+
+        async def flush(self):
+            raise AssertionError("replay/versão antiga não deve gravar")
+
+    sub = PecuariaBalancaEventSubscriber(session=FakeSession())
+
+    async def send(event_id, version):
+        event = _event(f"pecuaria:animal:{animal_id}:s1", {
+            "ordem_id": str(order_id), "contexto": {"reabertura_versao": version},
+        })
+        event.event_type = BALANCA_ORDER_REOPENED_EVENT
+        event.event_id = event_id
+        return await sub.handle(event)
+
+    replay = await send(uuid4(), 5)
+    old_version = await send(uuid4(), 4)
+    assert replay.status == "ignored"
+    assert old_version.status == "ignored"
+
+
+@pytest.mark.asyncio
+async def test_romaneio_reabertura_ignora_replay_e_versao_antiga() -> None:
+    from agricola.romaneios.service import RomaneioService
+
+    tenant_id, romaneio_id = uuid4(), uuid4()
+    romaneio = SimpleNamespace(id=romaneio_id, tenant_id=tenant_id, dados_captura_json={
+        "balanca_ordens": {"ord-v1": {
+            "status": "CANCELADA", "reabertura_versao": 3,
+            "reabertura_event_ids": ["event-v3"], "FECHAMENTO": {"umidade": 12},
+        }}
+    })
+
+    class Result:
+        def scalar_one_or_none(self):
+            return romaneio
+
+    class FakeSession:
+        async def execute(self, *_args, **_kwargs):
+            return Result()
+
+        async def flush(self):
+            return None
+
+    service = RomaneioService(FakeSession(), tenant_id)
+    await service.registrar_reabertura_balanca(romaneio_id, "ord-v1", "event-v3", 3)
+    await service.registrar_reabertura_balanca(romaneio_id, "ord-v1", "event-v2", 2)
+
+    order = romaneio.dados_captura_json["balanca_ordens"]["ord-v1"]
+    assert order["status"] == "CANCELADA"
+    assert order["reabertura_versao"] == 3
+    assert order["reabertura_event_ids"] == ["event-v3"]
+    assert order["FECHAMENTO"] == {"umidade": 12}

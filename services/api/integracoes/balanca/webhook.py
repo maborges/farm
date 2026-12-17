@@ -123,6 +123,7 @@ def to_domain_event(envelope: BalancaEventEnvelope) -> DomainEvent:
     entity_type_map = {
         "balanca.alerta.antifraude.v1": "alerta_antifraude",
         "balanca.ordem.cancelada.v1": "ordem_pesagem",
+        "balanca.ordem.reaberta.v1": "ordem_pesagem",
         "balanca.pesagem.etapa_registrada.v1": "etapa_pesagem",
     }
     return DomainEvent(

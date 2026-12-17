@@ -25,6 +25,7 @@ class BalancaEventEnvelope(BaseModel):
         "balanca.pesagem.concluida.v1",
         "balanca.pesagem.etapa_registrada.v1",
         "balanca.ordem.cancelada.v1",
+        "balanca.ordem.reaberta.v1",
         "balanca.alerta.antifraude.v1",
         "tara.webhook.test.v1",
     ]
