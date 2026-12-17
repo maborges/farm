@@ -36,6 +36,7 @@ class RomaneioColheitaUpdate(BaseModel):
     production_unit_id: UUID | None = None
     peso_bruto_kg: float | None = Field(None, gt=0)
     tara_kg: float | None = Field(None, ge=0)
+    peso_liquido_kg: float | None = Field(None, ge=0)
     umidade_pct: float | None = Field(None, ge=0, le=100)
     impureza_pct: float | None = Field(None, ge=0, le=100)
     avariados_pct: float | None = Field(None, ge=0, le=100)

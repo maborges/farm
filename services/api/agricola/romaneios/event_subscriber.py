@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import uuid
-from decimal import Decimal, InvalidOperation
 from time import perf_counter
 
 from loguru import logger
@@ -11,12 +10,13 @@ from core.exceptions import EntityNotFoundError, BusinessRuleError
 from events.base import DomainEvent, EventSubscriber, EventSubscriberResult
 from events.registry import register_event_subscriber
 
-from agricola.romaneios.schemas import RomaneioColheitaUpdate
 from agricola.romaneios.service import RomaneioService
 from integracoes.balanca.events import (
     BALANCA_COMPLETED_EVENT,
+    BALANCA_ORDER_CANCELED_EVENT,
     BALANCA_STEP_REGISTERED_EVENT,
     completed_weighing_metadata,
+    completed_weighing_weights,
 )
 
 
@@ -30,6 +30,7 @@ class RomaneioBalancaEventSubscriber(EventSubscriber):
     event_types = (
         "balanca.pesagem.concluida",
         BALANCA_COMPLETED_EVENT,
+        BALANCA_ORDER_CANCELED_EVENT,
         "balanca.pesagem.etapa_registrada",
         BALANCA_STEP_REGISTERED_EVENT,
     )
@@ -52,12 +53,26 @@ class RomaneioBalancaEventSubscriber(EventSubscriber):
         svc = RomaneioService(self.session, event.tenant_id)
         dados_captura = metadata.get("dados_captura") or {}
         is_step_event = event.event_type in ("balanca.pesagem.etapa_registrada", BALANCA_STEP_REGISTERED_EVENT)
+        order_id = metadata.get("ordem_pesagem_id") or (
+            str(event.entity_id) if event.event_type == BALANCA_ORDER_CANCELED_EVENT and event.entity_id else None
+        )
+
+        if event.event_type == BALANCA_ORDER_CANCELED_EVENT:
+            if not order_id:
+                return self._result(event, "failed", started, errors=1, reason="cancelamento sem ordem_pesagem_id")
+            try:
+                await svc.registrar_cancelamento_balanca(
+                    uuid.UUID(origem_id), str(order_id), (metadata.get("payload") or {}).get("motivo")
+                )
+            except EntityNotFoundError:
+                return self._result(event, "ignored", started, ignored=1, reason="romaneio não encontrado")
+            return self._result(event, "processed", started, updated=1)
 
         if is_step_event:
             if not isinstance(dados_captura, dict) or not dados_captura:
                 return self._result(event, "ignored", started, ignored=1, reason="etapa sem dados_captura")
             try:
-                await svc.aplicar_dados_captura_balanca(uuid.UUID(origem_id), dados_captura)
+                await svc.aplicar_dados_captura_balanca(uuid.UUID(origem_id), dados_captura, ordem_pesagem_id=order_id, etapa=metadata.get("etapa") or "INTERMEDIARIA")
             except EntityNotFoundError:
                 return self._result(event, "ignored", started, ignored=1, reason="romaneio não encontrado")
             except BusinessRuleError as exc:
@@ -65,27 +80,21 @@ class RomaneioBalancaEventSubscriber(EventSubscriber):
             return self._result(event, "processed", started, updated=1)
 
         try:
-            peso_bruto = Decimal(metadata["peso_bruto_kg"])
-            peso_tara = Decimal(metadata["peso_tara_kg"])
-        except (KeyError, InvalidOperation) as exc:
+            peso_bruto, peso_tara, peso_liquido = completed_weighing_weights(metadata)
+        except (KeyError, ValueError, ArithmeticError) as exc:
             return self._result(event, "failed", started, errors=1, reason=f"payload inválido: {exc}")
 
         try:
             # Sem commit aqui de propósito — o relay (outbox_relay.run_once) comita
             # tudo junto no final (atualização do romaneio + status do outbox na
             # mesma transação). Commitar aqui no meio corrompe a transação do relay.
-            if isinstance(dados_captura, dict) and dados_captura:
-                await svc.aplicar_dados_captura_balanca(
-                    uuid.UUID(origem_id),
-                    dados_captura,
-                    peso_bruto_kg=float(peso_bruto),
-                    tara_kg=float(peso_tara),
-                )
-            else:
-                await svc.atualizar(
-                    uuid.UUID(origem_id),
-                    RomaneioColheitaUpdate(peso_bruto_kg=float(peso_bruto), tara_kg=float(peso_tara)),
-                )
+            await svc.aplicar_dados_captura_balanca(
+                uuid.UUID(origem_id),
+                dados_captura if isinstance(dados_captura, dict) else {},
+                peso_bruto_kg=float(peso_bruto),
+                tara_kg=float(peso_tara) if peso_tara is not None else None,
+                peso_liquido_kg=float(peso_liquido), ordem_pesagem_id=order_id,
+            )
         except EntityNotFoundError:
             return self._result(event, "ignored", started, ignored=1, reason="romaneio não encontrado")
         except BusinessRuleError as exc:

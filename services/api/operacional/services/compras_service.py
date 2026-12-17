@@ -2229,9 +2229,10 @@ class ComprasService:
         self,
         pedido_id: uuid.UUID,
         peso_bruto_kg: float,
-        peso_tara_kg: float,
+        peso_tara_kg: float | None,
         dados_captura: dict | None = None,
         ordem_pesagem_id: str | None = None,
+        peso_liquido_kg: float | None = None,
     ) -> PedidoCompra:
         """Peso oficial medido na balança para o pedido (ex.: caminhão de outro
         produtor entregando grão). Só flush — sem commit — para poder ser chamado
@@ -2240,24 +2241,34 @@ class ComprasService:
         from core.exceptions import EntityNotFoundError
         from operacional.services.classificacao_captura_service import mesclar_dados_captura
 
-        pedido = await self.session.get(PedidoCompra, pedido_id)
+        pedido = (await self.session.execute(select(PedidoCompra).where(
+            PedidoCompra.id == pedido_id, PedidoCompra.tenant_id == self.tenant_id
+        ).with_for_update())).scalar_one_or_none()
         if not pedido or pedido.tenant_id != self.tenant_id:
             raise EntityNotFoundError(f"Pedido de compra {pedido_id} não encontrado.")
 
         pedido.peso_bruto_kg = peso_bruto_kg
         pedido.peso_tara_kg = peso_tara_kg
-        peso_liquido = peso_bruto_kg - peso_tara_kg
+        peso_liquido = peso_liquido_kg if peso_liquido_kg is not None else peso_bruto_kg - (peso_tara_kg or 0.0)
         pedido.peso_liquido_kg = peso_liquido
 
         merged_captura = mesclar_dados_captura(getattr(pedido, "dados_captura_json", None), dados_captura)
-        if merged_captura:
-            pedido.dados_captura_json = merged_captura
+        captures = dict(getattr(pedido, "dados_captura_json", None) or {})
+        captures.update(merged_captura)
+        if ordem_pesagem_id:
+            by_order = dict(captures.get("balanca_ordens") or {})
+            order_data = dict(by_order.get(str(ordem_pesagem_id)) or {})
+            order_data["FECHAMENTO"] = dados_captura or {}
+            by_order[str(ordem_pesagem_id)] = order_data
+            captures["balanca_ordens"] = by_order
+        if merged_captura or ordem_pesagem_id:
+            pedido.dados_captura_json = captures
         await self.session.flush()
 
         from operacional.services.compras_recebimento_service import ComprasRecebimentoService
 
         rec_svc = ComprasRecebimentoService(self.session, self.tenant_id)
-        meta: dict = {"peso_bruto_kg": peso_bruto_kg, "peso_tara_kg": peso_tara_kg}
+        meta: dict = {"peso_bruto_kg": peso_bruto_kg, "peso_tara_kg": peso_tara_kg, "peso_liquido_kg": peso_liquido}
         if ordem_pesagem_id:
             meta["ordem_pesagem_id"] = str(ordem_pesagem_id)
         if merged_captura:
@@ -2275,9 +2286,10 @@ class ComprasService:
         self,
         item_pedido_id: uuid.UUID,
         peso_bruto_kg: float,
-        peso_tara_kg: float,
+        peso_tara_kg: float | None,
         dados_captura: dict | None = None,
         ordem_pesagem_id: str | None = None,
+        peso_liquido_kg: float | None = None,
     ) -> ItemPedidoCompra:
         """Grava o peso oficial medido na balança de estoque para um item do pedido."""
         from core.exceptions import EntityNotFoundError
@@ -2290,6 +2302,7 @@ class ComprasService:
                 ItemPedidoCompra.id == item_pedido_id,
                 PedidoCompra.tenant_id == self.tenant_id,
             )
+            .with_for_update(of=ItemPedidoCompra)
         )
         item = (await self.session.execute(stmt)).scalar_one_or_none()
         if not item:
@@ -2299,21 +2312,39 @@ class ComprasService:
 
         rec_svc = ComprasRecebimentoService(self.session, self.tenant_id)
         eventos_anteriores = await rec_svc.listar_eventos_pedido(item.pedido_id)
-        ordens_ja_vinculadas = {
-            str((ev.metadata_json or {}).get("ordem_pesagem_id") or "")
-            for ev in eventos_anteriores
-            if ev.tipo_evento == "PESAGEM_VINCULADA"
+        if ordem_pesagem_id and any(
+            ev.tipo_evento == "PESAGEM_CANCELADA"
             and ev.item_pedido_id == item.id
-            and (ev.metadata_json or {}).get("ordem_pesagem_id")
-        }
+            and str((ev.metadata_json or {}).get("ordem_pesagem_id") or "") == str(ordem_pesagem_id)
+            for ev in eventos_anteriores
+        ):
+            return item
         ordem_str = str(ordem_pesagem_id) if ordem_pesagem_id else None
-        peso_liquido = peso_bruto_kg - peso_tara_kg
-        if ordem_str and ordem_str in ordens_ja_vinculadas:
-            # Replay idempotente da mesma ordem: não soma novamente.
-            pass
-        elif ordens_ja_vinculadas:
+        peso_liquido = peso_liquido_kg if peso_liquido_kg is not None else peso_bruto_kg - (peso_tara_kg or 0.0)
+        if ordem_str:
+            from sqlalchemy.dialects.postgresql import insert as pg_insert
+            from operacional.models.compras import RecebimentoEvento
+
+            claim_stmt = pg_insert(RecebimentoEvento).values(
+                tenant_id=self.tenant_id, pedido_id=item.pedido_id, item_pedido_id=item.id,
+                tipo_evento="PESAGEM_VINCULADA", motivo="BALANCA_ESTOQUE",
+                quantidade=float(peso_liquido), ordem_pesagem_id=ordem_str,
+                metadata_json={"ordem_pesagem_id": ordem_str, "claim": True},
+            ).on_conflict_do_nothing(index_elements=[
+                RecebimentoEvento.tenant_id, RecebimentoEvento.item_pedido_id,
+                RecebimentoEvento.ordem_pesagem_id,
+            ]).returning(RecebimentoEvento.id)
+            claimed = (await self.session.execute(claim_stmt)).scalar_one_or_none()
+            if claimed is None:
+                return item
+        ordens_ja_vinculadas = {
+            str(ev.ordem_pesagem_id or (ev.metadata_json or {}).get("ordem_pesagem_id") or "")
+            for ev in eventos_anteriores if ev.tipo_evento == "PESAGEM_VINCULADA"
+            and ev.item_pedido_id == item.id
+        }
+        if ordens_ja_vinculadas:
             item.peso_bruto_kg = float(item.peso_bruto_kg or 0.0) + peso_bruto_kg
-            item.peso_tara_kg = float(item.peso_tara_kg or 0.0) + peso_tara_kg
+            item.peso_tara_kg = float(item.peso_tara_kg or 0.0) + (peso_tara_kg or 0.0)
             item.peso_liquido_kg = float(item.peso_liquido_kg or 0.0) + peso_liquido
         else:
             item.peso_bruto_kg = peso_bruto_kg
@@ -2321,8 +2352,16 @@ class ComprasService:
             item.peso_liquido_kg = peso_liquido
 
         merged_captura = mesclar_dados_captura(getattr(item, "dados_captura_json", None), dados_captura)
-        if merged_captura:
-            item.dados_captura_json = merged_captura
+        captures = dict(getattr(item, "dados_captura_json", None) or {})
+        captures.update(merged_captura)
+        if ordem_str:
+            by_order = dict(captures.get("balanca_ordens") or {})
+            order_data = dict(by_order.get(ordem_str) or {})
+            order_data["FECHAMENTO"] = dados_captura or {}
+            by_order[ordem_str] = order_data
+            captures["balanca_ordens"] = by_order
+        if merged_captura or ordem_str:
+            item.dados_captura_json = captures
         await self.session.flush()
 
         meta: dict = {"peso_bruto_kg": peso_bruto_kg, "peso_tara_kg": peso_tara_kg, "peso_liquido_kg": peso_liquido}
@@ -2330,14 +2369,23 @@ class ComprasService:
             meta["ordem_pesagem_id"] = str(ordem_pesagem_id)
         if dados_captura:
             meta["dados_captura"] = dados_captura
-        await rec_svc.registrar_evento(
+        if ordem_str:
+            evento_claim = (await self.session.execute(select(RecebimentoEvento).where(
+                RecebimentoEvento.tenant_id == self.tenant_id,
+                RecebimentoEvento.item_pedido_id == item.id,
+                RecebimentoEvento.ordem_pesagem_id == ordem_str,
+            ).with_for_update())).scalar_one()
+            evento_claim.metadata_json = meta
+            evento_claim.quantidade = float(peso_liquido)
+        else:
+            await rec_svc.registrar_evento(
             pedido_id=item.pedido_id,
             item_pedido_id=item.id,
             tipo_evento="PESAGEM_VINCULADA",
             quantidade=float(peso_liquido),
             motivo="BALANCA_ESTOQUE",
             metadata_json=meta,
-        )
+            )
         return item
 
     async def registrar_captura_etapa_balanca(
@@ -2346,17 +2394,26 @@ class ComprasService:
         dados_captura: dict,
         *,
         etapa: str | None = None,
+        ordem_pesagem_id: str | None = None,
     ) -> PedidoCompra:
         """Persiste dados_captura brutos recebidos em etapa intermediária (etapa_registrada)."""
         from core.exceptions import EntityNotFoundError
         from operacional.services.classificacao_captura_service import mesclar_dados_captura
 
-        pedido = await self.session.get(PedidoCompra, pedido_id)
+        pedido = (await self.session.execute(select(PedidoCompra).where(PedidoCompra.id == pedido_id, PedidoCompra.tenant_id == self.tenant_id).with_for_update())).scalar_one_or_none()
         if not pedido or pedido.tenant_id != self.tenant_id:
             raise EntityNotFoundError(f"Pedido de compra {pedido_id} não encontrado.")
 
         merged_captura = mesclar_dados_captura(getattr(pedido, "dados_captura_json", None), dados_captura)
-        pedido.dados_captura_json = merged_captura
+        captures = dict(getattr(pedido, "dados_captura_json", None) or {})
+        captures.update(merged_captura)
+        if ordem_pesagem_id:
+            by_order = dict(captures.get("balanca_ordens") or {})
+            order_data = dict(by_order.get(str(ordem_pesagem_id)) or {})
+            order_data[etapa or "INTERMEDIARIA"] = dados_captura
+            by_order[str(ordem_pesagem_id)] = order_data
+            captures["balanca_ordens"] = by_order
+        pedido.dados_captura_json = captures
         await self.session.flush()
 
         from operacional.services.compras_recebimento_service import ComprasRecebimentoService
@@ -2366,7 +2423,7 @@ class ComprasService:
             pedido_id=pedido.id,
             tipo_evento="CLASSIFICACAO_CAPTURA",
             motivo=etapa or "ETAPA_BALANCA",
-            metadata_json={"etapa": etapa, "dados_captura": merged_captura},
+            metadata_json={"etapa": etapa, "ordem_pesagem_id": ordem_pesagem_id, "dados_captura": dados_captura},
         )
         return pedido
 
@@ -2376,6 +2433,7 @@ class ComprasService:
         dados_captura: dict,
         *,
         etapa: str | None = None,
+        ordem_pesagem_id: str | None = None,
     ) -> ItemPedidoCompra:
         """Persiste dados_captura brutos recebidos em etapa intermediária para um item do pedido."""
         from core.exceptions import EntityNotFoundError
@@ -2388,13 +2446,22 @@ class ComprasService:
                 ItemPedidoCompra.id == item_pedido_id,
                 PedidoCompra.tenant_id == self.tenant_id,
             )
+            .with_for_update(of=ItemPedidoCompra)
         )
         item = (await self.session.execute(stmt)).scalar_one_or_none()
         if not item:
             raise EntityNotFoundError(f"Item de pedido {item_pedido_id} não encontrado.")
 
         merged_captura = mesclar_dados_captura(getattr(item, "dados_captura_json", None), dados_captura)
-        item.dados_captura_json = merged_captura
+        captures = dict(getattr(item, "dados_captura_json", None) or {})
+        captures.update(merged_captura)
+        if ordem_pesagem_id:
+            by_order = dict(captures.get("balanca_ordens") or {})
+            order_data = dict(by_order.get(str(ordem_pesagem_id)) or {})
+            order_data[etapa or "INTERMEDIARIA"] = dados_captura
+            by_order[str(ordem_pesagem_id)] = order_data
+            captures["balanca_ordens"] = by_order
+        item.dados_captura_json = captures
         await self.session.flush()
 
         from operacional.services.compras_recebimento_service import ComprasRecebimentoService
@@ -2405,7 +2472,7 @@ class ComprasService:
             item_pedido_id=item.id,
             tipo_evento="CLASSIFICACAO_CAPTURA",
             motivo=etapa or "ETAPA_BALANCA",
-            metadata_json={"etapa": etapa, "dados_captura": merged_captura},
+            metadata_json={"etapa": etapa, "ordem_pesagem_id": ordem_pesagem_id, "dados_captura": dados_captura},
         )
         return item
 

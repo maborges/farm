@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+from datetime import datetime
 from typing import Any, Literal
+from uuid import UUID
 
 from pydantic import BaseModel, Field, HttpUrl, model_validator
 
@@ -14,7 +16,7 @@ class TaraConfigUpsert(BaseModel):
     client_id: str = Field(min_length=1, max_length=160)
     client_secret: str | None = Field(default=None, min_length=1, max_length=512)
     client_system: str | None = Field(default=None, min_length=1, max_length=80)
-    client_tenant_id: str | None = Field(default=None, min_length=1, max_length=160)
+    client_tenant_id: str | None = Field(default=None, min_length=1, max_length=120)
 
 
 class TaraConfigResponse(BaseModel):
@@ -39,7 +41,7 @@ class TaraOrderCreate(BaseModel):
     external_reference: str = Field(min_length=1, max_length=180)
     correlation_id: str = Field(min_length=1, max_length=120)
     subject_type: Literal["VEICULO", "ANIMAL", "PRODUTO", "VOLUME"]
-    estacao_id: str | None = Field(default=None, min_length=1, max_length=120)
+    estacao_id: UUID | None = None
     tipo_pesagem: Literal[
         "UNICA",
         "DUPLA",
@@ -53,7 +55,7 @@ class TaraOrderCreate(BaseModel):
     modalidade: Literal["UNICA", "MULTIPLA"] | None = None
     origem_operacao: Literal["EXTERNA"] = "EXTERNA"
     operation_local_id: str | None = Field(default=None, min_length=1, max_length=120)
-    data_agendada: str | None = Field(default=None, max_length=32)
+    data_agendada: datetime | None = None
     numero_documento_fiscal: str | None = Field(default=None, max_length=60)
     contexto: dict[str, Any] = Field(default_factory=dict)
 
@@ -232,7 +234,7 @@ class GrupoCampoItemInput(BaseModel):
 class GrupoCapturaCreate(BaseModel):
     """Cadastro de Grupo de Campos de Captura com momentos e direções em que se aplica."""
 
-    nome: str = Field(min_length=1, max_length=140)
+    nome: str = Field(min_length=1, max_length=160)
     descricao: str | None = Field(default=None, max_length=255)
     etapas_padrao: list[EtapaCampoCaptura] = Field(default_factory=list)
     direcoes_padrao: list[DirecaoCampoCaptura] = Field(default_factory=list)
@@ -243,7 +245,7 @@ class GrupoCapturaCreate(BaseModel):
 class GrupoCapturaUpdate(BaseModel):
     """Atualização parcial de Grupo de Campos de Captura e seus itens."""
 
-    nome: str | None = Field(default=None, min_length=1, max_length=140)
+    nome: str | None = Field(default=None, min_length=1, max_length=160)
     descricao: str | None = Field(default=None, max_length=255)
     etapas_padrao: list[EtapaCampoCaptura] | None = None
     direcoes_padrao: list[DirecaoCampoCaptura] | None = None
@@ -273,7 +275,7 @@ class ConfiguracaoPesagemResponse(ConfiguracaoPesagemPut):
 class ProdutoGrupoItemInput(BaseModel):
     """Grupo vinculado a um produto."""
 
-    grupo_id: str = Field(min_length=1, max_length=64)
+    grupo_id: str = Field(min_length=1, max_length=120)
     ordem: int = Field(default=0, ge=0)
 
 
@@ -327,12 +329,12 @@ class TaraOrderUpdate(BaseModel):
     """Atualização de contexto, correlação ou estação em ordem pendente/em pesagem."""
 
     correlation_id: str | None = Field(default=None, min_length=1, max_length=120)
-    estacao_id: str | None = Field(default=None, min_length=1, max_length=120)
+    estacao_id: UUID | None = None
     contexto: dict[str, Any] | None = None
 
 
 class TaraOrderCancelRequest(BaseModel):
     """Cancelamento ou aborto de ordem de pesagem."""
 
-    motivo: str | None = Field(default=None, max_length=500)
+    motivo: str | None = Field(default=None, max_length=255)
     abort_in_progress: bool = False

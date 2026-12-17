@@ -163,8 +163,19 @@ class RecebimentoEvento(Base):
     motivo: Mapped[str | None] = mapped_column(String(100), nullable=True)
     observacao: Mapped[str | None] = mapped_column(String(500), nullable=True)
     metadata_json: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    ordem_pesagem_id: Mapped[str | None] = mapped_column(String(120), nullable=True)
     usuario_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("usuarios.id"), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
+
+    __table_args__ = (
+        Index(
+            "uq_compras_receb_evento_pesagem_ordem",
+            "tenant_id", "item_pedido_id", "ordem_pesagem_id",
+            unique=True,
+            postgresql_where=(ordem_pesagem_id.is_not(None)),
+            sqlite_where=(ordem_pesagem_id.is_not(None)),
+        ),
+    )
 
 
 class ItemRecebimento(Base):

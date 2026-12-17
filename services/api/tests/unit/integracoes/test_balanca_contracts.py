@@ -5,7 +5,7 @@ import pytest
 from pydantic import ValidationError
 
 from integracoes.balanca import BalancaEventEnvelope, BalancaOrderRequest
-from integracoes.balanca.events import completed_weighing_metadata
+from integracoes.balanca.events import completed_weighing_metadata, completed_weighing_weights
 from integracoes.tara.schemas import TaraOrderCreate
 
 
@@ -113,3 +113,16 @@ def test_referencia_externa_e_payload_sao_normalizados_para_consumidores() -> No
     assert metadata["origem_tipo"] == "COMPRA"
     assert metadata["peso_bruto_kg"] == "1500.000"
     assert metadata["peso_tara_kg"] == "500.000"
+
+
+def test_peso_tara_ausente_preservado_e_liquido_oficial_tem_precedencia() -> None:
+    gross, tare, net = completed_weighing_weights({
+        "peso_bruto_kg": "1000", "peso_tara_kg": None, "peso_liquido_kg": "873.5"
+    })
+    assert gross == 1000
+    assert tare is None
+    assert net == 873.5
+
+    gross, tare, net = completed_weighing_weights({"peso_bruto_kg": "1000", "peso_tara_kg": None})
+    assert tare is None
+    assert net == 1000

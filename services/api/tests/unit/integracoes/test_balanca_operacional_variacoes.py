@@ -65,14 +65,73 @@ async def test_compras_subscriber_processa_compra_e_compra_item(monkeypatch) -> 
         _event(f"operacional:compra:{pedido_id}:abcd1234", {"peso_bruto_kg": "32000", "peso_tara_kg": "12000"})
     )
     assert res1.status == "processed"
-    atualizar_pedido.assert_awaited_once_with(pedido_id, 32000.0, 12000.0)
+    atualizar_pedido.assert_awaited_once_with(
+        pedido_id, 32000.0, 12000.0, ordem_pesagem_id=None, peso_liquido_kg=20000.0
+    )
 
     item_id = uuid4()
     res2 = await sub.handle(
         _event(f"operacional:compra_item:{item_id}:ef123456", {"peso_bruto_kg": "550", "peso_tara_kg": "50"})
     )
     assert res2.status == "processed"
-    atualizar_item.assert_awaited_once_with(item_id, 550.0, 50.0)
+    atualizar_item.assert_awaited_once_with(
+        item_id, 550.0, 50.0, ordem_pesagem_id=None, peso_liquido_kg=500.0
+    )
+
+
+@pytest.mark.asyncio
+async def test_pesagens_fracionadas_acumulam_uma_vez_e_preservam_captura_por_ordem(monkeypatch) -> None:
+    from operacional.services.compras_service import ComprasService
+    from operacional.services.compras_recebimento_service import ComprasRecebimentoService
+
+    tenant_id, item_id, pedido_id = uuid4(), uuid4(), uuid4()
+    item = SimpleNamespace(
+        id=item_id, pedido_id=pedido_id, peso_bruto_kg=None, peso_tara_kg=None,
+        peso_liquido_kg=None, dados_captura_json=None,
+    )
+    movimentos = []
+
+    class Result:
+        def scalar_one_or_none(self):
+            return item
+
+    class Session:
+        async def execute(self, *_args, **_kwargs):
+            return Result()
+
+        async def flush(self):
+            return None
+
+    async def listar(_self, _pedido_id):
+        return list(movimentos)
+
+    async def registrar(_self, **kwargs):
+        movimentos.append(SimpleNamespace(
+            tipo_evento=kwargs["tipo_evento"], item_pedido_id=kwargs["item_pedido_id"],
+            metadata_json=kwargs["metadata_json"],
+        ))
+
+    monkeypatch.setattr(ComprasRecebimentoService, "listar_eventos_pedido", listar)
+    monkeypatch.setattr(ComprasRecebimentoService, "registrar_evento", registrar)
+    service = ComprasService(Session(), tenant_id)
+
+    await service.atualizar_peso_balanca_item(
+        item_id, 1000, 100, {"umidade": 12}, "ord-s1", peso_liquido_kg=875
+    )
+    await service.atualizar_peso_balanca_item(
+        item_id, 500, None, {"impureza": 2}, "ord-s2", peso_liquido_kg=490
+    )
+    await service.atualizar_peso_balanca_item(
+        item_id, 1000, 100, {"umidade": 99}, "ord-s1", peso_liquido_kg=875
+    )
+
+    assert item.peso_bruto_kg == 1500
+    assert item.peso_liquido_kg == 1365
+    assert len(movimentos) == 2
+    assert item.dados_captura_json["balanca_ordens"] == {
+        "ord-s1": {"FECHAMENTO": {"umidade": 12}},
+        "ord-s2": {"FECHAMENTO": {"impureza": 2}},
+    }
 
 
 @pytest.mark.asyncio
@@ -132,7 +191,7 @@ def test_tara_order_create_aceita_produto_volume_e_estacao_id() -> None:
         contexto={"tipo_balanca": "ESTOQUE", "peso_previsto_kg": 150, "fracionado": False},
     )
     assert ordem_produto.subject_type == "PRODUTO"
-    assert ordem_produto.estacao_id == estacao_id
+    assert str(ordem_produto.estacao_id) == estacao_id
 
     ordem_volume = TaraOrderCreate(
         client_system="deepfarms",

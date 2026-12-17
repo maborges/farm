@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from decimal import Decimal
 from typing import Any
 from uuid import UUID
 
@@ -59,9 +60,30 @@ def completed_weighing_metadata(event: Any) -> dict[str, Any]:
         "contexto": contexto,
         "dados_captura": dados_captura,
         "etapa": payload.get("etapa"),
-        "ordem_pesagem_id": payload.get("ordem_id") or payload.get("ordem_pesagem_id"),
+        "ordem_pesagem_id": payload.get("ordem_id") or payload.get("ordem_pesagem_id") or metadata.get("ordem_pesagem_id"),
         "peso_bruto_kg": payload.get("peso_bruto_kg", payload.get("peso_aferido_kg")),
-        "peso_tara_kg": payload.get("peso_tara_kg", "0"),
+        "peso_tara_kg": payload.get("peso_tara_kg"),
         "peso_liquido_kg": payload.get("peso_liquido_kg"),
     }
     return normalized
+
+
+def completed_weighing_weights(metadata: dict[str, Any]) -> tuple[Decimal, Decimal | None, Decimal]:
+    """Normalize gross, nullable tare, and official net weight from a completion event.
+
+    Args:
+        metadata: Result fields produced by ``completed_weighing_metadata``.
+    Return:
+        Gross, nullable tare, and net weight. Legacy events without net are
+        calculated from gross minus tare; an absent tare contributes zero only
+        to that calculation and remains ``None`` in the returned tuple.
+    Raises:
+        KeyError: If gross weight is absent.
+        InvalidOperation: If a provided weight is not numeric.
+    """
+    gross = Decimal(str(metadata["peso_bruto_kg"]))
+    tare_value = metadata.get("peso_tara_kg")
+    tare = Decimal(str(tare_value)) if tare_value is not None else None
+    net_value = metadata.get("peso_liquido_kg")
+    net = Decimal(str(net_value)) if net_value is not None else gross - (tare or Decimal("0"))
+    return gross, tare, net

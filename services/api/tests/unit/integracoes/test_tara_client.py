@@ -122,6 +122,19 @@ async def test_cliente_repete_get_em_falha_transitoria_e_nao_repete_403() -> Non
     assert request.await_count == 2
 
 
+@pytest.mark.asyncio
+async def test_import_catalog_envia_envelopes_definidos_pelo_pondaxis() -> None:
+    response = httpx.Response(200, json={"items": []}, request=httpx.Request("POST", "https://tara.example"))
+    for kind, expected in (
+        ("campos-captura", [{"external_id": "field-1"}]),
+        ("produtos", [{"external_id": "product-1"}]),
+        ("grupos-campos-captura", {"items": [{"external_id": "group-1"}]}),
+    ):
+        with patch("httpx.AsyncClient.request", new_callable=AsyncMock, return_value=response) as request:
+            await _client().import_catalog(kind, expected["items"] if isinstance(expected, dict) else expected)
+        assert request.call_args.kwargs["json"] == expected
+
+
 def test_endpoints_de_consumidor_nao_apontam_para_rotas_administrativas() -> None:
     source = open("integracoes/tara/client.py", encoding="utf-8").read()
     assert '"/v1/admin/' not in source

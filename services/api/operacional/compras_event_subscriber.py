@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import uuid
-from decimal import Decimal, InvalidOperation
 from time import perf_counter
 
 from loguru import logger
@@ -19,6 +18,7 @@ from integracoes.balanca.events import (
     BALANCA_ORDER_CANCELED_EVENT,
     BALANCA_STEP_REGISTERED_EVENT,
     completed_weighing_metadata,
+    completed_weighing_weights,
 )
 
 
@@ -57,7 +57,7 @@ class ComprasBalancaEventSubscriber(EventSubscriber):
 
         if event.event_type == BALANCA_ORDER_CANCELED_EVENT:
             order_id = metadata.get("ordem_pesagem_id") or (
-                str(event.entity_id) if event.entity_type == "ordem_pesagem" and event.entity_id else None
+                str(event.entity_id) if event.event_type == BALANCA_ORDER_CANCELED_EVENT and event.entity_id else None
             )
             if not order_id:
                 return self._result(event, "failed", started, errors=1, reason="cancelamento sem ordem_pesagem_id")
@@ -90,47 +90,47 @@ class ComprasBalancaEventSubscriber(EventSubscriber):
             if not isinstance(dados_captura, dict) or not dados_captura:
                 return self._result(event, "ignored", started, ignored=1, reason="etapa sem dados_captura")
             etapa = metadata.get("etapa")
+            ordem_id = metadata.get("ordem_pesagem_id")
             try:
                 if origem_tipo == "COMPRA_ITEM":
                     await svc.registrar_captura_etapa_balanca_item(
-                        uuid.UUID(origem_id), dados_captura, etapa=etapa
+                        uuid.UUID(origem_id), dados_captura, etapa=etapa, ordem_pesagem_id=ordem_id
                     )
                 else:
                     await svc.registrar_captura_etapa_balanca(
-                        uuid.UUID(origem_id), dados_captura, etapa=etapa
+                        uuid.UUID(origem_id), dados_captura, etapa=etapa, ordem_pesagem_id=ordem_id
                     )
             except EntityNotFoundError:
                 return self._result(event, "ignored", started, ignored=1, reason="pedido não encontrado")
             return self._result(event, "processed", started, updated=1)
 
         try:
-            peso_bruto = Decimal(metadata["peso_bruto_kg"])
-            peso_tara = Decimal(metadata["peso_tara_kg"])
-        except (KeyError, InvalidOperation) as exc:
+            peso_bruto, peso_tara, peso_liquido = completed_weighing_weights(metadata)
+        except (KeyError, ValueError, ArithmeticError) as exc:
             return self._result(event, "failed", started, errors=1, reason=f"payload inválido: {exc}")
 
         try:
             if origem_tipo == "COMPRA_ITEM":
                 if dados_captura:
                     await svc.atualizar_peso_balanca_item(
-                        uuid.UUID(origem_id), float(peso_bruto), float(peso_tara),
-                        dados_captura=dados_captura, ordem_pesagem_id=metadata.get("ordem_pesagem_id")
+                        uuid.UUID(origem_id), float(peso_bruto), float(peso_tara) if peso_tara is not None else None,
+                        dados_captura=dados_captura, ordem_pesagem_id=metadata.get("ordem_pesagem_id"), peso_liquido_kg=float(peso_liquido)
                     )
                 else:
                     await svc.atualizar_peso_balanca_item(
-                        uuid.UUID(origem_id), float(peso_bruto), float(peso_tara),
-                        ordem_pesagem_id=metadata.get("ordem_pesagem_id")
+                        uuid.UUID(origem_id), float(peso_bruto), float(peso_tara) if peso_tara is not None else None,
+                        ordem_pesagem_id=metadata.get("ordem_pesagem_id"), peso_liquido_kg=float(peso_liquido)
                     )
             else:
                 if dados_captura:
                     await svc.atualizar_peso_balanca(
-                        uuid.UUID(origem_id), float(peso_bruto), float(peso_tara),
-                        dados_captura=dados_captura, ordem_pesagem_id=metadata.get("ordem_pesagem_id")
+                        uuid.UUID(origem_id), float(peso_bruto), float(peso_tara) if peso_tara is not None else None,
+                        dados_captura=dados_captura, ordem_pesagem_id=metadata.get("ordem_pesagem_id"), peso_liquido_kg=float(peso_liquido)
                     )
                 else:
                     await svc.atualizar_peso_balanca(
-                        uuid.UUID(origem_id), float(peso_bruto), float(peso_tara),
-                        ordem_pesagem_id=metadata.get("ordem_pesagem_id")
+                        uuid.UUID(origem_id), float(peso_bruto), float(peso_tara) if peso_tara is not None else None,
+                        ordem_pesagem_id=metadata.get("ordem_pesagem_id"), peso_liquido_kg=float(peso_liquido)
                     )
         except EntityNotFoundError:
             return self._result(event, "ignored", started, ignored=1, reason="pedido não encontrado")

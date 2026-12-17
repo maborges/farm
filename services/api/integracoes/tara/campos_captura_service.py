@@ -50,7 +50,6 @@ def campo_captura_to_pondaxis_payload(row: PondaxisCampoCaptura) -> dict[str, An
         "opcoes": row.opcoes if row.tipo == "SELECAO" else None,
         "unidade": row.unidade,
         "valor_padrao": row.valor_padrao,
-        "classificacao_papel": getattr(row, "classificacao_papel", "NENHUM") or "NENHUM",
         "obrigatorio_padrao": bool(row.obrigatorio_padrao),
         "etapas_padrao": list(row.etapas_padrao or []),
         "direcoes_padrao": list(row.direcoes_padrao or []),

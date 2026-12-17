@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import uuid
-from decimal import Decimal, InvalidOperation
 from time import perf_counter
 
 from loguru import logger
@@ -12,7 +11,12 @@ from events.base import DomainEvent, EventSubscriber, EventSubscriberResult
 from events.registry import register_event_subscriber
 
 from financeiro.comercializacao.service import ComercializacaoService
-from integracoes.balanca.events import BALANCA_COMPLETED_EVENT, completed_weighing_metadata
+from integracoes.balanca.events import (
+    BALANCA_COMPLETED_EVENT,
+    BALANCA_ORDER_CANCELED_EVENT,
+    completed_weighing_metadata,
+    completed_weighing_weights,
+)
 
 
 @register_event_subscriber
@@ -21,7 +25,7 @@ class ComercializacaoBalancaEventSubscriber(EventSubscriber):
     peso oficial medido na balança em ComercializacaoCommodity."""
 
     subscriber_name = "comercializacao-balanca"
-    event_types = ("balanca.pesagem.concluida", BALANCA_COMPLETED_EVENT)
+    event_types = ("balanca.pesagem.concluida", BALANCA_COMPLETED_EVENT, BALANCA_ORDER_CANCELED_EVENT)
 
     async def handle(self, event: DomainEvent) -> EventSubscriberResult:
         started = perf_counter()
@@ -39,15 +43,35 @@ class ComercializacaoBalancaEventSubscriber(EventSubscriber):
 
         await self._set_rls_context(event)
 
+        svc = ComercializacaoService(self.session, event.tenant_id)
+        ordem_id = metadata.get("ordem_pesagem_id") or (
+            str(event.entity_id) if event.event_type == BALANCA_ORDER_CANCELED_EVENT and event.entity_id else None
+        )
+        if event.event_type == BALANCA_ORDER_CANCELED_EVENT:
+            if not ordem_id:
+                return self._result(event, "failed", started, errors=1, reason="cancelamento sem ordem_pesagem_id")
+            try:
+                await svc.registrar_cancelamento_balanca(
+                    uuid.UUID(origem_id), str(ordem_id), (metadata.get("payload") or {}).get("motivo")
+                )
+            except EntityNotFoundError:
+                return self._result(event, "ignored", started, ignored=1, reason="comercialização não encontrada")
+            return self._result(event, "processed", started, updated=1)
+
         try:
-            peso_bruto = Decimal(metadata["peso_bruto_kg"])
-            peso_tara = Decimal(metadata["peso_tara_kg"])
-        except (KeyError, InvalidOperation) as exc:
+            peso_bruto, peso_tara, peso_liquido = completed_weighing_weights(metadata)
+        except (KeyError, ValueError, ArithmeticError) as exc:
             return self._result(event, "failed", started, errors=1, reason=f"payload inválido: {exc}")
 
-        svc = ComercializacaoService(self.session, event.tenant_id)
         try:
-            await svc.registrar_peso_balanca(uuid.UUID(origem_id), float(peso_bruto), float(peso_tara))
+            await svc.registrar_peso_balanca(
+                uuid.UUID(origem_id),
+                float(peso_bruto),
+                float(peso_tara) if peso_tara is not None else None,
+                float(peso_liquido),
+                str(ordem_id) if ordem_id else None,
+                metadata.get("dados_captura") or {},
+            )
         except EntityNotFoundError:
             return self._result(event, "ignored", started, ignored=1, reason="comercialização não encontrada")
 

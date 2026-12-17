@@ -50,7 +50,7 @@ class TaraClient:
         headers = {"Content-Type": "application/json", "X-Balanca-Client-ID": self.client_id, "X-Balanca-Client-Secret": self.client_secret}
         return headers
 
-    async def _request(self, method: str, path: str, *, json: dict[str, Any] | None = None, params: dict[str, str] | None = None, idempotency_key: str | None = None) -> Any:
+    async def _request(self, method: str, path: str, *, json: Any = None, params: dict[str, str] | None = None, idempotency_key: str | None = None) -> Any:
         """Executa requisição com retry apenas para falhas transitórias."""
         retryable = method == "GET" or bool(idempotency_key)
         for attempt in range(3):
@@ -185,6 +185,8 @@ class TaraClient:
 
     async def import_catalog(self, kind: str, items: list[dict[str, Any]]) -> Any:
         """Importa itens em lote usando o formato definido para cada catálogo Pondaxis."""
+        # Pondaxis accepts campos-captura as a bare array; grupos requires an
+        # {items: [...]} envelope; produtos remains a bare array.
         payload: Any = {"items": items} if kind == "grupos-campos-captura" else items
         return await self._request("POST", f"/v1/catalogs/{kind}/import", json=payload)
 

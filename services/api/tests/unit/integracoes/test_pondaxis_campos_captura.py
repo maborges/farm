@@ -7,6 +7,7 @@ import json
 import time
 from datetime import datetime, timezone
 from unittest.mock import AsyncMock, patch
+from types import SimpleNamespace
 from uuid import uuid4
 
 import httpx
@@ -38,6 +39,7 @@ from integracoes.models import (
 )
 from integracoes.tara.campos_captura_service import (
     create_campo_captura,
+    campo_captura_to_pondaxis_payload,
     delete_campo_captura,
     get_station_capture_fields_config,
     put_station_capture_fields_config,
@@ -71,6 +73,17 @@ from operacional.compras_event_subscriber import ComprasBalancaEventSubscriber
 from operacional.models.compras import PedidoCompra, RecebimentoEvento
 from operacional.services.classificacao_captura_service import calcular_classificacao_recebimento
 from agricola.romaneios.event_subscriber import RomaneioBalancaEventSubscriber
+
+
+def test_payload_de_campo_pondaxis_omite_classificacao_especifica_do_deepfarms() -> None:
+    row = SimpleNamespace(
+        id=uuid4(), chave="umidade_pct", rotulo="Umidade", tipo="NUMERO", opcoes=None,
+        unidade="%", valor_padrao=None, obrigatorio_padrao=False, etapas_padrao=["CHEGADA"],
+        direcoes_padrao=["ENTRADA"], status="ATIVO", classificacao_papel="UMIDADE",
+    )
+    payload = campo_captura_to_pondaxis_payload(row)
+    assert payload["external_id"] == str(row.id)
+    assert "classificacao_papel" not in payload
 
 
 def test_campo_captura_schema_valida_chave_e_selecao() -> None:

@@ -345,7 +345,7 @@ class RomaneioService(BaseService[RomaneioColheita]):
             params = self._PARAMS_DEFAULT
         peso_bruto = float(d.get("peso_bruto_kg") or 0)
         tara = float(d.get("tara_kg") or 0)
-        peso_liquido = peso_bruto - tara
+        peso_liquido = float(d["peso_liquido_kg"]) if d.get("peso_liquido_kg") is not None else peso_bruto - tara
         if peso_liquido < 0:
             raise BusinessRuleError("Peso líquido não pode ser negativo.")
         d["peso_liquido_kg"] = peso_liquido
@@ -393,20 +393,54 @@ class RomaneioService(BaseService[RomaneioColheita]):
         *,
         peso_bruto_kg: float | None = None,
         tara_kg: float | None = None,
+        peso_liquido_kg: float | None = None,
+        ordem_pesagem_id: str | None = None,
+        etapa: str | None = None,
     ) -> RomaneioColheita:
         """Persiste peso e dados_captura brutos da balança no romaneio (sem aplicar descontos de negócio)."""
         from operacional.services.classificacao_captura_service import mesclar_dados_captura
 
-        romaneio = await self.get_or_fail(id)
+        romaneio = (await self.session.execute(select(RomaneioColheita).where(
+            RomaneioColheita.id == id, RomaneioColheita.tenant_id == self.tenant_id
+        ).with_for_update())).scalar_one_or_none()
+        if romaneio is None:
+            raise EntityNotFoundError(f"Romaneio {id} não encontrado.")
+        captures = dict(romaneio.dados_captura_json or {})
+        by_order = dict(captures.get("balanca_ordens") or {})
+        ordem_key = str(ordem_pesagem_id) if ordem_pesagem_id else None
+        if ordem_key and by_order.get(ordem_key, {}).get("status") in {"CONCLUIDA", "CANCELADA"}:
+            return romaneio
         merged_captura = mesclar_dados_captura(getattr(romaneio, "dados_captura_json", None), dados_captura)
 
         update_kwargs: dict = {"dados_captura_json": merged_captura}
+        if ordem_key:
+            order_data = dict(by_order.get(ordem_key) or {})
+            order_data[etapa or "FECHAMENTO"] = dados_captura
+            order_data["status"] = "CONCLUIDA"
+            by_order[ordem_key] = order_data
+            update_kwargs["dados_captura_json"] = {**merged_captura, "balanca_ordens": by_order}
         if peso_bruto_kg is not None:
             update_kwargs["peso_bruto_kg"] = peso_bruto_kg
         if tara_kg is not None:
             update_kwargs["tara_kg"] = tara_kg
+        if peso_liquido_kg is not None:
+            update_kwargs["peso_liquido_kg"] = peso_liquido_kg
 
         return await self.atualizar(id, RomaneioColheitaUpdate(**update_kwargs))
+
+    async def registrar_cancelamento_balanca(self, id: UUID, ordem_pesagem_id: str, motivo: str | None = None) -> None:
+        romaneio = (await self.session.execute(select(RomaneioColheita).where(
+            RomaneioColheita.id == id, RomaneioColheita.tenant_id == self.tenant_id
+        ).with_for_update())).scalar_one_or_none()
+        if romaneio is None:
+            raise EntityNotFoundError(f"Romaneio {id} não encontrado.")
+        captures = dict(romaneio.dados_captura_json or {})
+        orders = dict(captures.get("balanca_ordens") or {})
+        current = dict(orders.get(str(ordem_pesagem_id)) or {})
+        current.update({"status": "CANCELADA", "motivo": motivo})
+        orders[str(ordem_pesagem_id)] = current
+        romaneio.dados_captura_json = {**captures, "balanca_ordens": orders}
+        await self.session.flush()
 
     async def solicitar_pesagem_balanca(self, romaneio_id: UUID, dados: SolicitarPesagemBalancaRequest):
         """Solicita pesagem oficial na Balança para este romaneio — módulo
@@ -458,6 +492,7 @@ class RomaneioService(BaseService[RomaneioColheita]):
             "placa": dados.placa,
             "motorista": dados.motorista,
             "numero_romaneio": numero_romaneio,
+            "direcao": "ENTRADA",
             "talhao_nome": ctx_romaneio["talhao_nome"],
             "produto_nome": produto_nome,
             "commodity_nome": commodity_nome,

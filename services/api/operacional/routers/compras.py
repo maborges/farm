@@ -762,7 +762,7 @@ async def solicitar_pesagem_item_balanca(
                 client_tenant_id=tenant_id,
                 external_reference=referencia_externa,
                 correlation_id=correlacao,
-                subject_type="PRODUTO",
+                subject_type=subject_type,
                 estacao_id=req.estacao_id,
                 tipo_pesagem=tipo_pesagem,
                 natureza_operacao="RECEBIMENTO" if tipo_pesagem == "MULTIPLA" else None,

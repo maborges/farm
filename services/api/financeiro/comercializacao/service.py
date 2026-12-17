@@ -81,19 +81,69 @@ class ComercializacaoService:
         return obj
 
     async def registrar_peso_balanca(
-        self, comercializacao_id: uuid.UUID, peso_bruto_kg: float, peso_tara_kg: float
+        self,
+        comercializacao_id: uuid.UUID,
+        peso_bruto_kg: float,
+        peso_tara_kg: float | None,
+        peso_liquido_kg: float | None = None,
+        ordem_pesagem_id: str | None = None,
+        dados_captura: dict | None = None,
     ) -> ComercializacaoCommodity:
         """Peso oficial medido na balança (venda de carga). Só flush — sem commit
         — pode ser chamado de um event subscriber (outbox relay controla a
         transação). Deliberadamente não usa `transicionar_status()`, que comita
         a própria transação e tem efeitos colaterais (receita, notificações)."""
-        com = await self.session.get(ComercializacaoCommodity, comercializacao_id)
+        com = (
+            await self.session.execute(
+                select(ComercializacaoCommodity)
+                .where(
+                    ComercializacaoCommodity.id == comercializacao_id,
+                    ComercializacaoCommodity.tenant_id == self.tenant_id,
+                )
+                .with_for_update()
+            )
+        ).scalar_one_or_none()
         if not com or com.tenant_id != self.tenant_id:
             raise EntityNotFoundError(f"Comercialização {comercializacao_id} não encontrada.")
 
+        extras = dict(com.dados_extras or {})
+        ordens = dict(extras.get("balanca_ordens") or {})
+        ordem_id = str(ordem_pesagem_id) if ordem_pesagem_id else None
+        if ordem_id and ordens.get(ordem_id, {}).get("status") in {"CONCLUIDA", "CANCELADA"}:
+            return com
         com.peso_bruto_kg = peso_bruto_kg
         com.peso_tara_kg = peso_tara_kg
-        com.peso_liquido_kg = peso_bruto_kg - peso_tara_kg
+        com.peso_liquido_kg = peso_liquido_kg if peso_liquido_kg is not None else peso_bruto_kg - (peso_tara_kg or 0.0)
+        if ordem_id:
+            ordens[ordem_id] = {"status": "CONCLUIDA", "dados_captura": dados_captura or {}}
+            extras["balanca_ordens"] = ordens
+            com.dados_extras = extras
+        await self.session.flush()
+        return com
+
+    async def registrar_cancelamento_balanca(
+        self, comercializacao_id: uuid.UUID, ordem_pesagem_id: str, motivo: str | None = None
+    ) -> ComercializacaoCommodity:
+        """Persists cancellation state for a weighing order without changing its physical result."""
+        com = (
+            await self.session.execute(
+                select(ComercializacaoCommodity)
+                .where(
+                    ComercializacaoCommodity.id == comercializacao_id,
+                    ComercializacaoCommodity.tenant_id == self.tenant_id,
+                )
+                .with_for_update()
+            )
+        ).scalar_one_or_none()
+        if not com:
+            raise EntityNotFoundError(f"Comercialização {comercializacao_id} não encontrada.")
+        extras = dict(com.dados_extras or {})
+        ordens = dict(extras.get("balanca_ordens") or {})
+        atual = dict(ordens.get(str(ordem_pesagem_id)) or {})
+        atual.update({"status": "CANCELADA", "motivo": motivo})
+        ordens[str(ordem_pesagem_id)] = atual
+        extras["balanca_ordens"] = ordens
+        com.dados_extras = extras
         await self.session.flush()
         return com
 

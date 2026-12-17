@@ -106,6 +106,7 @@ class ComprasRecebimentoService:
             motivo=motivo,
             observacao=observacao,
             metadata_json=metadata_json,
+            ordem_pesagem_id=(metadata_json or {}).get("ordem_pesagem_id") if tipo_evento == "PESAGEM_VINCULADA" and item_pedido_id else None,
             usuario_id=usuario_id,
             created_at=datetime.now(timezone.utc),
         )
