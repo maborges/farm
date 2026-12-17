@@ -119,6 +119,7 @@ class ItemPedidoCompra(Base):
     preco_real_unitario: Mapped[float | None] = mapped_column(Float, nullable=True)
     # PENDENTE, PARCIAL, COMPLETO, ENCERRADO, CANCELADO
     status_item: Mapped[str] = mapped_column(String(20), default="PENDENTE")
+    prazo_entrega_dias: Mapped[int | None] = mapped_column(Integer, nullable=True)
     requer_pesagem: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     peso_bruto_kg: Mapped[float | None] = mapped_column(Numeric(12, 3), nullable=True)
     peso_tara_kg: Mapped[float | None] = mapped_column(Numeric(12, 3), nullable=True)
@@ -288,6 +289,7 @@ class CotacaoItem(Base):
     quantidade: Mapped[float] = mapped_column(Float, nullable=False)
     valor_unitario: Mapped[float] = mapped_column(Float, nullable=False)
     valor_total: Mapped[float] = mapped_column(Float, nullable=False)
+    prazo_entrega_dias: Mapped[int | None] = mapped_column(Integer, nullable=True)
 
     cotacao: Mapped["CotacaoCompra"] = relationship(back_populates="itens")
 

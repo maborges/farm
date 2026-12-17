@@ -22,7 +22,7 @@ import {
     AlertDialogContent, AlertDialogDescription, AlertDialogFooter,
     AlertDialogHeader, AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { Plus, Trash2, TrendingUp, Package, DollarSign, Wheat, Factory, XCircle, Save, AlertTriangle, ClipboardList, Scale } from "lucide-react";
+import { Plus, Trash2, TrendingUp, Package, DollarSign, Wheat, Factory, XCircle, Save, AlertTriangle, ClipboardList, RefreshCw, Scale } from "lucide-react";
 import { toast } from "sonner";
 
 interface Talhao {
@@ -85,6 +85,7 @@ const createColumns = (
     setDeleteId: any,
     talhaoMap: any,
     solicitarPesagem: any,
+    statusPesagemPorRomaneio: Map<string, string>,
 ): ColumnDef<Romaneio>[] => [
     {
         id: "data_colheita",
@@ -196,8 +197,11 @@ const createColumns = (
         sortable: false,
         filterable: false,
         exportable: false,
-        cell: (id: string, row: Romaneio) => (
-            <div className="flex gap-0 items-center justify-end">
+        cell: (id: string, row: Romaneio) => {
+            const statusPesagem = statusPesagemPorRomaneio.get(id)?.toUpperCase();
+            const reenvioBloqueado = statusPesagem !== undefined && statusPesagem !== "PENDENTE";
+            return (
+              <div className="flex gap-0 items-center justify-end">
                 <Button
                     variant="ghost"
                     size="icon"
@@ -213,10 +217,11 @@ const createColumns = (
                     size="icon"
                     className="size-7 text-blue-600 border-none"
                     onClick={() => solicitarPesagem.mutate(id)}
-                    disabled={solicitarPesagem.isPending}
-                    title="Solicitar pesagem oficial na balança"
+                    disabled={solicitarPesagem.isPending || reenvioBloqueado}
+                    title={reenvioBloqueado ? `Reenvio indisponível: status ${statusPesagem}` : statusPesagem === "PENDENTE" ? "Reenviar solicitação de pesagem" : "Solicitar ou reenviar pesagem oficial"}
+                    aria-label={reenvioBloqueado ? `Reenvio indisponível: status ${statusPesagem}` : statusPesagem === "PENDENTE" ? "Reenviar pesagem" : "Solicitar ou reenviar pesagem"}
                 >
-                    <Scale className="size-3.5" />
+                    {statusPesagem === "PENDENTE" ? <RefreshCw className="size-3.5" /> : <Scale className="size-3.5" />}
                 </Button>
                 <Button
                     variant="ghost"
@@ -226,8 +231,9 @@ const createColumns = (
                 >
                     <Trash2 className="size-3.5" />
                 </Button>
-            </div>
-        ),
+              </div>
+            );
+        },
     },
 ];
 
@@ -235,9 +241,11 @@ export function RomaneiosColheita({ safraId, talhoes, cultura, anoSafra }: Props
     const qc = useQueryClient();
     const [open, setOpen] = useState(false);
     const [deleteId, setDeleteId] = useState<string | null>(null);
+    const [statusPesagemPorRomaneio, setStatusPesagemPorRomaneio] = useState<Map<string, string>>(() => new Map());
 
     const [form, setForm] = useState({
         talhao_id: "",
+        cultivo_id: "",
         data_colheita: new Date().toISOString().slice(0, 10),
         numero_romaneio: "",
         turno: "",
@@ -254,6 +262,11 @@ export function RomaneiosColheita({ safraId, talhoes, cultura, anoSafra }: Props
     const { data: pendentes = [] } = useQuery<ColheitaPendente[]>({
         queryKey: ["romaneios-pendentes", safraId],
         queryFn: () => apiFetch(`/romaneios/pendentes?safra_id=${safraId}`),
+    });
+
+    const { data: cultivos = [] } = useQuery<Array<{ id: string; cultura: string; cultivar_nome?: string | null; commodity_id?: string | null }>>({
+        queryKey: ["safra-cultivos", safraId],
+        queryFn: () => apiFetch(`/safras/${safraId}/cultivos`),
     });
 
     const { data: romaneios = [], isLoading } = useQuery<Romaneio[]>({
@@ -293,12 +306,23 @@ export function RomaneiosColheita({ safraId, talhoes, cultura, anoSafra }: Props
 
     const solicitarPesagem = useMutation({
         mutationFn: (romaneioId: string) =>
-            apiFetch(`/romaneios/${romaneioId}/solicitar-pesagem-balanca`, { method: "POST" }),
-        onSuccess: () => {
-            toast.success("Pesagem solicitada à balança!");
+            apiFetch<{ ordem_pesagem_id: string; status: string }>(`/romaneios/${romaneioId}/solicitar-pesagem-balanca`, {
+                method: "POST",
+                body: JSON.stringify({}),
+            }),
+        onSuccess: (res, romaneioId) => {
+            setStatusPesagemPorRomaneio((anteriores) => new Map(anteriores).set(romaneioId, res.status));
+            toast.success("Solicitação de pesagem enviada à balança!");
             qc.invalidateQueries({ queryKey: ["romaneios", safraId] });
         },
-        onError: (e: any) => toast.error(e?.message ?? "Erro ao solicitar pesagem."),
+        onError: (e: unknown, romaneioId) => {
+            const message = e instanceof Error ? e.message : "Erro ao solicitar pesagem.";
+            const statusAtual = message.match(/Status atual:\s*([A-Z_]+)/i)?.[1]?.toUpperCase();
+            if (statusAtual) {
+                setStatusPesagemPorRomaneio((anteriores) => new Map(anteriores).set(romaneioId, statusAtual));
+            }
+            toast.error(message);
+        },
     });
 
     const processar = useMutation({
@@ -320,6 +344,12 @@ export function RomaneiosColheita({ safraId, talhoes, cultura, anoSafra }: Props
             toast.error("Talhão e peso bruto são obrigatórios.");
             return;
         }
+        if (cultivos.length > 1 && !form.cultivo_id) {
+            toast.error("Selecione a cultura/cultivo.");
+            return;
+        }
+        const cultivoIdEfetivo = form.cultivo_id || (cultivos.length === 1 ? cultivos[0].id : "");
+        const cultivoSelecionado = cultivos.find((c) => c.id === cultivoIdEfetivo);
         const body: Record<string, unknown> = {
             safra_id: safraId,
             talhao_id: form.talhao_id,
@@ -327,6 +357,8 @@ export function RomaneiosColheita({ safraId, talhoes, cultura, anoSafra }: Props
             peso_bruto_kg: parseFloat(form.peso_bruto_kg),
             tara_kg: parseFloat(form.tara_kg || "0"),
         };
+        if (cultivoIdEfetivo) body.cultivo_id = cultivoIdEfetivo;
+        if (cultivoSelecionado?.commodity_id) body.commodity_id = cultivoSelecionado.commodity_id;
         if (form.numero_romaneio) body.numero_romaneio = form.numero_romaneio;
         if (form.turno) body.turno = form.turno;
         if (form.umidade_pct) body.umidade_pct = parseFloat(form.umidade_pct);
@@ -342,6 +374,7 @@ export function RomaneiosColheita({ safraId, talhoes, cultura, anoSafra }: Props
         setTarefaCampoId(pendente?.tarefa_campo_id ?? null);
         setForm({
             talhao_id: pendente?.talhao_id ?? talhoes[0]?.id ?? "",
+            cultivo_id: cultivos.length === 1 ? cultivos[0].id : "",
             data_colheita: pendente?.concluida_em
                 ? pendente.concluida_em.slice(0, 10)
                 : new Date().toISOString().slice(0, 10),
@@ -462,7 +495,7 @@ export function RomaneiosColheita({ safraId, talhoes, cultura, anoSafra }: Props
                 <div className="rounded-sm border border-border/40 bg-surface">
                     <DataTable
                         data={romaneios}
-                        columns={createColumns(processar, setDeleteId, talhaoMap, solicitarPesagem)}
+                        columns={createColumns(processar, setDeleteId, talhaoMap, solicitarPesagem, statusPesagemPorRomaneio)}
                         searchable={true}
                         searchPlaceholder="Buscar por romaneio..."
                         exportable={true}
@@ -523,6 +556,28 @@ export function RomaneiosColheita({ safraId, talhoes, cultura, anoSafra }: Props
                                         </SelectContent>
                                     </Select>
                                 </div>
+                                {cultivos.length > 0 && (
+                                    <div className="col-span-2 sm:col-span-1 space-y-2">
+                                        <Label className="text-sm font-medium">Cultura / Cultivo *</Label>
+                                        <Select
+                                            value={form.cultivo_id || (cultivos.length === 1 ? cultivos[0].id : "none")}
+                                            onValueChange={(value) => setForm(p => ({ ...p, cultivo_id: value === "none" ? "" : value }))}
+                                            disabled={cultivos.length === 1}
+                                        >
+                                            <SelectTrigger className="h-8 rounded-sm">
+                                                <SelectValue placeholder="Selecione a cultura" />
+                                            </SelectTrigger>
+                                            <SelectContent className="rounded-sm">
+                                                <SelectItem value="none">Selecione...</SelectItem>
+                                                {cultivos.map((c) => (
+                                                    <SelectItem key={c.id} value={c.id}>
+                                                        {c.cultivar_nome ? `${c.cultura} (${c.cultivar_nome})` : c.cultura}
+                                                    </SelectItem>
+                                                ))}
+                                            </SelectContent>
+                                        </Select>
+                                    </div>
+                                )}
                                 <div className="space-y-2">
                                     <Label className="text-sm font-medium">Data Colheita *</Label>
                                     <Input type="date" className="h-8 rounded-sm"

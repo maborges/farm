@@ -61,6 +61,10 @@ const buildSchema = (itens: ItemCotavel[]) => z.object({
     incluido: z.boolean(),
     valor_unitario: decimalOptionalSchema,
     quantidade_atendida: decimalOptionalSchema,
+    prazo_entrega_dias: z.preprocess(
+      (v) => (v === "" || v === null || v === undefined ? undefined : Number(v)),
+      z.number().int("Informe dias inteiros").min(0, "Prazo não pode ser negativo").optional(),
+    ),
   })),
 }).superRefine((data, ctx) => {
   if (!data.itens.some((i) => i.incluido && i.valor_unitario && i.valor_unitario > 0)) {
@@ -132,6 +136,7 @@ export function CotacaoMultiItemDialog({ isOpen, onClose, solicitacaoId, itens }
               solicitacao_item_id: i.solicitacao_item_id,
               valor_unitario: i.valor_unitario,
               quantidade_atendida: i.quantidade_atendida,
+              prazo_entrega_dias: i.prazo_entrega_dias,
             })),
         }),
       }),
@@ -332,6 +337,26 @@ export function CotacaoMultiItemDialog({ isOpen, onClose, solicitacaoId, itens }
                                     className={`pl-7 h-8 rounded-sm text-xs font-mono font-medium ${!incluido ? "bg-muted cursor-not-allowed" : ""}`}
                                   />
                                 </div>
+                              </FormControl>
+                              <FormMessage className="text-[10px]" />
+                            </FormItem>
+                          )}
+                        />
+                        <FormField
+                          control={form.control}
+                          name={`itens.${index}.prazo_entrega_dias`}
+                          render={({ field }) => (
+                            <FormItem className="mb-0 w-20 shrink-0 space-y-0">
+                              <FormControl>
+                                <Input
+                                  type="number"
+                                  min={0}
+                                  placeholder="Prazo (d)"
+                                  disabled={!incluido}
+                                  value={field.value ?? ""}
+                                  onChange={(event) => field.onChange(event.target.value)}
+                                  className={`h-8 rounded-sm text-xs font-mono ${!incluido ? "bg-muted cursor-not-allowed" : ""}`}
+                                />
                               </FormControl>
                             </FormItem>
                           )}

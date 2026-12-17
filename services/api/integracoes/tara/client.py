@@ -100,7 +100,36 @@ class TaraClient:
     async def create_order(self, payload: dict[str, Any]) -> Any:
         """Cria ou recupera uma Ordem identificada pelas referências estáveis."""
         key = self.order_idempotency_key(payload)
-        return await self._request("POST", "/v1/orders", json=payload, idempotency_key=key)
+        try:
+            return await self._request("POST", "/v1/orders", json=payload, idempotency_key=key)
+        except TaraApiError as exc:
+            if exc.status_code != 409 or "referência externa já existe" not in exc.detail.lower():
+                raise
+            existing = await self.find_order_by_external_reference(str(payload.get("external_reference") or ""))
+            if existing is None:
+                raise
+            return existing
+
+    async def find_order_by_external_reference(self, external_reference: str) -> dict[str, Any] | None:
+        """Busca ordem existente pela referência, percorrendo páginas do Pondaxis."""
+        cursor: str | None = None
+        seen_cursors: set[str] = set()
+        while True:
+            page = await self.list_orders(limit=100, cursor=cursor)
+            for order in page["items"]:
+                if not isinstance(order, dict):
+                    continue
+                for key in ("order", "data", "item"):
+                    if isinstance(order.get(key), dict):
+                        order = order[key]
+                        break
+                reference = order.get("external_reference") or order.get("referencia_externa")
+                if reference == external_reference:
+                    return order
+            cursor = page["next_cursor"]
+            if not cursor or cursor in seen_cursors:
+                return None
+            seen_cursors.add(cursor)
 
     @staticmethod
     def order_idempotency_key(payload: dict[str, Any]) -> str:

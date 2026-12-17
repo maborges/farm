@@ -6,6 +6,14 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod/v4";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { apiFetch } from "@/lib/api";
+import {
+  type ConfiguracaoPesagemAlvo,
+  type SubjectTypePesagem,
+  type TipoPesagemOrdem,
+  TIPOS_PESAGEM_POR_DIRECAO,
+} from "@/lib/pondaxis";
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
+import { HelpCircle } from "lucide-react";
 import { useAppStore } from "@/lib/stores/app-store";
 import { PageHeader } from "@/components/shared/page-header";
 import { CotacoesRegionaisSection } from "@/components/cadastros/cotacoes-regionais-section";
@@ -165,11 +173,37 @@ export default function CommoditiesPage() {
     queryFn: () => apiFetch<CommodityType[]>("/cadastros/commodities"),
   });
 
+  const [pesagemCfg, setPesagemCfg] = useState<{
+    passa_pela_balanca: boolean;
+    subject_type_padrao: SubjectTypePesagem | null;
+    tipo_pesagem_entrada: TipoPesagemOrdem | null;
+    tipo_pesagem_saida: TipoPesagemOrdem | null;
+    tipo_pesagem_interna: TipoPesagemOrdem | null;
+  }>({
+    passa_pela_balanca: false,
+    subject_type_padrao: null,
+    tipo_pesagem_entrada: null,
+    tipo_pesagem_saida: null,
+    tipo_pesagem_interna: null,
+  });
+
+  const salvarPesagemCommodity = async (commodityId: string) => {
+    try {
+      await apiFetch(`/integracoes/tara/configuracoes-pesagem/COMMODITY/${commodityId}`, {
+        method: "PUT",
+        body: JSON.stringify(pesagemCfg),
+      });
+    } catch {
+      // Não bloqueia o salvamento da commodity se a integração não estiver ativa
+    }
+  };
+
   // ── Mutations ──
   const createMutation = useMutation({
     mutationFn: (d: CommodityFormData) =>
-      apiFetch("/cadastros/commodities", { method: "POST", body: JSON.stringify(d) }),
-    onSuccess: () => {
+      apiFetch<CommodityType>("/cadastros/commodities", { method: "POST", body: JSON.stringify(d) }),
+    onSuccess: async (saved) => {
+      if (saved?.id) await salvarPesagemCommodity(saved.id);
       queryClient.invalidateQueries({ queryKey: ["commodities"] });
       toast.success("Commodity criada com sucesso!");
       setDialog({ open: false, editing: null });
@@ -179,8 +213,9 @@ export default function CommoditiesPage() {
 
   const updateMutation = useMutation({
     mutationFn: ({ id, data }: { id: string; data: CommodityFormData }) =>
-      apiFetch(`/cadastros/commodities/${id}`, { method: "PATCH", body: JSON.stringify(data) }),
-    onSuccess: () => {
+      apiFetch<CommodityType>(`/cadastros/commodities/${id}`, { method: "PATCH", body: JSON.stringify(data) }),
+    onSuccess: async (saved, vars) => {
+      await salvarPesagemCommodity(saved?.id || vars.id);
       queryClient.invalidateQueries({ queryKey: ["commodities"] });
       toast.success("Commodity atualizada!");
       setDialog({ open: false, editing: null });
@@ -206,6 +241,13 @@ export default function CommoditiesPage() {
       umidade_padrao_pct: null, impureza_padrao_pct: null,
       possui_cotacao: false, bolsa_referencia: "", codigo_bolsa: "", ativo: true,
     });
+    setPesagemCfg({
+      passa_pela_balanca: false,
+      subject_type_padrao: null,
+      tipo_pesagem_entrada: null,
+      tipo_pesagem_saida: null,
+      tipo_pesagem_interna: null,
+    });
     setDialog({ open: true, editing: null });
   };
 
@@ -221,6 +263,26 @@ export default function CommoditiesPage() {
       codigo_bolsa: item.codigo_bolsa ?? "",
       ativo: item.ativo ?? true,
     });
+    setPesagemCfg({
+      passa_pela_balanca: false,
+      subject_type_padrao: null,
+      tipo_pesagem_entrada: null,
+      tipo_pesagem_saida: null,
+      tipo_pesagem_interna: null,
+    });
+    if (item.id) {
+      apiFetch<ConfiguracaoPesagemAlvo>(`/integracoes/tara/configuracoes-pesagem/COMMODITY/${item.id}`)
+        .then((cfg) => {
+          setPesagemCfg({
+            passa_pela_balanca: Boolean(cfg.passa_pela_balanca),
+            subject_type_padrao: cfg.subject_type_padrao ?? null,
+            tipo_pesagem_entrada: cfg.tipo_pesagem_entrada ?? null,
+            tipo_pesagem_saida: cfg.tipo_pesagem_saida ?? null,
+            tipo_pesagem_interna: cfg.tipo_pesagem_interna ?? null,
+          });
+        })
+        .catch(() => {});
+    }
     setDialog({ open: true, editing: item });
   };
 
@@ -607,6 +669,166 @@ export default function CommoditiesPage() {
                     />
                   </div>
                 )}
+
+                <div className="space-y-2 pt-2">
+                  <div className="flex items-center gap-2 rounded-sm border p-2.5">
+                    <input
+                      id="commodity-passa-balanca"
+                      type="checkbox"
+                      className="h-4 w-4 rounded-sm border"
+                      checked={pesagemCfg.passa_pela_balanca}
+                      onChange={(e) =>
+                        setPesagemCfg((prev) => ({ ...prev, passa_pela_balanca: e.target.checked }))
+                      }
+                    />
+                    <label htmlFor="commodity-passa-balanca" className="text-xs font-medium cursor-pointer">
+                      Passa pela balança (Pondaxis)
+                    </label>
+                  </div>
+
+                  {pesagemCfg.passa_pela_balanca && (
+                    <TooltipProvider>
+                      <div className="grid gap-2 sm:grid-cols-2 rounded-sm border bg-muted/20 p-2.5">
+                        <div className="space-y-1">
+                          <div className="flex items-center gap-1">
+                            <span className="text-[11px] font-medium">Sujeito de pesagem padrão</span>
+                            <Tooltip>
+                              <TooltipTrigger asChild>
+                                <button type="button" tabIndex={-1} className="inline-flex items-center text-muted-foreground hover:text-foreground focus:outline-none" aria-label="Ajuda sobre Sujeito de pesagem padrão">
+                                  <HelpCircle className="h-3.5 w-3.5" />
+                                </button>
+                              </TooltipTrigger>
+                              <TooltipContent side="top" className="max-w-xs text-xs">
+                                Define como a commodity costuma ser pesada: Veículo (balança rodoviária), Produto (estoque/plataforma) ou Volume/Sacaria.
+                              </TooltipContent>
+                            </Tooltip>
+                          </div>
+                          <Select
+                            value={pesagemCfg.subject_type_padrao ?? "PADRAO"}
+                            onValueChange={(v) =>
+                              setPesagemCfg((prev) => ({
+                                ...prev,
+                                subject_type_padrao: v === "PADRAO" ? null : (v as SubjectTypePesagem),
+                              }))
+                            }
+                          >
+                            <SelectTrigger className="h-8 text-xs rounded-sm">
+                              <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent>
+                              <SelectItem value="PADRAO" className="text-xs">Veículo / Rodoviária (padrão)</SelectItem>
+                              <SelectItem value="VEICULO" className="text-xs">Veículo (Rodoviária)</SelectItem>
+                              <SelectItem value="PRODUTO" className="text-xs">Produto (Estoque)</SelectItem>
+                              <SelectItem value="VOLUME" className="text-xs">Volume / Sacaria</SelectItem>
+                            </SelectContent>
+                          </Select>
+                        </div>
+                        <div className="space-y-1">
+                          <div className="flex items-center gap-1">
+                            <span className="text-[11px] font-medium">Pesagem na Entrada</span>
+                            <Tooltip>
+                              <TooltipTrigger asChild>
+                                <button type="button" tabIndex={-1} className="inline-flex items-center text-muted-foreground hover:text-foreground focus:outline-none" aria-label="Ajuda sobre Pesagem na Entrada">
+                                  <HelpCircle className="h-3.5 w-3.5" />
+                                </button>
+                              </TooltipTrigger>
+                              <TooltipContent side="top" className="max-w-xs text-xs">
+                                Tipo de pesagem padrão em romaneios e entradas (ex.: Única, Dupla entrada/descarga, Múltipla). Se não informado, assume Pesagem Única.
+                              </TooltipContent>
+                            </Tooltip>
+                          </div>
+                          <Select
+                            value={pesagemCfg.tipo_pesagem_entrada ?? "UNICA_DEFAULT"}
+                            onValueChange={(v) =>
+                              setPesagemCfg((prev) => ({
+                                ...prev,
+                                tipo_pesagem_entrada: v === "UNICA_DEFAULT" ? null : (v as TipoPesagemOrdem),
+                              }))
+                            }
+                          >
+                            <SelectTrigger className="h-8 text-xs rounded-sm">
+                              <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent>
+                              <SelectItem value="UNICA_DEFAULT" className="text-xs">Pesagem única (padrão)</SelectItem>
+                              {TIPOS_PESAGEM_POR_DIRECAO.ENTRADA.map((t) => (
+                                <SelectItem key={t.value} value={t.value} className="text-xs">{t.label}</SelectItem>
+                              ))}
+                            </SelectContent>
+                          </Select>
+                        </div>
+                        <div className="space-y-1">
+                          <div className="flex items-center gap-1">
+                            <span className="text-[11px] font-medium">Pesagem na Saída</span>
+                            <Tooltip>
+                              <TooltipTrigger asChild>
+                                <button type="button" tabIndex={-1} className="inline-flex items-center text-muted-foreground hover:text-foreground focus:outline-none" aria-label="Ajuda sobre Pesagem na Saída">
+                                  <HelpCircle className="h-3.5 w-3.5" />
+                                </button>
+                              </TooltipTrigger>
+                              <TooltipContent side="top" className="max-w-xs text-xs">
+                                Tipo de pesagem padrão em comercializações e expedições (ex.: Única, Dupla saída/carregamento, Múltipla). Se não informado, assume Pesagem Única.
+                              </TooltipContent>
+                            </Tooltip>
+                          </div>
+                          <Select
+                            value={pesagemCfg.tipo_pesagem_saida ?? "UNICA_DEFAULT"}
+                            onValueChange={(v) =>
+                              setPesagemCfg((prev) => ({
+                                ...prev,
+                                tipo_pesagem_saida: v === "UNICA_DEFAULT" ? null : (v as TipoPesagemOrdem),
+                              }))
+                            }
+                          >
+                            <SelectTrigger className="h-8 text-xs rounded-sm">
+                              <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent>
+                              <SelectItem value="UNICA_DEFAULT" className="text-xs">Pesagem única (padrão)</SelectItem>
+                              {TIPOS_PESAGEM_POR_DIRECAO.SAIDA.map((t) => (
+                                <SelectItem key={t.value} value={t.value} className="text-xs">{t.label}</SelectItem>
+                              ))}
+                            </SelectContent>
+                          </Select>
+                        </div>
+                        <div className="space-y-1">
+                          <div className="flex items-center gap-1">
+                            <span className="text-[11px] font-medium">Pesagem Interna</span>
+                            <Tooltip>
+                              <TooltipTrigger asChild>
+                                <button type="button" tabIndex={-1} className="inline-flex items-center text-muted-foreground hover:text-foreground focus:outline-none" aria-label="Ajuda sobre Pesagem Interna">
+                                  <HelpCircle className="h-3.5 w-3.5" />
+                                </button>
+                              </TooltipTrigger>
+                              <TooltipContent side="top" className="max-w-xs text-xs">
+                                Tipo de pesagem padrão em transferências internas. Se não informado, assume Pesagem Única.
+                              </TooltipContent>
+                            </Tooltip>
+                          </div>
+                          <Select
+                            value={pesagemCfg.tipo_pesagem_interna ?? "UNICA_DEFAULT"}
+                            onValueChange={(v) =>
+                              setPesagemCfg((prev) => ({
+                                ...prev,
+                                tipo_pesagem_interna: v === "UNICA_DEFAULT" ? null : (v as TipoPesagemOrdem),
+                              }))
+                            }
+                          >
+                            <SelectTrigger className="h-8 text-xs rounded-sm">
+                              <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent>
+                              <SelectItem value="UNICA_DEFAULT" className="text-xs">Pesagem única (padrão)</SelectItem>
+                              {TIPOS_PESAGEM_POR_DIRECAO.INTERNA.map((t) => (
+                                <SelectItem key={t.value} value={t.value} className="text-xs">{t.label}</SelectItem>
+                              ))}
+                            </SelectContent>
+                          </Select>
+                        </div>
+                      </div>
+                    </TooltipProvider>
+                  )}
+                </div>
 
               </DialogBody>
 

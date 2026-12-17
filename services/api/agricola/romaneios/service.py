@@ -14,6 +14,71 @@ from agricola.romaneios.schemas import (
 )
 from agricola.qualidade_resolver import resolver_qualidade_efetiva
 
+async def resolver_contexto_romaneio(
+    session: AsyncSession,
+    tenant_id: UUID,
+    romaneio: RomaneioColheita,
+) -> dict:
+    """Resolve safra, cultivo, commodity e descrição para contexto de ordem de pesagem."""
+    from core.cadastros.commodities.models import Commodity
+    from core.cadastros.propriedades.models import AreaRural
+    from agricola.cultivos.models import Cultivo, CultivoArea
+    from agricola.safras.models import Safra
+
+    safra = await session.get(Safra, romaneio.safra_id) if romaneio.safra_id else None
+    safra_nome = safra.ano_safra if safra else None
+    talhao = await session.get(AreaRural, romaneio.talhao_id) if romaneio.talhao_id else None
+    talhao_nome = talhao.nome if talhao else None
+
+    cultivo = await session.get(Cultivo, romaneio.cultivo_id) if romaneio.cultivo_id else None
+    if cultivo is None and romaneio.safra_id and romaneio.talhao_id:
+        stmt_cultivo = (
+            select(Cultivo)
+            .join(CultivoArea, CultivoArea.cultivo_id == Cultivo.id)
+            .where(
+                Cultivo.tenant_id == tenant_id,
+                Cultivo.safra_id == romaneio.safra_id,
+                CultivoArea.area_id == romaneio.talhao_id,
+            )
+            .limit(1)
+        )
+        cultivo = (await session.execute(stmt_cultivo)).scalar_one_or_none()
+
+    commodity_id = romaneio.commodity_id or (cultivo.commodity_id if cultivo else None)
+    commodity = await session.get(Commodity, commodity_id) if commodity_id else None
+
+    commodity_nome = (
+        commodity.nome
+        if commodity
+        else (
+            (cultivo.cultura if cultivo and cultivo.cultura else None)
+            or (safra.cultura if safra and safra.cultura else None)
+        )
+    )
+    produto_nome = (commodity.descricao or commodity.nome) if commodity else commodity_nome
+    commodity_codigo = commodity.codigo if commodity else None
+
+    partes_descricao = [
+        f"Romaneio {romaneio.numero_romaneio}" if romaneio.numero_romaneio else "Romaneio de Colheita"
+    ]
+    if safra_nome:
+        partes_descricao.append(f"Safra {safra_nome}")
+    if commodity_nome or produto_nome:
+        partes_descricao.append(commodity_nome or produto_nome)
+
+    return {
+        "descricao": " · ".join(partes_descricao),
+        "numero_romaneio": romaneio.numero_romaneio,
+        "safra_nome": safra_nome,
+        "talhao_nome": talhao_nome,
+        "commodity_nome": commodity_nome,
+        "commodity_codigo": commodity_codigo,
+        "produto_nome": produto_nome,
+        "commodity": commodity,
+        "commodity_id": commodity_id,
+    }
+
+
 class RomaneioService(BaseService[RomaneioColheita]):
     def __init__(self, session: AsyncSession, tenant_id: UUID):
         super().__init__(RomaneioColheita, session, tenant_id)
@@ -118,8 +183,13 @@ class RomaneioService(BaseService[RomaneioColheita]):
             raise EntityNotFoundError(f"Safra {dados.safra_id} não encontrada.")
         params = await self._params_da_safra(safra_obj)
 
-        # Deriva commodity_id da safra (se não informado) — Safra não tem mais
-        # commodity_id próprio (campo migrou para Cultivo); getattr evita AttributeError.
+        # Deriva commodity_id do cultivo (se informado) ou da safra (se não informado)
+        if dados.cultivo_id and not dados_dict.get("commodity_id"):
+            from agricola.cultivos.models import Cultivo as CultivoModel
+            cultivo_obj = await self.session.get(CultivoModel, dados.cultivo_id)
+            if cultivo_obj is not None and cultivo_obj.tenant_id == self.tenant_id and cultivo_obj.commodity_id:
+                dados_dict["commodity_id"] = cultivo_obj.commodity_id
+
         safra_commodity_id = getattr(safra_obj, "commodity_id", None) if safra_obj else None
         if safra_commodity_id:
             dados_dict.setdefault("commodity_id", safra_commodity_id)
@@ -344,51 +414,98 @@ class RomaneioService(BaseService[RomaneioColheita]):
         a estação concluir, `agricola.romaneios.event_subscriber` atualiza
         peso_bruto_kg/tara_kg deste romaneio a partir do evento publicado."""
         romaneio = await self.get_or_fail(romaneio_id)
+        romaneio_id_ref = romaneio.id
+        ctx_romaneio = await resolver_contexto_romaneio(self.session, self.tenant_id, romaneio)
+        commodity_id = ctx_romaneio["commodity_id"]
+        commodity = ctx_romaneio["commodity"]
+        numero_romaneio = ctx_romaneio["numero_romaneio"]
+        safra_nome = ctx_romaneio["safra_nome"]
+        produto_nome = ctx_romaneio["produto_nome"]
+        commodity_nome = ctx_romaneio["commodity_nome"]
+        commodity_codigo = ctx_romaneio["commodity_codigo"]
+        descricao_ordem = ctx_romaneio["descricao"]
 
         from integracoes.tara.configuracao_pesagem_service import resolver_configuracao_pesagem
         from integracoes.tara.grupos_captura_service import resolver_campos_captura_para_commodities
         from integracoes.tara.schemas import TaraOrderCreate
         from integracoes.tara.service import resolve_client
+        from integracoes.tara.client import TaraApiError
         from integracoes.tara.product_context import product_reference
-        from core.cadastros.commodities.models import Commodity
+        from integracoes.tara.product_context import merge_order_context
 
         cfg = await resolver_configuracao_pesagem(
-            self.session, self.tenant_id, "COMMODITY", romaneio.commodity_id, "ENTRADA"
+            self.session, self.tenant_id, "COMMODITY", commodity_id, "ENTRADA"
         )
         tipo_pesagem = dados.tipo_pesagem or cfg["tipo_pesagem"]
         campos_captura = (
             await resolver_campos_captura_para_commodities(
                 self.session,
                 self.tenant_id,
-                [romaneio.commodity_id],
+                [commodity_id],
                 direcao="ENTRADA",
                 tipo_pesagem=tipo_pesagem,
             )
-            if romaneio.commodity_id
+            if commodity_id
             else []
         )
-        commodity = await self.session.get(Commodity, romaneio.commodity_id) if romaneio.commodity_id else None
+        product_context = (
+            product_reference(commodity.id, commodity.codigo, commodity.descricao or commodity.nome)
+            if commodity
+            else {}
+        )
+        contexto_ordem = {
+            "descricao": descricao_ordem,
+            "placa": dados.placa,
+            "motorista": dados.motorista,
+            "numero_romaneio": numero_romaneio,
+            "talhao_nome": ctx_romaneio["talhao_nome"],
+            "produto_nome": produto_nome,
+            "commodity_nome": commodity_nome,
+            "commodity_codigo": commodity_codigo,
+            "safra_nome": safra_nome,
+            **product_context,
+            **({"campos_captura": campos_captura} if campos_captura else {}),
+        }
 
-        ordem = await (await resolve_client(self.session, str(self.tenant_id))).create_order(
+        client = await resolve_client(self.session, str(self.tenant_id))
+        external_reference = f"agricola:romaneio:{romaneio_id_ref}"
+        ordem_existente = await client.find_order_by_external_reference(external_reference)
+        if ordem_existente is not None:
+            status_existente = self._status_ordem_balanca(ordem_existente)
+            if status_existente != "PENDENTE":
+                raise TaraApiError(
+                    409,
+                    "O reenvio só é permitido quando a solicitação estiver PENDENTE. "
+                    f"Status atual: {status_existente or 'desconhecido'}.",
+                )
+            return await client.update_order(
+                str(ordem_existente["id"]),
+                {"contexto": merge_order_context(ordem_existente.get("contexto"), contexto_ordem)},
+            )
+
+        ordem = await client.create_order(
             TaraOrderCreate(
                 client_system="deepfarms",
                 client_tenant_id=str(self.tenant_id),
-                external_reference=f"agricola:romaneio:{romaneio.id}",
-                correlation_id=f"romaneio-pesagem:{romaneio.id}",
+                external_reference=external_reference,
+                correlation_id=f"romaneio-pesagem:{romaneio_id_ref}",
                 subject_type=dados.subject_type,
                 tipo_pesagem=tipo_pesagem,
                 natureza_operacao="RECEBIMENTO" if tipo_pesagem == "MULTIPLA" else None,
                 modalidade="MULTIPLA" if tipo_pesagem == "MULTIPLA" else None,
-                contexto={
-                    "placa": dados.placa,
-                    "motorista": dados.motorista,
-                    "numero_romaneio": romaneio.numero_romaneio,
-                    **(product_reference(commodity.id, commodity.codigo, commodity.descricao or commodity.nome) if commodity else {}),
-                    **({"campos_captura": campos_captura} if campos_captura else {}),
-                },
+                contexto=contexto_ordem,
             ).model_dump(mode="json", exclude_none=True),
         )
         return ordem
+
+    @staticmethod
+    def _status_ordem_balanca(ordem: dict) -> str:
+        """Extrai o status da ordem em respostas diretas ou envelopadas."""
+        for chave in ("order", "data", "item"):
+            if isinstance(ordem.get(chave), dict):
+                ordem = ordem[chave]
+                break
+        return str(ordem.get("status") or "").strip().upper()
 
     async def listar_pendentes_de_romaneio(self, safra_id: UUID | None = None) -> list[ColheitaPendenteRomaneio]:
         """Tarefas de campo de colheita já concluídas que ainda não têm

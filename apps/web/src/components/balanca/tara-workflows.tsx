@@ -443,12 +443,15 @@ export function TaraOrders() {
                       {row.natureza_operacao ? ` · ${row.natureza_operacao}` : ""}
                       {row.contexto?.produto_codigo ? ` · Produto: ${row.contexto.produto_codigo}` : ""}
                       {row.contexto?.lote_codigo ? ` · Lote: ${row.contexto.lote_codigo}` : ""}
+                      {row.contexto?.safra_nome ? ` · Safra: ${row.contexto.safra_nome}` : ""}
+                      {row.contexto?.talhao_nome ? ` · Talhão: ${row.contexto.talhao_nome}` : ""}
+                      {(row.external_reference || row.referencia_externa || "").startsWith("agricola:romaneio:") && (row.contexto?.commodity_nome || row.contexto?.produto_nome)
+                        ? ` · Commodity: ${row.contexto.commodity_nome || row.contexto.produto_nome}${row.contexto.commodity_codigo ? ` (${row.contexto.commodity_codigo})` : ""}`
+                        : ""}
                       {` · ${formatDateTime(row.created_at)}`}
                     </p>
                     <p className="text-xs text-muted-foreground">
                       Processo gerador: {formatPondaxisOrderOrigin(row)}
-                      {row.contexto?.pedido_numero ? ` · Código do pedido ${row.contexto.pedido_numero}` : ""}
-                      {row.contexto?.fornecedor_nome ? ` · ${row.contexto.fornecedor_nome}` : ""}
                     </p>
                   </div>
                   <div className="flex items-center gap-2">

@@ -11,7 +11,8 @@ import {
   TIPOS_PESAGEM_POR_DIRECAO,
 } from "@/lib/pondaxis";
 import { toast } from "sonner";
-import { Package, Plus, Pencil, XCircle, Save, Copy, Trash2 } from "lucide-react";
+import { Package, Plus, Pencil, XCircle, Save, Copy, Trash2, HelpCircle } from "lucide-react";
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
   AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
@@ -740,100 +741,6 @@ export function ProdutosClient({
                         </FormItem>
                       )}
                     />
-
-
-                {watchedForm.passa_pela_balanca && (
-                  <div className="grid gap-2 sm:grid-cols-2 rounded-sm border bg-muted/20 p-2.5">
-                    <div className="space-y-1">
-                      <span className="text-[11px] font-medium">Sujeito de pesagem padrão</span>
-                      <Select
-                        value={pesagemCfg.subject_type_padrao ?? "PADRAO"}
-                        onValueChange={(v) =>
-                          setPesagemCfg((prev) => ({
-                            ...prev,
-                            subject_type_padrao: v === "PADRAO" ? null : (v as SubjectTypePesagem),
-                          }))
-                        }
-                      >
-                        <SelectTrigger className="h-8 text-xs rounded-sm">
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="PADRAO" className="text-xs">Produto / Estoque (padrão)</SelectItem>
-                          <SelectItem value="VEICULO" className="text-xs">Veículo (Rodoviária)</SelectItem>
-                          <SelectItem value="PRODUTO" className="text-xs">Produto (Estoque)</SelectItem>
-                          <SelectItem value="VOLUME" className="text-xs">Volume / Sacaria</SelectItem>
-                        </SelectContent>
-                      </Select>
-                    </div>
-                    <div className="space-y-1">
-                      <span className="text-[11px] font-medium">Pesagem na Entrada</span>
-                      <Select
-                        value={pesagemCfg.tipo_pesagem_entrada ?? "UNICA_DEFAULT"}
-                        onValueChange={(v) =>
-                          setPesagemCfg((prev) => ({
-                            ...prev,
-                            tipo_pesagem_entrada: v === "UNICA_DEFAULT" ? null : (v as TipoPesagemOrdem),
-                          }))
-                        }
-                      >
-                        <SelectTrigger className="h-8 text-xs rounded-sm">
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="UNICA_DEFAULT" className="text-xs">Pesagem única (padrão)</SelectItem>
-                          {TIPOS_PESAGEM_POR_DIRECAO.ENTRADA.map((t) => (
-                            <SelectItem key={t.value} value={t.value} className="text-xs">{t.label}</SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                    </div>
-                    <div className="space-y-1">
-                      <span className="text-[11px] font-medium">Pesagem na Saída</span>
-                      <Select
-                        value={pesagemCfg.tipo_pesagem_saida ?? "UNICA_DEFAULT"}
-                        onValueChange={(v) =>
-                          setPesagemCfg((prev) => ({
-                            ...prev,
-                            tipo_pesagem_saida: v === "UNICA_DEFAULT" ? null : (v as TipoPesagemOrdem),
-                          }))
-                        }
-                      >
-                        <SelectTrigger className="h-8 text-xs rounded-sm">
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="UNICA_DEFAULT" className="text-xs">Pesagem única (padrão)</SelectItem>
-                          {TIPOS_PESAGEM_POR_DIRECAO.SAIDA.map((t) => (
-                            <SelectItem key={t.value} value={t.value} className="text-xs">{t.label}</SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                    </div>
-                    <div className="space-y-1">
-                      <span className="text-[11px] font-medium">Pesagem Interna</span>
-                      <Select
-                        value={pesagemCfg.tipo_pesagem_interna ?? "UNICA_DEFAULT"}
-                        onValueChange={(v) =>
-                          setPesagemCfg((prev) => ({
-                            ...prev,
-                            tipo_pesagem_interna: v === "UNICA_DEFAULT" ? null : (v as TipoPesagemOrdem),
-                          }))
-                        }
-                      >
-                        <SelectTrigger className="h-8 text-xs rounded-sm">
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="UNICA_DEFAULT" className="text-xs">Pesagem única (padrão)</SelectItem>
-                          {TIPOS_PESAGEM_POR_DIRECAO.INTERNA.map((t) => (
-                            <SelectItem key={t.value} value={t.value} className="text-xs">{t.label}</SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                    </div>
-                  </div>
-                )}
                   </div>
                   <FormField
                     control={formMethods.control}
@@ -862,100 +769,6 @@ export function ProdutosClient({
                       </FormItem>
                     )}
                   />
-
-
-                {watchedForm.passa_pela_balanca && (
-                  <div className="grid gap-2 sm:grid-cols-2 rounded-sm border bg-muted/20 p-2.5">
-                    <div className="space-y-1">
-                      <span className="text-[11px] font-medium">Sujeito de pesagem padrão</span>
-                      <Select
-                        value={pesagemCfg.subject_type_padrao ?? "PADRAO"}
-                        onValueChange={(v) =>
-                          setPesagemCfg((prev) => ({
-                            ...prev,
-                            subject_type_padrao: v === "PADRAO" ? null : (v as SubjectTypePesagem),
-                          }))
-                        }
-                      >
-                        <SelectTrigger className="h-8 text-xs rounded-sm">
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="PADRAO" className="text-xs">Produto / Estoque (padrão)</SelectItem>
-                          <SelectItem value="VEICULO" className="text-xs">Veículo (Rodoviária)</SelectItem>
-                          <SelectItem value="PRODUTO" className="text-xs">Produto (Estoque)</SelectItem>
-                          <SelectItem value="VOLUME" className="text-xs">Volume / Sacaria</SelectItem>
-                        </SelectContent>
-                      </Select>
-                    </div>
-                    <div className="space-y-1">
-                      <span className="text-[11px] font-medium">Pesagem na Entrada</span>
-                      <Select
-                        value={pesagemCfg.tipo_pesagem_entrada ?? "UNICA_DEFAULT"}
-                        onValueChange={(v) =>
-                          setPesagemCfg((prev) => ({
-                            ...prev,
-                            tipo_pesagem_entrada: v === "UNICA_DEFAULT" ? null : (v as TipoPesagemOrdem),
-                          }))
-                        }
-                      >
-                        <SelectTrigger className="h-8 text-xs rounded-sm">
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="UNICA_DEFAULT" className="text-xs">Pesagem única (padrão)</SelectItem>
-                          {TIPOS_PESAGEM_POR_DIRECAO.ENTRADA.map((t) => (
-                            <SelectItem key={t.value} value={t.value} className="text-xs">{t.label}</SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                    </div>
-                    <div className="space-y-1">
-                      <span className="text-[11px] font-medium">Pesagem na Saída</span>
-                      <Select
-                        value={pesagemCfg.tipo_pesagem_saida ?? "UNICA_DEFAULT"}
-                        onValueChange={(v) =>
-                          setPesagemCfg((prev) => ({
-                            ...prev,
-                            tipo_pesagem_saida: v === "UNICA_DEFAULT" ? null : (v as TipoPesagemOrdem),
-                          }))
-                        }
-                      >
-                        <SelectTrigger className="h-8 text-xs rounded-sm">
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="UNICA_DEFAULT" className="text-xs">Pesagem única (padrão)</SelectItem>
-                          {TIPOS_PESAGEM_POR_DIRECAO.SAIDA.map((t) => (
-                            <SelectItem key={t.value} value={t.value} className="text-xs">{t.label}</SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                    </div>
-                    <div className="space-y-1">
-                      <span className="text-[11px] font-medium">Pesagem Interna</span>
-                      <Select
-                        value={pesagemCfg.tipo_pesagem_interna ?? "UNICA_DEFAULT"}
-                        onValueChange={(v) =>
-                          setPesagemCfg((prev) => ({
-                            ...prev,
-                            tipo_pesagem_interna: v === "UNICA_DEFAULT" ? null : (v as TipoPesagemOrdem),
-                          }))
-                        }
-                      >
-                        <SelectTrigger className="h-8 text-xs rounded-sm">
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="UNICA_DEFAULT" className="text-xs">Pesagem única (padrão)</SelectItem>
-                          {TIPOS_PESAGEM_POR_DIRECAO.INTERNA.map((t) => (
-                            <SelectItem key={t.value} value={t.value} className="text-xs">{t.label}</SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                    </div>
-                  </div>
-                )}
                   {!watchedForm.categoria_id || isCategoriaAgricola(watchedForm.categoria_id, categorias) ? (
                     <FormField
                       control={formMethods.control}
@@ -970,100 +783,6 @@ export function ProdutosClient({
                         </FormItem>
                       )}
                     />
-
-
-                {watchedForm.passa_pela_balanca && (
-                  <div className="grid gap-2 sm:grid-cols-2 rounded-sm border bg-muted/20 p-2.5">
-                    <div className="space-y-1">
-                      <span className="text-[11px] font-medium">Sujeito de pesagem padrão</span>
-                      <Select
-                        value={pesagemCfg.subject_type_padrao ?? "PADRAO"}
-                        onValueChange={(v) =>
-                          setPesagemCfg((prev) => ({
-                            ...prev,
-                            subject_type_padrao: v === "PADRAO" ? null : (v as SubjectTypePesagem),
-                          }))
-                        }
-                      >
-                        <SelectTrigger className="h-8 text-xs rounded-sm">
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="PADRAO" className="text-xs">Produto / Estoque (padrão)</SelectItem>
-                          <SelectItem value="VEICULO" className="text-xs">Veículo (Rodoviária)</SelectItem>
-                          <SelectItem value="PRODUTO" className="text-xs">Produto (Estoque)</SelectItem>
-                          <SelectItem value="VOLUME" className="text-xs">Volume / Sacaria</SelectItem>
-                        </SelectContent>
-                      </Select>
-                    </div>
-                    <div className="space-y-1">
-                      <span className="text-[11px] font-medium">Pesagem na Entrada</span>
-                      <Select
-                        value={pesagemCfg.tipo_pesagem_entrada ?? "UNICA_DEFAULT"}
-                        onValueChange={(v) =>
-                          setPesagemCfg((prev) => ({
-                            ...prev,
-                            tipo_pesagem_entrada: v === "UNICA_DEFAULT" ? null : (v as TipoPesagemOrdem),
-                          }))
-                        }
-                      >
-                        <SelectTrigger className="h-8 text-xs rounded-sm">
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="UNICA_DEFAULT" className="text-xs">Pesagem única (padrão)</SelectItem>
-                          {TIPOS_PESAGEM_POR_DIRECAO.ENTRADA.map((t) => (
-                            <SelectItem key={t.value} value={t.value} className="text-xs">{t.label}</SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                    </div>
-                    <div className="space-y-1">
-                      <span className="text-[11px] font-medium">Pesagem na Saída</span>
-                      <Select
-                        value={pesagemCfg.tipo_pesagem_saida ?? "UNICA_DEFAULT"}
-                        onValueChange={(v) =>
-                          setPesagemCfg((prev) => ({
-                            ...prev,
-                            tipo_pesagem_saida: v === "UNICA_DEFAULT" ? null : (v as TipoPesagemOrdem),
-                          }))
-                        }
-                      >
-                        <SelectTrigger className="h-8 text-xs rounded-sm">
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="UNICA_DEFAULT" className="text-xs">Pesagem única (padrão)</SelectItem>
-                          {TIPOS_PESAGEM_POR_DIRECAO.SAIDA.map((t) => (
-                            <SelectItem key={t.value} value={t.value} className="text-xs">{t.label}</SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                    </div>
-                    <div className="space-y-1">
-                      <span className="text-[11px] font-medium">Pesagem Interna</span>
-                      <Select
-                        value={pesagemCfg.tipo_pesagem_interna ?? "UNICA_DEFAULT"}
-                        onValueChange={(v) =>
-                          setPesagemCfg((prev) => ({
-                            ...prev,
-                            tipo_pesagem_interna: v === "UNICA_DEFAULT" ? null : (v as TipoPesagemOrdem),
-                          }))
-                        }
-                      >
-                        <SelectTrigger className="h-8 text-xs rounded-sm">
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="UNICA_DEFAULT" className="text-xs">Pesagem única (padrão)</SelectItem>
-                          {TIPOS_PESAGEM_POR_DIRECAO.INTERNA.map((t) => (
-                            <SelectItem key={t.value} value={t.value} className="text-xs">{t.label}</SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                    </div>
-                  </div>
-                )}
                   ) : (
                     <FormField
                       control={formMethods.control}
@@ -1078,100 +797,6 @@ export function ProdutosClient({
                         </FormItem>
                       )}
                     />
-
-
-                {watchedForm.passa_pela_balanca && (
-                  <div className="grid gap-2 sm:grid-cols-2 rounded-sm border bg-muted/20 p-2.5">
-                    <div className="space-y-1">
-                      <span className="text-[11px] font-medium">Sujeito de pesagem padrão</span>
-                      <Select
-                        value={pesagemCfg.subject_type_padrao ?? "PADRAO"}
-                        onValueChange={(v) =>
-                          setPesagemCfg((prev) => ({
-                            ...prev,
-                            subject_type_padrao: v === "PADRAO" ? null : (v as SubjectTypePesagem),
-                          }))
-                        }
-                      >
-                        <SelectTrigger className="h-8 text-xs rounded-sm">
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="PADRAO" className="text-xs">Produto / Estoque (padrão)</SelectItem>
-                          <SelectItem value="VEICULO" className="text-xs">Veículo (Rodoviária)</SelectItem>
-                          <SelectItem value="PRODUTO" className="text-xs">Produto (Estoque)</SelectItem>
-                          <SelectItem value="VOLUME" className="text-xs">Volume / Sacaria</SelectItem>
-                        </SelectContent>
-                      </Select>
-                    </div>
-                    <div className="space-y-1">
-                      <span className="text-[11px] font-medium">Pesagem na Entrada</span>
-                      <Select
-                        value={pesagemCfg.tipo_pesagem_entrada ?? "UNICA_DEFAULT"}
-                        onValueChange={(v) =>
-                          setPesagemCfg((prev) => ({
-                            ...prev,
-                            tipo_pesagem_entrada: v === "UNICA_DEFAULT" ? null : (v as TipoPesagemOrdem),
-                          }))
-                        }
-                      >
-                        <SelectTrigger className="h-8 text-xs rounded-sm">
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="UNICA_DEFAULT" className="text-xs">Pesagem única (padrão)</SelectItem>
-                          {TIPOS_PESAGEM_POR_DIRECAO.ENTRADA.map((t) => (
-                            <SelectItem key={t.value} value={t.value} className="text-xs">{t.label}</SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                    </div>
-                    <div className="space-y-1">
-                      <span className="text-[11px] font-medium">Pesagem na Saída</span>
-                      <Select
-                        value={pesagemCfg.tipo_pesagem_saida ?? "UNICA_DEFAULT"}
-                        onValueChange={(v) =>
-                          setPesagemCfg((prev) => ({
-                            ...prev,
-                            tipo_pesagem_saida: v === "UNICA_DEFAULT" ? null : (v as TipoPesagemOrdem),
-                          }))
-                        }
-                      >
-                        <SelectTrigger className="h-8 text-xs rounded-sm">
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="UNICA_DEFAULT" className="text-xs">Pesagem única (padrão)</SelectItem>
-                          {TIPOS_PESAGEM_POR_DIRECAO.SAIDA.map((t) => (
-                            <SelectItem key={t.value} value={t.value} className="text-xs">{t.label}</SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                    </div>
-                    <div className="space-y-1">
-                      <span className="text-[11px] font-medium">Pesagem Interna</span>
-                      <Select
-                        value={pesagemCfg.tipo_pesagem_interna ?? "UNICA_DEFAULT"}
-                        onValueChange={(v) =>
-                          setPesagemCfg((prev) => ({
-                            ...prev,
-                            tipo_pesagem_interna: v === "UNICA_DEFAULT" ? null : (v as TipoPesagemOrdem),
-                          }))
-                        }
-                      >
-                        <SelectTrigger className="h-8 text-xs rounded-sm">
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="UNICA_DEFAULT" className="text-xs">Pesagem única (padrão)</SelectItem>
-                          {TIPOS_PESAGEM_POR_DIRECAO.INTERNA.map((t) => (
-                            <SelectItem key={t.value} value={t.value} className="text-xs">{t.label}</SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                    </div>
-                  </div>
-                )}
                   )}
                 </div>
 
@@ -1188,100 +813,6 @@ export function ProdutosClient({
                     </FormItem>
                   )}
                 />
-
-
-                {watchedForm.passa_pela_balanca && (
-                  <div className="grid gap-2 sm:grid-cols-2 rounded-sm border bg-muted/20 p-2.5">
-                    <div className="space-y-1">
-                      <span className="text-[11px] font-medium">Sujeito de pesagem padrão</span>
-                      <Select
-                        value={pesagemCfg.subject_type_padrao ?? "PADRAO"}
-                        onValueChange={(v) =>
-                          setPesagemCfg((prev) => ({
-                            ...prev,
-                            subject_type_padrao: v === "PADRAO" ? null : (v as SubjectTypePesagem),
-                          }))
-                        }
-                      >
-                        <SelectTrigger className="h-8 text-xs rounded-sm">
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="PADRAO" className="text-xs">Produto / Estoque (padrão)</SelectItem>
-                          <SelectItem value="VEICULO" className="text-xs">Veículo (Rodoviária)</SelectItem>
-                          <SelectItem value="PRODUTO" className="text-xs">Produto (Estoque)</SelectItem>
-                          <SelectItem value="VOLUME" className="text-xs">Volume / Sacaria</SelectItem>
-                        </SelectContent>
-                      </Select>
-                    </div>
-                    <div className="space-y-1">
-                      <span className="text-[11px] font-medium">Pesagem na Entrada</span>
-                      <Select
-                        value={pesagemCfg.tipo_pesagem_entrada ?? "UNICA_DEFAULT"}
-                        onValueChange={(v) =>
-                          setPesagemCfg((prev) => ({
-                            ...prev,
-                            tipo_pesagem_entrada: v === "UNICA_DEFAULT" ? null : (v as TipoPesagemOrdem),
-                          }))
-                        }
-                      >
-                        <SelectTrigger className="h-8 text-xs rounded-sm">
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="UNICA_DEFAULT" className="text-xs">Pesagem única (padrão)</SelectItem>
-                          {TIPOS_PESAGEM_POR_DIRECAO.ENTRADA.map((t) => (
-                            <SelectItem key={t.value} value={t.value} className="text-xs">{t.label}</SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                    </div>
-                    <div className="space-y-1">
-                      <span className="text-[11px] font-medium">Pesagem na Saída</span>
-                      <Select
-                        value={pesagemCfg.tipo_pesagem_saida ?? "UNICA_DEFAULT"}
-                        onValueChange={(v) =>
-                          setPesagemCfg((prev) => ({
-                            ...prev,
-                            tipo_pesagem_saida: v === "UNICA_DEFAULT" ? null : (v as TipoPesagemOrdem),
-                          }))
-                        }
-                      >
-                        <SelectTrigger className="h-8 text-xs rounded-sm">
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="UNICA_DEFAULT" className="text-xs">Pesagem única (padrão)</SelectItem>
-                          {TIPOS_PESAGEM_POR_DIRECAO.SAIDA.map((t) => (
-                            <SelectItem key={t.value} value={t.value} className="text-xs">{t.label}</SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                    </div>
-                    <div className="space-y-1">
-                      <span className="text-[11px] font-medium">Pesagem Interna</span>
-                      <Select
-                        value={pesagemCfg.tipo_pesagem_interna ?? "UNICA_DEFAULT"}
-                        onValueChange={(v) =>
-                          setPesagemCfg((prev) => ({
-                            ...prev,
-                            tipo_pesagem_interna: v === "UNICA_DEFAULT" ? null : (v as TipoPesagemOrdem),
-                          }))
-                        }
-                      >
-                        <SelectTrigger className="h-8 text-xs rounded-sm">
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="UNICA_DEFAULT" className="text-xs">Pesagem única (padrão)</SelectItem>
-                          {TIPOS_PESAGEM_POR_DIRECAO.INTERNA.map((t) => (
-                            <SelectItem key={t.value} value={t.value} className="text-xs">{t.label}</SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                    </div>
-                  </div>
-                )}
 
                 {/* Marca & Modelo */}
                 <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide pt-2 border-t">Marca & Modelo</p>
@@ -1313,100 +844,6 @@ export function ProdutosClient({
                       </FormItem>
                     )}
                   />
-
-
-                {watchedForm.passa_pela_balanca && (
-                  <div className="grid gap-2 sm:grid-cols-2 rounded-sm border bg-muted/20 p-2.5">
-                    <div className="space-y-1">
-                      <span className="text-[11px] font-medium">Sujeito de pesagem padrão</span>
-                      <Select
-                        value={pesagemCfg.subject_type_padrao ?? "PADRAO"}
-                        onValueChange={(v) =>
-                          setPesagemCfg((prev) => ({
-                            ...prev,
-                            subject_type_padrao: v === "PADRAO" ? null : (v as SubjectTypePesagem),
-                          }))
-                        }
-                      >
-                        <SelectTrigger className="h-8 text-xs rounded-sm">
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="PADRAO" className="text-xs">Produto / Estoque (padrão)</SelectItem>
-                          <SelectItem value="VEICULO" className="text-xs">Veículo (Rodoviária)</SelectItem>
-                          <SelectItem value="PRODUTO" className="text-xs">Produto (Estoque)</SelectItem>
-                          <SelectItem value="VOLUME" className="text-xs">Volume / Sacaria</SelectItem>
-                        </SelectContent>
-                      </Select>
-                    </div>
-                    <div className="space-y-1">
-                      <span className="text-[11px] font-medium">Pesagem na Entrada</span>
-                      <Select
-                        value={pesagemCfg.tipo_pesagem_entrada ?? "UNICA_DEFAULT"}
-                        onValueChange={(v) =>
-                          setPesagemCfg((prev) => ({
-                            ...prev,
-                            tipo_pesagem_entrada: v === "UNICA_DEFAULT" ? null : (v as TipoPesagemOrdem),
-                          }))
-                        }
-                      >
-                        <SelectTrigger className="h-8 text-xs rounded-sm">
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="UNICA_DEFAULT" className="text-xs">Pesagem única (padrão)</SelectItem>
-                          {TIPOS_PESAGEM_POR_DIRECAO.ENTRADA.map((t) => (
-                            <SelectItem key={t.value} value={t.value} className="text-xs">{t.label}</SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                    </div>
-                    <div className="space-y-1">
-                      <span className="text-[11px] font-medium">Pesagem na Saída</span>
-                      <Select
-                        value={pesagemCfg.tipo_pesagem_saida ?? "UNICA_DEFAULT"}
-                        onValueChange={(v) =>
-                          setPesagemCfg((prev) => ({
-                            ...prev,
-                            tipo_pesagem_saida: v === "UNICA_DEFAULT" ? null : (v as TipoPesagemOrdem),
-                          }))
-                        }
-                      >
-                        <SelectTrigger className="h-8 text-xs rounded-sm">
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="UNICA_DEFAULT" className="text-xs">Pesagem única (padrão)</SelectItem>
-                          {TIPOS_PESAGEM_POR_DIRECAO.SAIDA.map((t) => (
-                            <SelectItem key={t.value} value={t.value} className="text-xs">{t.label}</SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                    </div>
-                    <div className="space-y-1">
-                      <span className="text-[11px] font-medium">Pesagem Interna</span>
-                      <Select
-                        value={pesagemCfg.tipo_pesagem_interna ?? "UNICA_DEFAULT"}
-                        onValueChange={(v) =>
-                          setPesagemCfg((prev) => ({
-                            ...prev,
-                            tipo_pesagem_interna: v === "UNICA_DEFAULT" ? null : (v as TipoPesagemOrdem),
-                          }))
-                        }
-                      >
-                        <SelectTrigger className="h-8 text-xs rounded-sm">
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="UNICA_DEFAULT" className="text-xs">Pesagem única (padrão)</SelectItem>
-                          {TIPOS_PESAGEM_POR_DIRECAO.INTERNA.map((t) => (
-                            <SelectItem key={t.value} value={t.value} className="text-xs">{t.label}</SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                    </div>
-                  </div>
-                )}
                   <FormField
                     control={formMethods.control}
                     name="modelo_id"
@@ -1432,100 +869,6 @@ export function ProdutosClient({
                       </FormItem>
                     )}
                   />
-
-
-                {watchedForm.passa_pela_balanca && (
-                  <div className="grid gap-2 sm:grid-cols-2 rounded-sm border bg-muted/20 p-2.5">
-                    <div className="space-y-1">
-                      <span className="text-[11px] font-medium">Sujeito de pesagem padrão</span>
-                      <Select
-                        value={pesagemCfg.subject_type_padrao ?? "PADRAO"}
-                        onValueChange={(v) =>
-                          setPesagemCfg((prev) => ({
-                            ...prev,
-                            subject_type_padrao: v === "PADRAO" ? null : (v as SubjectTypePesagem),
-                          }))
-                        }
-                      >
-                        <SelectTrigger className="h-8 text-xs rounded-sm">
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="PADRAO" className="text-xs">Produto / Estoque (padrão)</SelectItem>
-                          <SelectItem value="VEICULO" className="text-xs">Veículo (Rodoviária)</SelectItem>
-                          <SelectItem value="PRODUTO" className="text-xs">Produto (Estoque)</SelectItem>
-                          <SelectItem value="VOLUME" className="text-xs">Volume / Sacaria</SelectItem>
-                        </SelectContent>
-                      </Select>
-                    </div>
-                    <div className="space-y-1">
-                      <span className="text-[11px] font-medium">Pesagem na Entrada</span>
-                      <Select
-                        value={pesagemCfg.tipo_pesagem_entrada ?? "UNICA_DEFAULT"}
-                        onValueChange={(v) =>
-                          setPesagemCfg((prev) => ({
-                            ...prev,
-                            tipo_pesagem_entrada: v === "UNICA_DEFAULT" ? null : (v as TipoPesagemOrdem),
-                          }))
-                        }
-                      >
-                        <SelectTrigger className="h-8 text-xs rounded-sm">
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="UNICA_DEFAULT" className="text-xs">Pesagem única (padrão)</SelectItem>
-                          {TIPOS_PESAGEM_POR_DIRECAO.ENTRADA.map((t) => (
-                            <SelectItem key={t.value} value={t.value} className="text-xs">{t.label}</SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                    </div>
-                    <div className="space-y-1">
-                      <span className="text-[11px] font-medium">Pesagem na Saída</span>
-                      <Select
-                        value={pesagemCfg.tipo_pesagem_saida ?? "UNICA_DEFAULT"}
-                        onValueChange={(v) =>
-                          setPesagemCfg((prev) => ({
-                            ...prev,
-                            tipo_pesagem_saida: v === "UNICA_DEFAULT" ? null : (v as TipoPesagemOrdem),
-                          }))
-                        }
-                      >
-                        <SelectTrigger className="h-8 text-xs rounded-sm">
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="UNICA_DEFAULT" className="text-xs">Pesagem única (padrão)</SelectItem>
-                          {TIPOS_PESAGEM_POR_DIRECAO.SAIDA.map((t) => (
-                            <SelectItem key={t.value} value={t.value} className="text-xs">{t.label}</SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                    </div>
-                    <div className="space-y-1">
-                      <span className="text-[11px] font-medium">Pesagem Interna</span>
-                      <Select
-                        value={pesagemCfg.tipo_pesagem_interna ?? "UNICA_DEFAULT"}
-                        onValueChange={(v) =>
-                          setPesagemCfg((prev) => ({
-                            ...prev,
-                            tipo_pesagem_interna: v === "UNICA_DEFAULT" ? null : (v as TipoPesagemOrdem),
-                          }))
-                        }
-                      >
-                        <SelectTrigger className="h-8 text-xs rounded-sm">
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="UNICA_DEFAULT" className="text-xs">Pesagem única (padrão)</SelectItem>
-                          {TIPOS_PESAGEM_POR_DIRECAO.INTERNA.map((t) => (
-                            <SelectItem key={t.value} value={t.value} className="text-xs">{t.label}</SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                    </div>
-                  </div>
-                )}
                   <FormField
                     control={formMethods.control}
                     name="marca"
@@ -1539,100 +882,6 @@ export function ProdutosClient({
                       </FormItem>
                     )}
                   />
-
-
-                {watchedForm.passa_pela_balanca && (
-                  <div className="grid gap-2 sm:grid-cols-2 rounded-sm border bg-muted/20 p-2.5">
-                    <div className="space-y-1">
-                      <span className="text-[11px] font-medium">Sujeito de pesagem padrão</span>
-                      <Select
-                        value={pesagemCfg.subject_type_padrao ?? "PADRAO"}
-                        onValueChange={(v) =>
-                          setPesagemCfg((prev) => ({
-                            ...prev,
-                            subject_type_padrao: v === "PADRAO" ? null : (v as SubjectTypePesagem),
-                          }))
-                        }
-                      >
-                        <SelectTrigger className="h-8 text-xs rounded-sm">
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="PADRAO" className="text-xs">Produto / Estoque (padrão)</SelectItem>
-                          <SelectItem value="VEICULO" className="text-xs">Veículo (Rodoviária)</SelectItem>
-                          <SelectItem value="PRODUTO" className="text-xs">Produto (Estoque)</SelectItem>
-                          <SelectItem value="VOLUME" className="text-xs">Volume / Sacaria</SelectItem>
-                        </SelectContent>
-                      </Select>
-                    </div>
-                    <div className="space-y-1">
-                      <span className="text-[11px] font-medium">Pesagem na Entrada</span>
-                      <Select
-                        value={pesagemCfg.tipo_pesagem_entrada ?? "UNICA_DEFAULT"}
-                        onValueChange={(v) =>
-                          setPesagemCfg((prev) => ({
-                            ...prev,
-                            tipo_pesagem_entrada: v === "UNICA_DEFAULT" ? null : (v as TipoPesagemOrdem),
-                          }))
-                        }
-                      >
-                        <SelectTrigger className="h-8 text-xs rounded-sm">
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="UNICA_DEFAULT" className="text-xs">Pesagem única (padrão)</SelectItem>
-                          {TIPOS_PESAGEM_POR_DIRECAO.ENTRADA.map((t) => (
-                            <SelectItem key={t.value} value={t.value} className="text-xs">{t.label}</SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                    </div>
-                    <div className="space-y-1">
-                      <span className="text-[11px] font-medium">Pesagem na Saída</span>
-                      <Select
-                        value={pesagemCfg.tipo_pesagem_saida ?? "UNICA_DEFAULT"}
-                        onValueChange={(v) =>
-                          setPesagemCfg((prev) => ({
-                            ...prev,
-                            tipo_pesagem_saida: v === "UNICA_DEFAULT" ? null : (v as TipoPesagemOrdem),
-                          }))
-                        }
-                      >
-                        <SelectTrigger className="h-8 text-xs rounded-sm">
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="UNICA_DEFAULT" className="text-xs">Pesagem única (padrão)</SelectItem>
-                          {TIPOS_PESAGEM_POR_DIRECAO.SAIDA.map((t) => (
-                            <SelectItem key={t.value} value={t.value} className="text-xs">{t.label}</SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                    </div>
-                    <div className="space-y-1">
-                      <span className="text-[11px] font-medium">Pesagem Interna</span>
-                      <Select
-                        value={pesagemCfg.tipo_pesagem_interna ?? "UNICA_DEFAULT"}
-                        onValueChange={(v) =>
-                          setPesagemCfg((prev) => ({
-                            ...prev,
-                            tipo_pesagem_interna: v === "UNICA_DEFAULT" ? null : (v as TipoPesagemOrdem),
-                          }))
-                        }
-                      >
-                        <SelectTrigger className="h-8 text-xs rounded-sm">
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="UNICA_DEFAULT" className="text-xs">Pesagem única (padrão)</SelectItem>
-                          {TIPOS_PESAGEM_POR_DIRECAO.INTERNA.map((t) => (
-                            <SelectItem key={t.value} value={t.value} className="text-xs">{t.label}</SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                    </div>
-                  </div>
-                )}
                   <FormField
                     control={formMethods.control}
                     name="fabricante"
@@ -1646,100 +895,6 @@ export function ProdutosClient({
                       </FormItem>
                     )}
                   />
-
-
-                {watchedForm.passa_pela_balanca && (
-                  <div className="grid gap-2 sm:grid-cols-2 rounded-sm border bg-muted/20 p-2.5">
-                    <div className="space-y-1">
-                      <span className="text-[11px] font-medium">Sujeito de pesagem padrão</span>
-                      <Select
-                        value={pesagemCfg.subject_type_padrao ?? "PADRAO"}
-                        onValueChange={(v) =>
-                          setPesagemCfg((prev) => ({
-                            ...prev,
-                            subject_type_padrao: v === "PADRAO" ? null : (v as SubjectTypePesagem),
-                          }))
-                        }
-                      >
-                        <SelectTrigger className="h-8 text-xs rounded-sm">
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="PADRAO" className="text-xs">Produto / Estoque (padrão)</SelectItem>
-                          <SelectItem value="VEICULO" className="text-xs">Veículo (Rodoviária)</SelectItem>
-                          <SelectItem value="PRODUTO" className="text-xs">Produto (Estoque)</SelectItem>
-                          <SelectItem value="VOLUME" className="text-xs">Volume / Sacaria</SelectItem>
-                        </SelectContent>
-                      </Select>
-                    </div>
-                    <div className="space-y-1">
-                      <span className="text-[11px] font-medium">Pesagem na Entrada</span>
-                      <Select
-                        value={pesagemCfg.tipo_pesagem_entrada ?? "UNICA_DEFAULT"}
-                        onValueChange={(v) =>
-                          setPesagemCfg((prev) => ({
-                            ...prev,
-                            tipo_pesagem_entrada: v === "UNICA_DEFAULT" ? null : (v as TipoPesagemOrdem),
-                          }))
-                        }
-                      >
-                        <SelectTrigger className="h-8 text-xs rounded-sm">
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="UNICA_DEFAULT" className="text-xs">Pesagem única (padrão)</SelectItem>
-                          {TIPOS_PESAGEM_POR_DIRECAO.ENTRADA.map((t) => (
-                            <SelectItem key={t.value} value={t.value} className="text-xs">{t.label}</SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                    </div>
-                    <div className="space-y-1">
-                      <span className="text-[11px] font-medium">Pesagem na Saída</span>
-                      <Select
-                        value={pesagemCfg.tipo_pesagem_saida ?? "UNICA_DEFAULT"}
-                        onValueChange={(v) =>
-                          setPesagemCfg((prev) => ({
-                            ...prev,
-                            tipo_pesagem_saida: v === "UNICA_DEFAULT" ? null : (v as TipoPesagemOrdem),
-                          }))
-                        }
-                      >
-                        <SelectTrigger className="h-8 text-xs rounded-sm">
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="UNICA_DEFAULT" className="text-xs">Pesagem única (padrão)</SelectItem>
-                          {TIPOS_PESAGEM_POR_DIRECAO.SAIDA.map((t) => (
-                            <SelectItem key={t.value} value={t.value} className="text-xs">{t.label}</SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                    </div>
-                    <div className="space-y-1">
-                      <span className="text-[11px] font-medium">Pesagem Interna</span>
-                      <Select
-                        value={pesagemCfg.tipo_pesagem_interna ?? "UNICA_DEFAULT"}
-                        onValueChange={(v) =>
-                          setPesagemCfg((prev) => ({
-                            ...prev,
-                            tipo_pesagem_interna: v === "UNICA_DEFAULT" ? null : (v as TipoPesagemOrdem),
-                          }))
-                        }
-                      >
-                        <SelectTrigger className="h-8 text-xs rounded-sm">
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="UNICA_DEFAULT" className="text-xs">Pesagem única (padrão)</SelectItem>
-                          {TIPOS_PESAGEM_POR_DIRECAO.INTERNA.map((t) => (
-                            <SelectItem key={t.value} value={t.value} className="text-xs">{t.label}</SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                    </div>
-                  </div>
-                )}
                 </div>
 
                 {/* Logística & Códigos */}
@@ -1765,100 +920,6 @@ export function ProdutosClient({
                       </FormItem>
                     )}
                   />
-
-
-                {watchedForm.passa_pela_balanca && (
-                  <div className="grid gap-2 sm:grid-cols-2 rounded-sm border bg-muted/20 p-2.5">
-                    <div className="space-y-1">
-                      <span className="text-[11px] font-medium">Sujeito de pesagem padrão</span>
-                      <Select
-                        value={pesagemCfg.subject_type_padrao ?? "PADRAO"}
-                        onValueChange={(v) =>
-                          setPesagemCfg((prev) => ({
-                            ...prev,
-                            subject_type_padrao: v === "PADRAO" ? null : (v as SubjectTypePesagem),
-                          }))
-                        }
-                      >
-                        <SelectTrigger className="h-8 text-xs rounded-sm">
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="PADRAO" className="text-xs">Produto / Estoque (padrão)</SelectItem>
-                          <SelectItem value="VEICULO" className="text-xs">Veículo (Rodoviária)</SelectItem>
-                          <SelectItem value="PRODUTO" className="text-xs">Produto (Estoque)</SelectItem>
-                          <SelectItem value="VOLUME" className="text-xs">Volume / Sacaria</SelectItem>
-                        </SelectContent>
-                      </Select>
-                    </div>
-                    <div className="space-y-1">
-                      <span className="text-[11px] font-medium">Pesagem na Entrada</span>
-                      <Select
-                        value={pesagemCfg.tipo_pesagem_entrada ?? "UNICA_DEFAULT"}
-                        onValueChange={(v) =>
-                          setPesagemCfg((prev) => ({
-                            ...prev,
-                            tipo_pesagem_entrada: v === "UNICA_DEFAULT" ? null : (v as TipoPesagemOrdem),
-                          }))
-                        }
-                      >
-                        <SelectTrigger className="h-8 text-xs rounded-sm">
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="UNICA_DEFAULT" className="text-xs">Pesagem única (padrão)</SelectItem>
-                          {TIPOS_PESAGEM_POR_DIRECAO.ENTRADA.map((t) => (
-                            <SelectItem key={t.value} value={t.value} className="text-xs">{t.label}</SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                    </div>
-                    <div className="space-y-1">
-                      <span className="text-[11px] font-medium">Pesagem na Saída</span>
-                      <Select
-                        value={pesagemCfg.tipo_pesagem_saida ?? "UNICA_DEFAULT"}
-                        onValueChange={(v) =>
-                          setPesagemCfg((prev) => ({
-                            ...prev,
-                            tipo_pesagem_saida: v === "UNICA_DEFAULT" ? null : (v as TipoPesagemOrdem),
-                          }))
-                        }
-                      >
-                        <SelectTrigger className="h-8 text-xs rounded-sm">
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="UNICA_DEFAULT" className="text-xs">Pesagem única (padrão)</SelectItem>
-                          {TIPOS_PESAGEM_POR_DIRECAO.SAIDA.map((t) => (
-                            <SelectItem key={t.value} value={t.value} className="text-xs">{t.label}</SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                    </div>
-                    <div className="space-y-1">
-                      <span className="text-[11px] font-medium">Pesagem Interna</span>
-                      <Select
-                        value={pesagemCfg.tipo_pesagem_interna ?? "UNICA_DEFAULT"}
-                        onValueChange={(v) =>
-                          setPesagemCfg((prev) => ({
-                            ...prev,
-                            tipo_pesagem_interna: v === "UNICA_DEFAULT" ? null : (v as TipoPesagemOrdem),
-                          }))
-                        }
-                      >
-                        <SelectTrigger className="h-8 text-xs rounded-sm">
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="UNICA_DEFAULT" className="text-xs">Pesagem única (padrão)</SelectItem>
-                          {TIPOS_PESAGEM_POR_DIRECAO.INTERNA.map((t) => (
-                            <SelectItem key={t.value} value={t.value} className="text-xs">{t.label}</SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                    </div>
-                  </div>
-                )}
                   <FormField
                     control={formMethods.control}
                     name="qtd_conteudo"
@@ -1876,199 +937,11 @@ export function ProdutosClient({
                             onChange={(e) => field.onChange(e.target.value ? parseFloat(e.target.value) : undefined)}
                             disabled={!!dialog.produto}
                           />
-
-
-                {watchedForm.passa_pela_balanca && (
-                  <div className="grid gap-2 sm:grid-cols-2 rounded-sm border bg-muted/20 p-2.5">
-                    <div className="space-y-1">
-                      <span className="text-[11px] font-medium">Sujeito de pesagem padrão</span>
-                      <Select
-                        value={pesagemCfg.subject_type_padrao ?? "PADRAO"}
-                        onValueChange={(v) =>
-                          setPesagemCfg((prev) => ({
-                            ...prev,
-                            subject_type_padrao: v === "PADRAO" ? null : (v as SubjectTypePesagem),
-                          }))
-                        }
-                      >
-                        <SelectTrigger className="h-8 text-xs rounded-sm">
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="PADRAO" className="text-xs">Produto / Estoque (padrão)</SelectItem>
-                          <SelectItem value="VEICULO" className="text-xs">Veículo (Rodoviária)</SelectItem>
-                          <SelectItem value="PRODUTO" className="text-xs">Produto (Estoque)</SelectItem>
-                          <SelectItem value="VOLUME" className="text-xs">Volume / Sacaria</SelectItem>
-                        </SelectContent>
-                      </Select>
-                    </div>
-                    <div className="space-y-1">
-                      <span className="text-[11px] font-medium">Pesagem na Entrada</span>
-                      <Select
-                        value={pesagemCfg.tipo_pesagem_entrada ?? "UNICA_DEFAULT"}
-                        onValueChange={(v) =>
-                          setPesagemCfg((prev) => ({
-                            ...prev,
-                            tipo_pesagem_entrada: v === "UNICA_DEFAULT" ? null : (v as TipoPesagemOrdem),
-                          }))
-                        }
-                      >
-                        <SelectTrigger className="h-8 text-xs rounded-sm">
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="UNICA_DEFAULT" className="text-xs">Pesagem única (padrão)</SelectItem>
-                          {TIPOS_PESAGEM_POR_DIRECAO.ENTRADA.map((t) => (
-                            <SelectItem key={t.value} value={t.value} className="text-xs">{t.label}</SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                    </div>
-                    <div className="space-y-1">
-                      <span className="text-[11px] font-medium">Pesagem na Saída</span>
-                      <Select
-                        value={pesagemCfg.tipo_pesagem_saida ?? "UNICA_DEFAULT"}
-                        onValueChange={(v) =>
-                          setPesagemCfg((prev) => ({
-                            ...prev,
-                            tipo_pesagem_saida: v === "UNICA_DEFAULT" ? null : (v as TipoPesagemOrdem),
-                          }))
-                        }
-                      >
-                        <SelectTrigger className="h-8 text-xs rounded-sm">
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="UNICA_DEFAULT" className="text-xs">Pesagem única (padrão)</SelectItem>
-                          {TIPOS_PESAGEM_POR_DIRECAO.SAIDA.map((t) => (
-                            <SelectItem key={t.value} value={t.value} className="text-xs">{t.label}</SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                    </div>
-                    <div className="space-y-1">
-                      <span className="text-[11px] font-medium">Pesagem Interna</span>
-                      <Select
-                        value={pesagemCfg.tipo_pesagem_interna ?? "UNICA_DEFAULT"}
-                        onValueChange={(v) =>
-                          setPesagemCfg((prev) => ({
-                            ...prev,
-                            tipo_pesagem_interna: v === "UNICA_DEFAULT" ? null : (v as TipoPesagemOrdem),
-                          }))
-                        }
-                      >
-                        <SelectTrigger className="h-8 text-xs rounded-sm">
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="UNICA_DEFAULT" className="text-xs">Pesagem única (padrão)</SelectItem>
-                          {TIPOS_PESAGEM_POR_DIRECAO.INTERNA.map((t) => (
-                            <SelectItem key={t.value} value={t.value} className="text-xs">{t.label}</SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                    </div>
-                  </div>
-                )}
                         </FormControl>
                         <FormMessage />
                       </FormItem>
                     )}
                   />
-
-
-                {watchedForm.passa_pela_balanca && (
-                  <div className="grid gap-2 sm:grid-cols-2 rounded-sm border bg-muted/20 p-2.5">
-                    <div className="space-y-1">
-                      <span className="text-[11px] font-medium">Sujeito de pesagem padrão</span>
-                      <Select
-                        value={pesagemCfg.subject_type_padrao ?? "PADRAO"}
-                        onValueChange={(v) =>
-                          setPesagemCfg((prev) => ({
-                            ...prev,
-                            subject_type_padrao: v === "PADRAO" ? null : (v as SubjectTypePesagem),
-                          }))
-                        }
-                      >
-                        <SelectTrigger className="h-8 text-xs rounded-sm">
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="PADRAO" className="text-xs">Produto / Estoque (padrão)</SelectItem>
-                          <SelectItem value="VEICULO" className="text-xs">Veículo (Rodoviária)</SelectItem>
-                          <SelectItem value="PRODUTO" className="text-xs">Produto (Estoque)</SelectItem>
-                          <SelectItem value="VOLUME" className="text-xs">Volume / Sacaria</SelectItem>
-                        </SelectContent>
-                      </Select>
-                    </div>
-                    <div className="space-y-1">
-                      <span className="text-[11px] font-medium">Pesagem na Entrada</span>
-                      <Select
-                        value={pesagemCfg.tipo_pesagem_entrada ?? "UNICA_DEFAULT"}
-                        onValueChange={(v) =>
-                          setPesagemCfg((prev) => ({
-                            ...prev,
-                            tipo_pesagem_entrada: v === "UNICA_DEFAULT" ? null : (v as TipoPesagemOrdem),
-                          }))
-                        }
-                      >
-                        <SelectTrigger className="h-8 text-xs rounded-sm">
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="UNICA_DEFAULT" className="text-xs">Pesagem única (padrão)</SelectItem>
-                          {TIPOS_PESAGEM_POR_DIRECAO.ENTRADA.map((t) => (
-                            <SelectItem key={t.value} value={t.value} className="text-xs">{t.label}</SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                    </div>
-                    <div className="space-y-1">
-                      <span className="text-[11px] font-medium">Pesagem na Saída</span>
-                      <Select
-                        value={pesagemCfg.tipo_pesagem_saida ?? "UNICA_DEFAULT"}
-                        onValueChange={(v) =>
-                          setPesagemCfg((prev) => ({
-                            ...prev,
-                            tipo_pesagem_saida: v === "UNICA_DEFAULT" ? null : (v as TipoPesagemOrdem),
-                          }))
-                        }
-                      >
-                        <SelectTrigger className="h-8 text-xs rounded-sm">
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="UNICA_DEFAULT" className="text-xs">Pesagem única (padrão)</SelectItem>
-                          {TIPOS_PESAGEM_POR_DIRECAO.SAIDA.map((t) => (
-                            <SelectItem key={t.value} value={t.value} className="text-xs">{t.label}</SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                    </div>
-                    <div className="space-y-1">
-                      <span className="text-[11px] font-medium">Pesagem Interna</span>
-                      <Select
-                        value={pesagemCfg.tipo_pesagem_interna ?? "UNICA_DEFAULT"}
-                        onValueChange={(v) =>
-                          setPesagemCfg((prev) => ({
-                            ...prev,
-                            tipo_pesagem_interna: v === "UNICA_DEFAULT" ? null : (v as TipoPesagemOrdem),
-                          }))
-                        }
-                      >
-                        <SelectTrigger className="h-8 text-xs rounded-sm">
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="UNICA_DEFAULT" className="text-xs">Pesagem única (padrão)</SelectItem>
-                          {TIPOS_PESAGEM_POR_DIRECAO.INTERNA.map((t) => (
-                            <SelectItem key={t.value} value={t.value} className="text-xs">{t.label}</SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                    </div>
-                  </div>
-                )}
                   <FormField
                     control={formMethods.control}
                     name="unidade_conteudo"
@@ -2090,100 +963,6 @@ export function ProdutosClient({
                       </FormItem>
                     )}
                   />
-
-
-                {watchedForm.passa_pela_balanca && (
-                  <div className="grid gap-2 sm:grid-cols-2 rounded-sm border bg-muted/20 p-2.5">
-                    <div className="space-y-1">
-                      <span className="text-[11px] font-medium">Sujeito de pesagem padrão</span>
-                      <Select
-                        value={pesagemCfg.subject_type_padrao ?? "PADRAO"}
-                        onValueChange={(v) =>
-                          setPesagemCfg((prev) => ({
-                            ...prev,
-                            subject_type_padrao: v === "PADRAO" ? null : (v as SubjectTypePesagem),
-                          }))
-                        }
-                      >
-                        <SelectTrigger className="h-8 text-xs rounded-sm">
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="PADRAO" className="text-xs">Produto / Estoque (padrão)</SelectItem>
-                          <SelectItem value="VEICULO" className="text-xs">Veículo (Rodoviária)</SelectItem>
-                          <SelectItem value="PRODUTO" className="text-xs">Produto (Estoque)</SelectItem>
-                          <SelectItem value="VOLUME" className="text-xs">Volume / Sacaria</SelectItem>
-                        </SelectContent>
-                      </Select>
-                    </div>
-                    <div className="space-y-1">
-                      <span className="text-[11px] font-medium">Pesagem na Entrada</span>
-                      <Select
-                        value={pesagemCfg.tipo_pesagem_entrada ?? "UNICA_DEFAULT"}
-                        onValueChange={(v) =>
-                          setPesagemCfg((prev) => ({
-                            ...prev,
-                            tipo_pesagem_entrada: v === "UNICA_DEFAULT" ? null : (v as TipoPesagemOrdem),
-                          }))
-                        }
-                      >
-                        <SelectTrigger className="h-8 text-xs rounded-sm">
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="UNICA_DEFAULT" className="text-xs">Pesagem única (padrão)</SelectItem>
-                          {TIPOS_PESAGEM_POR_DIRECAO.ENTRADA.map((t) => (
-                            <SelectItem key={t.value} value={t.value} className="text-xs">{t.label}</SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                    </div>
-                    <div className="space-y-1">
-                      <span className="text-[11px] font-medium">Pesagem na Saída</span>
-                      <Select
-                        value={pesagemCfg.tipo_pesagem_saida ?? "UNICA_DEFAULT"}
-                        onValueChange={(v) =>
-                          setPesagemCfg((prev) => ({
-                            ...prev,
-                            tipo_pesagem_saida: v === "UNICA_DEFAULT" ? null : (v as TipoPesagemOrdem),
-                          }))
-                        }
-                      >
-                        <SelectTrigger className="h-8 text-xs rounded-sm">
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="UNICA_DEFAULT" className="text-xs">Pesagem única (padrão)</SelectItem>
-                          {TIPOS_PESAGEM_POR_DIRECAO.SAIDA.map((t) => (
-                            <SelectItem key={t.value} value={t.value} className="text-xs">{t.label}</SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                    </div>
-                    <div className="space-y-1">
-                      <span className="text-[11px] font-medium">Pesagem Interna</span>
-                      <Select
-                        value={pesagemCfg.tipo_pesagem_interna ?? "UNICA_DEFAULT"}
-                        onValueChange={(v) =>
-                          setPesagemCfg((prev) => ({
-                            ...prev,
-                            tipo_pesagem_interna: v === "UNICA_DEFAULT" ? null : (v as TipoPesagemOrdem),
-                          }))
-                        }
-                      >
-                        <SelectTrigger className="h-8 text-xs rounded-sm">
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="UNICA_DEFAULT" className="text-xs">Pesagem única (padrão)</SelectItem>
-                          {TIPOS_PESAGEM_POR_DIRECAO.INTERNA.map((t) => (
-                            <SelectItem key={t.value} value={t.value} className="text-xs">{t.label}</SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                    </div>
-                  </div>
-                )}
                   <FormField
                     control={formMethods.control}
                     name="codigo_interno"
@@ -2197,100 +976,6 @@ export function ProdutosClient({
                       </FormItem>
                     )}
                   />
-
-
-                {watchedForm.passa_pela_balanca && (
-                  <div className="grid gap-2 sm:grid-cols-2 rounded-sm border bg-muted/20 p-2.5">
-                    <div className="space-y-1">
-                      <span className="text-[11px] font-medium">Sujeito de pesagem padrão</span>
-                      <Select
-                        value={pesagemCfg.subject_type_padrao ?? "PADRAO"}
-                        onValueChange={(v) =>
-                          setPesagemCfg((prev) => ({
-                            ...prev,
-                            subject_type_padrao: v === "PADRAO" ? null : (v as SubjectTypePesagem),
-                          }))
-                        }
-                      >
-                        <SelectTrigger className="h-8 text-xs rounded-sm">
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="PADRAO" className="text-xs">Produto / Estoque (padrão)</SelectItem>
-                          <SelectItem value="VEICULO" className="text-xs">Veículo (Rodoviária)</SelectItem>
-                          <SelectItem value="PRODUTO" className="text-xs">Produto (Estoque)</SelectItem>
-                          <SelectItem value="VOLUME" className="text-xs">Volume / Sacaria</SelectItem>
-                        </SelectContent>
-                      </Select>
-                    </div>
-                    <div className="space-y-1">
-                      <span className="text-[11px] font-medium">Pesagem na Entrada</span>
-                      <Select
-                        value={pesagemCfg.tipo_pesagem_entrada ?? "UNICA_DEFAULT"}
-                        onValueChange={(v) =>
-                          setPesagemCfg((prev) => ({
-                            ...prev,
-                            tipo_pesagem_entrada: v === "UNICA_DEFAULT" ? null : (v as TipoPesagemOrdem),
-                          }))
-                        }
-                      >
-                        <SelectTrigger className="h-8 text-xs rounded-sm">
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="UNICA_DEFAULT" className="text-xs">Pesagem única (padrão)</SelectItem>
-                          {TIPOS_PESAGEM_POR_DIRECAO.ENTRADA.map((t) => (
-                            <SelectItem key={t.value} value={t.value} className="text-xs">{t.label}</SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                    </div>
-                    <div className="space-y-1">
-                      <span className="text-[11px] font-medium">Pesagem na Saída</span>
-                      <Select
-                        value={pesagemCfg.tipo_pesagem_saida ?? "UNICA_DEFAULT"}
-                        onValueChange={(v) =>
-                          setPesagemCfg((prev) => ({
-                            ...prev,
-                            tipo_pesagem_saida: v === "UNICA_DEFAULT" ? null : (v as TipoPesagemOrdem),
-                          }))
-                        }
-                      >
-                        <SelectTrigger className="h-8 text-xs rounded-sm">
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="UNICA_DEFAULT" className="text-xs">Pesagem única (padrão)</SelectItem>
-                          {TIPOS_PESAGEM_POR_DIRECAO.SAIDA.map((t) => (
-                            <SelectItem key={t.value} value={t.value} className="text-xs">{t.label}</SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                    </div>
-                    <div className="space-y-1">
-                      <span className="text-[11px] font-medium">Pesagem Interna</span>
-                      <Select
-                        value={pesagemCfg.tipo_pesagem_interna ?? "UNICA_DEFAULT"}
-                        onValueChange={(v) =>
-                          setPesagemCfg((prev) => ({
-                            ...prev,
-                            tipo_pesagem_interna: v === "UNICA_DEFAULT" ? null : (v as TipoPesagemOrdem),
-                          }))
-                        }
-                      >
-                        <SelectTrigger className="h-8 text-xs rounded-sm">
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="UNICA_DEFAULT" className="text-xs">Pesagem única (padrão)</SelectItem>
-                          {TIPOS_PESAGEM_POR_DIRECAO.INTERNA.map((t) => (
-                            <SelectItem key={t.value} value={t.value} className="text-xs">{t.label}</SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                    </div>
-                  </div>
-                )}
                   <FormField
                     control={formMethods.control}
                     name="preco_medio"
@@ -2306,199 +991,11 @@ export function ProdutosClient({
                             value={field.value ?? 0}
                             onChange={(e) => field.onChange(parseFloat(e.target.value) || 0)}
                           />
-
-
-                {watchedForm.passa_pela_balanca && (
-                  <div className="grid gap-2 sm:grid-cols-2 rounded-sm border bg-muted/20 p-2.5">
-                    <div className="space-y-1">
-                      <span className="text-[11px] font-medium">Sujeito de pesagem padrão</span>
-                      <Select
-                        value={pesagemCfg.subject_type_padrao ?? "PADRAO"}
-                        onValueChange={(v) =>
-                          setPesagemCfg((prev) => ({
-                            ...prev,
-                            subject_type_padrao: v === "PADRAO" ? null : (v as SubjectTypePesagem),
-                          }))
-                        }
-                      >
-                        <SelectTrigger className="h-8 text-xs rounded-sm">
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="PADRAO" className="text-xs">Produto / Estoque (padrão)</SelectItem>
-                          <SelectItem value="VEICULO" className="text-xs">Veículo (Rodoviária)</SelectItem>
-                          <SelectItem value="PRODUTO" className="text-xs">Produto (Estoque)</SelectItem>
-                          <SelectItem value="VOLUME" className="text-xs">Volume / Sacaria</SelectItem>
-                        </SelectContent>
-                      </Select>
-                    </div>
-                    <div className="space-y-1">
-                      <span className="text-[11px] font-medium">Pesagem na Entrada</span>
-                      <Select
-                        value={pesagemCfg.tipo_pesagem_entrada ?? "UNICA_DEFAULT"}
-                        onValueChange={(v) =>
-                          setPesagemCfg((prev) => ({
-                            ...prev,
-                            tipo_pesagem_entrada: v === "UNICA_DEFAULT" ? null : (v as TipoPesagemOrdem),
-                          }))
-                        }
-                      >
-                        <SelectTrigger className="h-8 text-xs rounded-sm">
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="UNICA_DEFAULT" className="text-xs">Pesagem única (padrão)</SelectItem>
-                          {TIPOS_PESAGEM_POR_DIRECAO.ENTRADA.map((t) => (
-                            <SelectItem key={t.value} value={t.value} className="text-xs">{t.label}</SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                    </div>
-                    <div className="space-y-1">
-                      <span className="text-[11px] font-medium">Pesagem na Saída</span>
-                      <Select
-                        value={pesagemCfg.tipo_pesagem_saida ?? "UNICA_DEFAULT"}
-                        onValueChange={(v) =>
-                          setPesagemCfg((prev) => ({
-                            ...prev,
-                            tipo_pesagem_saida: v === "UNICA_DEFAULT" ? null : (v as TipoPesagemOrdem),
-                          }))
-                        }
-                      >
-                        <SelectTrigger className="h-8 text-xs rounded-sm">
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="UNICA_DEFAULT" className="text-xs">Pesagem única (padrão)</SelectItem>
-                          {TIPOS_PESAGEM_POR_DIRECAO.SAIDA.map((t) => (
-                            <SelectItem key={t.value} value={t.value} className="text-xs">{t.label}</SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                    </div>
-                    <div className="space-y-1">
-                      <span className="text-[11px] font-medium">Pesagem Interna</span>
-                      <Select
-                        value={pesagemCfg.tipo_pesagem_interna ?? "UNICA_DEFAULT"}
-                        onValueChange={(v) =>
-                          setPesagemCfg((prev) => ({
-                            ...prev,
-                            tipo_pesagem_interna: v === "UNICA_DEFAULT" ? null : (v as TipoPesagemOrdem),
-                          }))
-                        }
-                      >
-                        <SelectTrigger className="h-8 text-xs rounded-sm">
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="UNICA_DEFAULT" className="text-xs">Pesagem única (padrão)</SelectItem>
-                          {TIPOS_PESAGEM_POR_DIRECAO.INTERNA.map((t) => (
-                            <SelectItem key={t.value} value={t.value} className="text-xs">{t.label}</SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                    </div>
-                  </div>
-                )}
                         </FormControl>
                         <FormMessage />
                       </FormItem>
                     )}
                   />
-
-
-                {watchedForm.passa_pela_balanca && (
-                  <div className="grid gap-2 sm:grid-cols-2 rounded-sm border bg-muted/20 p-2.5">
-                    <div className="space-y-1">
-                      <span className="text-[11px] font-medium">Sujeito de pesagem padrão</span>
-                      <Select
-                        value={pesagemCfg.subject_type_padrao ?? "PADRAO"}
-                        onValueChange={(v) =>
-                          setPesagemCfg((prev) => ({
-                            ...prev,
-                            subject_type_padrao: v === "PADRAO" ? null : (v as SubjectTypePesagem),
-                          }))
-                        }
-                      >
-                        <SelectTrigger className="h-8 text-xs rounded-sm">
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="PADRAO" className="text-xs">Produto / Estoque (padrão)</SelectItem>
-                          <SelectItem value="VEICULO" className="text-xs">Veículo (Rodoviária)</SelectItem>
-                          <SelectItem value="PRODUTO" className="text-xs">Produto (Estoque)</SelectItem>
-                          <SelectItem value="VOLUME" className="text-xs">Volume / Sacaria</SelectItem>
-                        </SelectContent>
-                      </Select>
-                    </div>
-                    <div className="space-y-1">
-                      <span className="text-[11px] font-medium">Pesagem na Entrada</span>
-                      <Select
-                        value={pesagemCfg.tipo_pesagem_entrada ?? "UNICA_DEFAULT"}
-                        onValueChange={(v) =>
-                          setPesagemCfg((prev) => ({
-                            ...prev,
-                            tipo_pesagem_entrada: v === "UNICA_DEFAULT" ? null : (v as TipoPesagemOrdem),
-                          }))
-                        }
-                      >
-                        <SelectTrigger className="h-8 text-xs rounded-sm">
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="UNICA_DEFAULT" className="text-xs">Pesagem única (padrão)</SelectItem>
-                          {TIPOS_PESAGEM_POR_DIRECAO.ENTRADA.map((t) => (
-                            <SelectItem key={t.value} value={t.value} className="text-xs">{t.label}</SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                    </div>
-                    <div className="space-y-1">
-                      <span className="text-[11px] font-medium">Pesagem na Saída</span>
-                      <Select
-                        value={pesagemCfg.tipo_pesagem_saida ?? "UNICA_DEFAULT"}
-                        onValueChange={(v) =>
-                          setPesagemCfg((prev) => ({
-                            ...prev,
-                            tipo_pesagem_saida: v === "UNICA_DEFAULT" ? null : (v as TipoPesagemOrdem),
-                          }))
-                        }
-                      >
-                        <SelectTrigger className="h-8 text-xs rounded-sm">
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="UNICA_DEFAULT" className="text-xs">Pesagem única (padrão)</SelectItem>
-                          {TIPOS_PESAGEM_POR_DIRECAO.SAIDA.map((t) => (
-                            <SelectItem key={t.value} value={t.value} className="text-xs">{t.label}</SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                    </div>
-                    <div className="space-y-1">
-                      <span className="text-[11px] font-medium">Pesagem Interna</span>
-                      <Select
-                        value={pesagemCfg.tipo_pesagem_interna ?? "UNICA_DEFAULT"}
-                        onValueChange={(v) =>
-                          setPesagemCfg((prev) => ({
-                            ...prev,
-                            tipo_pesagem_interna: v === "UNICA_DEFAULT" ? null : (v as TipoPesagemOrdem),
-                          }))
-                        }
-                      >
-                        <SelectTrigger className="h-8 text-xs rounded-sm">
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="UNICA_DEFAULT" className="text-xs">Pesagem única (padrão)</SelectItem>
-                          {TIPOS_PESAGEM_POR_DIRECAO.INTERNA.map((t) => (
-                            <SelectItem key={t.value} value={t.value} className="text-xs">{t.label}</SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                    </div>
-                  </div>
-                )}
                 </div>
                 {watchedForm.qtd_conteudo && watchedForm.unidade_conteudo && (
                   <p className="text-[10px] text-muted-foreground italic -mt-2">
@@ -2518,100 +1015,6 @@ export function ProdutosClient({
                           checked={Boolean(field.value)}
                           onChange={(e) => field.onChange(e.target.checked)}
                         />
-
-
-                {watchedForm.passa_pela_balanca && (
-                  <div className="grid gap-2 sm:grid-cols-2 rounded-sm border bg-muted/20 p-2.5">
-                    <div className="space-y-1">
-                      <span className="text-[11px] font-medium">Sujeito de pesagem padrão</span>
-                      <Select
-                        value={pesagemCfg.subject_type_padrao ?? "PADRAO"}
-                        onValueChange={(v) =>
-                          setPesagemCfg((prev) => ({
-                            ...prev,
-                            subject_type_padrao: v === "PADRAO" ? null : (v as SubjectTypePesagem),
-                          }))
-                        }
-                      >
-                        <SelectTrigger className="h-8 text-xs rounded-sm">
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="PADRAO" className="text-xs">Produto / Estoque (padrão)</SelectItem>
-                          <SelectItem value="VEICULO" className="text-xs">Veículo (Rodoviária)</SelectItem>
-                          <SelectItem value="PRODUTO" className="text-xs">Produto (Estoque)</SelectItem>
-                          <SelectItem value="VOLUME" className="text-xs">Volume / Sacaria</SelectItem>
-                        </SelectContent>
-                      </Select>
-                    </div>
-                    <div className="space-y-1">
-                      <span className="text-[11px] font-medium">Pesagem na Entrada</span>
-                      <Select
-                        value={pesagemCfg.tipo_pesagem_entrada ?? "UNICA_DEFAULT"}
-                        onValueChange={(v) =>
-                          setPesagemCfg((prev) => ({
-                            ...prev,
-                            tipo_pesagem_entrada: v === "UNICA_DEFAULT" ? null : (v as TipoPesagemOrdem),
-                          }))
-                        }
-                      >
-                        <SelectTrigger className="h-8 text-xs rounded-sm">
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="UNICA_DEFAULT" className="text-xs">Pesagem única (padrão)</SelectItem>
-                          {TIPOS_PESAGEM_POR_DIRECAO.ENTRADA.map((t) => (
-                            <SelectItem key={t.value} value={t.value} className="text-xs">{t.label}</SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                    </div>
-                    <div className="space-y-1">
-                      <span className="text-[11px] font-medium">Pesagem na Saída</span>
-                      <Select
-                        value={pesagemCfg.tipo_pesagem_saida ?? "UNICA_DEFAULT"}
-                        onValueChange={(v) =>
-                          setPesagemCfg((prev) => ({
-                            ...prev,
-                            tipo_pesagem_saida: v === "UNICA_DEFAULT" ? null : (v as TipoPesagemOrdem),
-                          }))
-                        }
-                      >
-                        <SelectTrigger className="h-8 text-xs rounded-sm">
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="UNICA_DEFAULT" className="text-xs">Pesagem única (padrão)</SelectItem>
-                          {TIPOS_PESAGEM_POR_DIRECAO.SAIDA.map((t) => (
-                            <SelectItem key={t.value} value={t.value} className="text-xs">{t.label}</SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                    </div>
-                    <div className="space-y-1">
-                      <span className="text-[11px] font-medium">Pesagem Interna</span>
-                      <Select
-                        value={pesagemCfg.tipo_pesagem_interna ?? "UNICA_DEFAULT"}
-                        onValueChange={(v) =>
-                          setPesagemCfg((prev) => ({
-                            ...prev,
-                            tipo_pesagem_interna: v === "UNICA_DEFAULT" ? null : (v as TipoPesagemOrdem),
-                          }))
-                        }
-                      >
-                        <SelectTrigger className="h-8 text-xs rounded-sm">
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="UNICA_DEFAULT" className="text-xs">Pesagem única (padrão)</SelectItem>
-                          {TIPOS_PESAGEM_POR_DIRECAO.INTERNA.map((t) => (
-                            <SelectItem key={t.value} value={t.value} className="text-xs">{t.label}</SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                    </div>
-                  </div>
-                )}
                       </FormControl>
                       <div className="space-y-0.5 leading-none">
                         <FormLabel className="text-xs font-medium cursor-pointer">
@@ -2624,10 +1027,25 @@ export function ProdutosClient({
                     </FormItem>
                   )}
                 />
+
+
                 {watchedForm.passa_pela_balanca && (
-                  <div className="grid gap-2 sm:grid-cols-2 rounded-sm border bg-muted/20 p-2.5">
-                    <div className="space-y-1">
-                      <span className="text-[11px] font-medium">Sujeito de pesagem padrão</span>
+                  <TooltipProvider>
+                    <div className="grid gap-2 sm:grid-cols-2 rounded-sm border bg-muted/20 p-2.5">
+                      <div className="space-y-1">
+                        <div className="flex items-center gap-1">
+                          <span className="text-[11px] font-medium">Sujeito de pesagem padrão</span>
+                          <Tooltip>
+                            <TooltipTrigger asChild>
+                              <button type="button" tabIndex={-1} className="inline-flex items-center text-muted-foreground hover:text-foreground focus:outline-none" aria-label="Ajuda sobre Sujeito de pesagem padrão">
+                                <HelpCircle className="h-3.5 w-3.5" />
+                              </button>
+                            </TooltipTrigger>
+                            <TooltipContent side="top" className="max-w-xs text-xs">
+                              Define como o item costuma ser pesado: Veículo (balança rodoviária), Produto (estoque/plataforma) ou Volume/Sacaria. Pode ser ajustado no momento da solicitação.
+                            </TooltipContent>
+                          </Tooltip>
+                        </div>
                       <Select
                         value={pesagemCfg.subject_type_padrao ?? "PADRAO"}
                         onValueChange={(v) =>
@@ -2649,7 +1067,19 @@ export function ProdutosClient({
                       </Select>
                     </div>
                     <div className="space-y-1">
-                      <span className="text-[11px] font-medium">Pesagem na Entrada</span>
+                      <div className="flex items-center gap-1">
+                        <span className="text-[11px] font-medium">Pesagem na Entrada</span>
+                        <Tooltip>
+                          <TooltipTrigger asChild>
+                            <button type="button" tabIndex={-1} className="inline-flex items-center text-muted-foreground hover:text-foreground focus:outline-none" aria-label="Ajuda sobre Pesagem na Entrada">
+                              <HelpCircle className="h-3.5 w-3.5" />
+                            </button>
+                          </TooltipTrigger>
+                          <TooltipContent side="top" className="max-w-xs text-xs">
+                            Tipo de pesagem padrão em compras e recebimentos (ex.: Única, Dupla entrada/descarga, Múltipla). Se não informado, assume Pesagem Única.
+                          </TooltipContent>
+                        </Tooltip>
+                      </div>
                       <Select
                         value={pesagemCfg.tipo_pesagem_entrada ?? "UNICA_DEFAULT"}
                         onValueChange={(v) =>
@@ -2671,7 +1101,19 @@ export function ProdutosClient({
                       </Select>
                     </div>
                     <div className="space-y-1">
-                      <span className="text-[11px] font-medium">Pesagem na Saída</span>
+                      <div className="flex items-center gap-1">
+                        <span className="text-[11px] font-medium">Pesagem na Saída</span>
+                        <Tooltip>
+                          <TooltipTrigger asChild>
+                            <button type="button" tabIndex={-1} className="inline-flex items-center text-muted-foreground hover:text-foreground focus:outline-none" aria-label="Ajuda sobre Pesagem na Saída">
+                              <HelpCircle className="h-3.5 w-3.5" />
+                            </button>
+                          </TooltipTrigger>
+                          <TooltipContent side="top" className="max-w-xs text-xs">
+                            Tipo de pesagem padrão em vendas e expedições (ex.: Única, Dupla saída/carregamento, Múltipla). Se não informado, assume Pesagem Única.
+                          </TooltipContent>
+                        </Tooltip>
+                      </div>
                       <Select
                         value={pesagemCfg.tipo_pesagem_saida ?? "UNICA_DEFAULT"}
                         onValueChange={(v) =>
@@ -2693,7 +1135,19 @@ export function ProdutosClient({
                       </Select>
                     </div>
                     <div className="space-y-1">
-                      <span className="text-[11px] font-medium">Pesagem Interna</span>
+                      <div className="flex items-center gap-1">
+                        <span className="text-[11px] font-medium">Pesagem Interna</span>
+                        <Tooltip>
+                          <TooltipTrigger asChild>
+                            <button type="button" tabIndex={-1} className="inline-flex items-center text-muted-foreground hover:text-foreground focus:outline-none" aria-label="Ajuda sobre Pesagem Interna">
+                              <HelpCircle className="h-3.5 w-3.5" />
+                            </button>
+                          </TooltipTrigger>
+                          <TooltipContent side="top" className="max-w-xs text-xs">
+                            Tipo de pesagem padrão em transferências e movimentações internas. Se não informado, assume Pesagem Única.
+                          </TooltipContent>
+                        </Tooltip>
+                      </div>
                       <Select
                         value={pesagemCfg.tipo_pesagem_interna ?? "UNICA_DEFAULT"}
                         onValueChange={(v) =>
@@ -2715,100 +1169,7 @@ export function ProdutosClient({
                       </Select>
                     </div>
                   </div>
-                )}
-
-
-                {watchedForm.passa_pela_balanca && (
-                  <div className="grid gap-2 sm:grid-cols-2 rounded-sm border bg-muted/20 p-2.5">
-                    <div className="space-y-1">
-                      <span className="text-[11px] font-medium">Sujeito de pesagem padrão</span>
-                      <Select
-                        value={pesagemCfg.subject_type_padrao ?? "PADRAO"}
-                        onValueChange={(v) =>
-                          setPesagemCfg((prev) => ({
-                            ...prev,
-                            subject_type_padrao: v === "PADRAO" ? null : (v as SubjectTypePesagem),
-                          }))
-                        }
-                      >
-                        <SelectTrigger className="h-8 text-xs rounded-sm">
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="PADRAO" className="text-xs">Produto / Estoque (padrão)</SelectItem>
-                          <SelectItem value="VEICULO" className="text-xs">Veículo (Rodoviária)</SelectItem>
-                          <SelectItem value="PRODUTO" className="text-xs">Produto (Estoque)</SelectItem>
-                          <SelectItem value="VOLUME" className="text-xs">Volume / Sacaria</SelectItem>
-                        </SelectContent>
-                      </Select>
-                    </div>
-                    <div className="space-y-1">
-                      <span className="text-[11px] font-medium">Pesagem na Entrada</span>
-                      <Select
-                        value={pesagemCfg.tipo_pesagem_entrada ?? "UNICA_DEFAULT"}
-                        onValueChange={(v) =>
-                          setPesagemCfg((prev) => ({
-                            ...prev,
-                            tipo_pesagem_entrada: v === "UNICA_DEFAULT" ? null : (v as TipoPesagemOrdem),
-                          }))
-                        }
-                      >
-                        <SelectTrigger className="h-8 text-xs rounded-sm">
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="UNICA_DEFAULT" className="text-xs">Pesagem única (padrão)</SelectItem>
-                          {TIPOS_PESAGEM_POR_DIRECAO.ENTRADA.map((t) => (
-                            <SelectItem key={t.value} value={t.value} className="text-xs">{t.label}</SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                    </div>
-                    <div className="space-y-1">
-                      <span className="text-[11px] font-medium">Pesagem na Saída</span>
-                      <Select
-                        value={pesagemCfg.tipo_pesagem_saida ?? "UNICA_DEFAULT"}
-                        onValueChange={(v) =>
-                          setPesagemCfg((prev) => ({
-                            ...prev,
-                            tipo_pesagem_saida: v === "UNICA_DEFAULT" ? null : (v as TipoPesagemOrdem),
-                          }))
-                        }
-                      >
-                        <SelectTrigger className="h-8 text-xs rounded-sm">
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="UNICA_DEFAULT" className="text-xs">Pesagem única (padrão)</SelectItem>
-                          {TIPOS_PESAGEM_POR_DIRECAO.SAIDA.map((t) => (
-                            <SelectItem key={t.value} value={t.value} className="text-xs">{t.label}</SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                    </div>
-                    <div className="space-y-1">
-                      <span className="text-[11px] font-medium">Pesagem Interna</span>
-                      <Select
-                        value={pesagemCfg.tipo_pesagem_interna ?? "UNICA_DEFAULT"}
-                        onValueChange={(v) =>
-                          setPesagemCfg((prev) => ({
-                            ...prev,
-                            tipo_pesagem_interna: v === "UNICA_DEFAULT" ? null : (v as TipoPesagemOrdem),
-                          }))
-                        }
-                      >
-                        <SelectTrigger className="h-8 text-xs rounded-sm">
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="UNICA_DEFAULT" className="text-xs">Pesagem única (padrão)</SelectItem>
-                          {TIPOS_PESAGEM_POR_DIRECAO.INTERNA.map((t) => (
-                            <SelectItem key={t.value} value={t.value} className="text-xs">{t.label}</SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                    </div>
-                  </div>
+                  </TooltipProvider>
                 )}
 
               </DialogBody>
@@ -2826,100 +1187,6 @@ export function ProdutosClient({
                             checked={field.value ?? true}
                             onCheckedChange={field.onChange}
                           />
-
-
-                {watchedForm.passa_pela_balanca && (
-                  <div className="grid gap-2 sm:grid-cols-2 rounded-sm border bg-muted/20 p-2.5">
-                    <div className="space-y-1">
-                      <span className="text-[11px] font-medium">Sujeito de pesagem padrão</span>
-                      <Select
-                        value={pesagemCfg.subject_type_padrao ?? "PADRAO"}
-                        onValueChange={(v) =>
-                          setPesagemCfg((prev) => ({
-                            ...prev,
-                            subject_type_padrao: v === "PADRAO" ? null : (v as SubjectTypePesagem),
-                          }))
-                        }
-                      >
-                        <SelectTrigger className="h-8 text-xs rounded-sm">
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="PADRAO" className="text-xs">Produto / Estoque (padrão)</SelectItem>
-                          <SelectItem value="VEICULO" className="text-xs">Veículo (Rodoviária)</SelectItem>
-                          <SelectItem value="PRODUTO" className="text-xs">Produto (Estoque)</SelectItem>
-                          <SelectItem value="VOLUME" className="text-xs">Volume / Sacaria</SelectItem>
-                        </SelectContent>
-                      </Select>
-                    </div>
-                    <div className="space-y-1">
-                      <span className="text-[11px] font-medium">Pesagem na Entrada</span>
-                      <Select
-                        value={pesagemCfg.tipo_pesagem_entrada ?? "UNICA_DEFAULT"}
-                        onValueChange={(v) =>
-                          setPesagemCfg((prev) => ({
-                            ...prev,
-                            tipo_pesagem_entrada: v === "UNICA_DEFAULT" ? null : (v as TipoPesagemOrdem),
-                          }))
-                        }
-                      >
-                        <SelectTrigger className="h-8 text-xs rounded-sm">
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="UNICA_DEFAULT" className="text-xs">Pesagem única (padrão)</SelectItem>
-                          {TIPOS_PESAGEM_POR_DIRECAO.ENTRADA.map((t) => (
-                            <SelectItem key={t.value} value={t.value} className="text-xs">{t.label}</SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                    </div>
-                    <div className="space-y-1">
-                      <span className="text-[11px] font-medium">Pesagem na Saída</span>
-                      <Select
-                        value={pesagemCfg.tipo_pesagem_saida ?? "UNICA_DEFAULT"}
-                        onValueChange={(v) =>
-                          setPesagemCfg((prev) => ({
-                            ...prev,
-                            tipo_pesagem_saida: v === "UNICA_DEFAULT" ? null : (v as TipoPesagemOrdem),
-                          }))
-                        }
-                      >
-                        <SelectTrigger className="h-8 text-xs rounded-sm">
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="UNICA_DEFAULT" className="text-xs">Pesagem única (padrão)</SelectItem>
-                          {TIPOS_PESAGEM_POR_DIRECAO.SAIDA.map((t) => (
-                            <SelectItem key={t.value} value={t.value} className="text-xs">{t.label}</SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                    </div>
-                    <div className="space-y-1">
-                      <span className="text-[11px] font-medium">Pesagem Interna</span>
-                      <Select
-                        value={pesagemCfg.tipo_pesagem_interna ?? "UNICA_DEFAULT"}
-                        onValueChange={(v) =>
-                          setPesagemCfg((prev) => ({
-                            ...prev,
-                            tipo_pesagem_interna: v === "UNICA_DEFAULT" ? null : (v as TipoPesagemOrdem),
-                          }))
-                        }
-                      >
-                        <SelectTrigger className="h-8 text-xs rounded-sm">
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="UNICA_DEFAULT" className="text-xs">Pesagem única (padrão)</SelectItem>
-                          {TIPOS_PESAGEM_POR_DIRECAO.INTERNA.map((t) => (
-                            <SelectItem key={t.value} value={t.value} className="text-xs">{t.label}</SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                    </div>
-                  </div>
-                )}
                         </FormControl>
                         <FormLabel
                           htmlFor="produto-ativo"
@@ -2930,100 +1197,6 @@ export function ProdutosClient({
                       </FormItem>
                     )}
                   />
-
-
-                {watchedForm.passa_pela_balanca && (
-                  <div className="grid gap-2 sm:grid-cols-2 rounded-sm border bg-muted/20 p-2.5">
-                    <div className="space-y-1">
-                      <span className="text-[11px] font-medium">Sujeito de pesagem padrão</span>
-                      <Select
-                        value={pesagemCfg.subject_type_padrao ?? "PADRAO"}
-                        onValueChange={(v) =>
-                          setPesagemCfg((prev) => ({
-                            ...prev,
-                            subject_type_padrao: v === "PADRAO" ? null : (v as SubjectTypePesagem),
-                          }))
-                        }
-                      >
-                        <SelectTrigger className="h-8 text-xs rounded-sm">
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="PADRAO" className="text-xs">Produto / Estoque (padrão)</SelectItem>
-                          <SelectItem value="VEICULO" className="text-xs">Veículo (Rodoviária)</SelectItem>
-                          <SelectItem value="PRODUTO" className="text-xs">Produto (Estoque)</SelectItem>
-                          <SelectItem value="VOLUME" className="text-xs">Volume / Sacaria</SelectItem>
-                        </SelectContent>
-                      </Select>
-                    </div>
-                    <div className="space-y-1">
-                      <span className="text-[11px] font-medium">Pesagem na Entrada</span>
-                      <Select
-                        value={pesagemCfg.tipo_pesagem_entrada ?? "UNICA_DEFAULT"}
-                        onValueChange={(v) =>
-                          setPesagemCfg((prev) => ({
-                            ...prev,
-                            tipo_pesagem_entrada: v === "UNICA_DEFAULT" ? null : (v as TipoPesagemOrdem),
-                          }))
-                        }
-                      >
-                        <SelectTrigger className="h-8 text-xs rounded-sm">
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="UNICA_DEFAULT" className="text-xs">Pesagem única (padrão)</SelectItem>
-                          {TIPOS_PESAGEM_POR_DIRECAO.ENTRADA.map((t) => (
-                            <SelectItem key={t.value} value={t.value} className="text-xs">{t.label}</SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                    </div>
-                    <div className="space-y-1">
-                      <span className="text-[11px] font-medium">Pesagem na Saída</span>
-                      <Select
-                        value={pesagemCfg.tipo_pesagem_saida ?? "UNICA_DEFAULT"}
-                        onValueChange={(v) =>
-                          setPesagemCfg((prev) => ({
-                            ...prev,
-                            tipo_pesagem_saida: v === "UNICA_DEFAULT" ? null : (v as TipoPesagemOrdem),
-                          }))
-                        }
-                      >
-                        <SelectTrigger className="h-8 text-xs rounded-sm">
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="UNICA_DEFAULT" className="text-xs">Pesagem única (padrão)</SelectItem>
-                          {TIPOS_PESAGEM_POR_DIRECAO.SAIDA.map((t) => (
-                            <SelectItem key={t.value} value={t.value} className="text-xs">{t.label}</SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                    </div>
-                    <div className="space-y-1">
-                      <span className="text-[11px] font-medium">Pesagem Interna</span>
-                      <Select
-                        value={pesagemCfg.tipo_pesagem_interna ?? "UNICA_DEFAULT"}
-                        onValueChange={(v) =>
-                          setPesagemCfg((prev) => ({
-                            ...prev,
-                            tipo_pesagem_interna: v === "UNICA_DEFAULT" ? null : (v as TipoPesagemOrdem),
-                          }))
-                        }
-                      >
-                        <SelectTrigger className="h-8 text-xs rounded-sm">
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="UNICA_DEFAULT" className="text-xs">Pesagem única (padrão)</SelectItem>
-                          {TIPOS_PESAGEM_POR_DIRECAO.INTERNA.map((t) => (
-                            <SelectItem key={t.value} value={t.value} className="text-xs">{t.label}</SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                    </div>
-                  </div>
-                )}
                 </div>
                 <Button type="button" variant="outline" size="sm" className="rounded-sm" onClick={() => setDialog({ open: false })}>
                   <XCircle className="size-3.5 mr-1.5" />

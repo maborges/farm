@@ -2,7 +2,7 @@ from core.dependencies import require_tenant_permission
 from fastapi import APIRouter, Body, Depends, HTTPException, status, Response, Query
 from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select, func, text
+from sqlalchemy import select, func, text, update
 from typing import List, Literal, Optional
 import uuid
 from datetime import datetime, date, timezone
@@ -276,6 +276,7 @@ class SolicitarPesagemItemFracaoInput(BaseModel):
     placa: str | None = None
     motorista_documento: str | None = None
     observacoes: str | None = None
+    data_agendada: datetime | None = None
     salvar_como_padrao: bool = False
 
 
@@ -359,6 +360,16 @@ async def preparar_pesagem_pedido(
         abertas = await rec_svc.listar_ordens_pesagem_abertas(pedido_id, item_pedido_id=item.id)
         saldo_atendido = saldo_kg is not None and saldo_kg > 0 and peso_pesado >= saldo_kg
         passa = bool(cfg["passa_pela_balanca"] or getattr(prod, "passa_pela_balanca", False))
+        prazo_item = getattr(item, "prazo_entrega_dias", None)
+        prazo_efetivo = prazo_item if prazo_item is not None else getattr(pedido, "prazo_entrega_dias", None)
+        data_pesagem_sugerida = None
+        if prazo_efetivo is not None:
+            from datetime import timedelta
+
+            base_dt = getattr(pedido, "data_envio", None) or getattr(pedido, "created_at", None) or datetime.now(timezone.utc)
+            data_pesagem_sugerida = (base_dt + timedelta(days=int(prazo_efetivo))).isoformat()
+        elif getattr(pedido, "data_previsao_entrega", None) is not None:
+            data_pesagem_sugerida = pedido.data_previsao_entrega.isoformat()
         itens_resp.append(
             {
                 "item_id": str(item.id),
@@ -377,6 +388,8 @@ async def preparar_pesagem_pedido(
                 "tipo_pesagem_padrao": cfg["tipo_pesagem"],
                 "configurado_para_direcao": cfg["configurado_para_direcao"],
                 "pre_selecionado": passa and not saldo_atendido and item.status_item not in {"COMPLETO", "CANCELADO"},
+                "prazo_entrega_dias": prazo_efetivo,
+                "data_pesagem_sugerida": data_pesagem_sugerida,
             }
         )
     return {"pedido_id": str(pedido_id), "pedido_numero": pedido.numero, "itens": itens_resp}
@@ -413,15 +426,50 @@ async def solicitar_pesagem_balanca(
             status_code=400,
             detail=f"Não é possível solicitar pesagem para pedido com status {pedido.status}.",
         )
+    # resolve_client encerra a transação antes da chamada HTTP e o rollback
+    # expira os objetos ORM carregados nesta sessão. Preserve os dados usados
+    # abaixo em objetos simples antes de resolver o cliente.
+    from types import SimpleNamespace
+
+    pedido = SimpleNamespace(
+        id=pedido.id,
+        tenant_id=pedido.tenant_id,
+        numero=pedido.numero,
+        fornecedor_nome=pedido.fornecedor_nome,
+        status=pedido.status,
+        peso_liquido_kg=pedido.peso_liquido_kg,
+        data_previsao_entrega=pedido.data_previsao_entrega,
+    )
     req = dados or SolicitarPesagemPedidoRequest()
 
-    itens_rows = (
+    itens_rows_orm = (
         await session.execute(
             select(ItemPedidoCompra, Produto)
             .join(Produto, ItemPedidoCompra.produto_id == Produto.id)
             .where(ItemPedidoCompra.pedido_id == pedido_id)
         )
     ).all()
+    itens_rows = [
+        (
+            SimpleNamespace(
+                id=item.id,
+                produto_id=item.produto_id,
+                quantidade_solicitada=item.quantidade_solicitada,
+                quantidade_recebida=item.quantidade_recebida,
+                peso_liquido_kg=item.peso_liquido_kg,
+                unidade=item.unidade,
+            ),
+            SimpleNamespace(
+                id=prod.id,
+                nome=prod.nome,
+                descricao=prod.descricao,
+                codigo_interno=prod.codigo_interno,
+                sku=prod.sku,
+                passa_pela_balanca=prod.passa_pela_balanca,
+            ),
+        )
+        for item, prod in itens_rows_orm
+    ]
     itens_by_id = {item.id: (item, prod) for item, prod in itens_rows}
 
     solicitacoes: list[SolicitarPesagemItemFracaoInput] = []
@@ -466,7 +514,11 @@ async def solicitar_pesagem_balanca(
         )
         if req.data_previsao_entrega is not None:
             pedido.data_previsao_entrega = req.data_previsao_entrega
-            session.add(pedido)
+            await session.execute(
+                update(PedidoCompra)
+                .where(PedidoCompra.id == pedido_id, PedidoCompra.tenant_id == tenant_uuid)
+                .values(data_previsao_entrega=req.data_previsao_entrega)
+            )
         previsao_entrega = req.data_previsao_entrega or pedido.data_previsao_entrega
 
         eventos_pesagem = await rec_svc.listar_eventos_pedido(pedido_id)
@@ -504,6 +556,7 @@ async def solicitar_pesagem_balanca(
             correlacao = f"compra-item-pesagem:{item.id}:{sessao}"
             item_ctx = _produto_contexto_atual(prod, item.quantidade_solicitada, item.unidade)
 
+            data_item = sol.data_agendada or previsao_entrega
             ordem = await client.create_order(
                 TaraOrderCreate(
                     client_system="deepfarms",
@@ -515,7 +568,7 @@ async def solicitar_pesagem_balanca(
                     tipo_pesagem=tipo_pesagem,
                     natureza_operacao=natureza,
                     modalidade="MULTIPLA" if tipo_pesagem == "MULTIPLA" else None,
-                    data_agendada=previsao_entrega.isoformat() if previsao_entrega else None,
+                    data_agendada=data_item.isoformat() if data_item else None,
                     contexto={
                         "descricao": f"Pedido {pedido.numero or 'de Compra'} · {prod.nome} · {pedido.fornecedor_nome}",
                         "tipo_balanca": "RODOVIARIA" if subject_type == "VEICULO" else "ESTOQUE",
@@ -528,7 +581,7 @@ async def solicitar_pesagem_balanca(
                         **({"placa": sol.placa} if sol.placa else {}),
                         **({"motorista_documento": sol.motorista_documento} if sol.motorista_documento else {}),
                         **({"observacoes": sol.observacoes} if sol.observacoes else {}),
-                        **({"data_previsao_entrega": previsao_entrega.isoformat()} if previsao_entrega else {}),
+                        **({"data_previsao_entrega": data_item.isoformat()} if data_item else {}),
                         **({"campos_captura": campos_captura} if campos_captura else {}),
                     },
                 ).model_dump(mode="json", exclude_none=True),

@@ -1467,7 +1467,7 @@ class ComprasService:
                         f"Quantidade atendida de '{sol_item.produto_nome or 'item'}' ({qtd_atendida}) "
                         f"não pode ser maior que a solicitada ({sol_item.quantidade_solicitada})."
                     )
-                itens_cotados.append((sol_item, item.valor_unitario, qtd_atendida))
+                itens_cotados.append((sol_item, item.valor_unitario, qtd_atendida, item.prazo_entrega_dias))
         else:
             if len(itens_solicitacao) != 1 or data.valor_unitario is None:
                 raise BusinessRuleError("Informe 'itens' — esta solicitação tem mais de um item.")
@@ -1477,7 +1477,7 @@ class ComprasService:
                 raise BusinessRuleError(
                     f"Quantidade atendida ({qtd_atendida}) não pode ser maior que a solicitada ({sol_item.quantidade_solicitada})."
                 )
-            itens_cotados = [(sol_item, data.valor_unitario, qtd_atendida)]
+            itens_cotados = [(sol_item, data.valor_unitario, qtd_atendida, None)]
 
         fornecedor = await self.obter_fornecedor_orm(data.fornecedor_id)
         if not fornecedor:
@@ -1492,7 +1492,7 @@ class ComprasService:
         mensagem = None
         valor_total_geral = 0.0
 
-        for sol_item, valor_unitario, qtd_atendida in itens_cotados:
+        for sol_item, valor_unitario, qtd_atendida, _prazo_item in itens_cotados:
             valor_total_geral += round(valor_unitario * qtd_atendida, 2)
             stats = await self.get_historico_precos(sol_item.produto_id)
             preco_medio = stats.get("preco_medio", 0)
@@ -1525,7 +1525,7 @@ class ComprasService:
         self.session.add(cotacao)
         await self.session.flush()
 
-        for sol_item, valor_unitario, qtd_atendida in itens_cotados:
+        for sol_item, valor_unitario, qtd_atendida, prazo_item in itens_cotados:
             self.session.add(CotacaoItem(
                 cotacao_id=cotacao.id,
                 solicitacao_item_id=sol_item.id,
@@ -1533,6 +1533,7 @@ class ComprasService:
                 quantidade=qtd_atendida,
                 valor_unitario=valor_unitario,
                 valor_total=round(valor_unitario * qtd_atendida, 2),
+                prazo_entrega_dias=prazo_item,
             ))
         await self.session.flush()
         if solicitacao.status == "APROVADA":
@@ -1875,6 +1876,7 @@ class ComprasService:
                 preco_estimado_unitario=item.valor_unitario,
                 valor_total=item.valor_total,
                 status_item="PENDENTE",
+                prazo_entrega_dias=item.prazo_entrega_dias if item.prazo_entrega_dias is not None else cotacao.prazo_entrega_dias,
                 requer_pesagem=passa_balanca_map.get(item.produto_id, False),
             ))
         await self.session.flush()
@@ -2060,6 +2062,7 @@ class ComprasService:
                     preco_estimado_unitario=cotacao_item.valor_unitario,
                     valor_total=round(alocacao.quantidade_alocada * cotacao_item.valor_unitario, 2),
                     status_item="PENDENTE",
+                    prazo_entrega_dias=cotacao_item.prazo_entrega_dias if cotacao_item.prazo_entrega_dias is not None else cotacao.prazo_entrega_dias,
                     requer_pesagem=passa_balanca_grp.get(cotacao_item.produto_id, False),
                 ))
                 alocacao.pedido_id = pedido.id

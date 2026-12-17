@@ -48,6 +48,8 @@ interface ItemPreparo {
   tipo_pesagem_padrao: TipoPesagemOrdem;
   configurado_para_direcao: boolean;
   pre_selecionado: boolean;
+  prazo_entrega_dias?: number | null;
+  data_pesagem_sugerida?: string | null;
 }
 
 interface PreparoPesagemResponse {
@@ -64,14 +66,24 @@ interface LinhaFracao {
   saldo_pendente_kg: number | null;
   saldo_atendido: boolean;
   configurado_para_direcao: boolean;
+  prazo_entrega_dias?: number | null;
   selecionado: boolean;
   subject_type: SubjectTypePesagem;
   tipo_pesagem: TipoPesagemOrdem;
   placa: string;
   peso_previsto_kg: string;
+  data_agendada: string;
   fracionado: boolean;
   salvar_como_padrao: boolean;
   eh_fracao_extra?: boolean;
+}
+
+function toDatetimeLocalValue(iso?: string | null): string {
+  if (!iso) return "";
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "";
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 
 interface Props {
@@ -102,11 +114,13 @@ export function SolicitarPesagemModal({ open, pedidoId, onOpenChange }: Props) {
         saldo_pendente_kg: item.saldo_pendente_kg,
         saldo_atendido: item.saldo_atendido,
         configurado_para_direcao: item.configurado_para_direcao,
+        prazo_entrega_dias: item.prazo_entrega_dias ?? null,
         selecionado: item.pre_selecionado,
         subject_type: item.subject_type_padrao,
         tipo_pesagem: item.tipo_pesagem_padrao,
         placa: "",
         peso_previsto_kg: "",
+        data_agendada: toDatetimeLocalValue(item.data_pesagem_sugerida),
         fracionado: false,
         salvar_como_padrao: false,
       })),
@@ -128,6 +142,7 @@ export function SolicitarPesagemModal({ open, pedidoId, onOpenChange }: Props) {
               tipo_pesagem: l.tipo_pesagem,
               placa: l.placa.trim() || undefined,
               peso_previsto_kg: l.peso_previsto_kg ? Number(l.peso_previsto_kg) : undefined,
+              data_agendada: l.data_agendada ? new Date(l.data_agendada).toISOString() : undefined,
               fracionado: l.fracionado,
               salvar_como_padrao: l.salvar_como_padrao,
             })),
@@ -219,6 +234,11 @@ export function SolicitarPesagemModal({ open, pedidoId, onOpenChange }: Props) {
                           Saldo: {linha.saldo_pendente_kg.toFixed(2)} kg
                         </span>
                       )}
+                      {linha.prazo_entrega_dias != null && (
+                        <Badge variant="outline" className="text-[10px]">
+                          Prazo: {linha.prazo_entrega_dias}d
+                        </Badge>
+                      )}
                       {linha.saldo_atendido && (
                         <Badge variant="secondary" className="text-[10px]">Saldo atendido</Badge>
                       )}
@@ -303,6 +323,15 @@ export function SolicitarPesagemModal({ open, pedidoId, onOpenChange }: Props) {
                           placeholder="Opcional"
                           value={linha.peso_previsto_kg}
                           onChange={(e) => updateLinha(linha.key, { peso_previsto_kg: e.target.value })}
+                        />
+                      </div>
+                      <div className="space-y-1">
+                        <Label className="text-[11px]">Data prevista da pesagem</Label>
+                        <Input
+                          type="datetime-local"
+                          className="h-8 text-xs rounded-sm"
+                          value={linha.data_agendada}
+                          onChange={(e) => updateLinha(linha.key, { data_agendada: e.target.value })}
                         />
                       </div>
                       <div className="sm:col-span-4 flex flex-wrap items-center gap-4 pt-1">

@@ -313,6 +313,7 @@ class CotacaoItemCreate(BaseModel):
     # menor que o solicitado (cotação parcial). Se omitido, assume o total
     # solicitado. Nunca pode superar Solicitacao Item.quantidade_solicitada.
     quantidade_atendida: Optional[float] = Field(None, gt=0)
+    prazo_entrega_dias: Optional[int] = Field(None, ge=0)
 
 
 class CotacaoSolicitacaoCreate(BaseModel):
@@ -330,6 +331,7 @@ class CotacaoSolicitacaoCreate(BaseModel):
 class CotacaoItemUpdate(BaseModel):
     valor_unitario: float = Field(..., gt=0)
     quantidade_atendida: Optional[float] = Field(None, gt=0)
+    prazo_entrega_dias: Optional[int] = Field(None, ge=0)
 
 
 class CotacaoUpdate(BaseModel):
@@ -345,6 +347,7 @@ class CotacaoItemResponse(BaseModel):
     quantidade: float
     valor_unitario: float
     valor_total: float
+    prazo_entrega_dias: Optional[int] = None
     # True quando já existe alocação deste item convertida em pedido — o
     # fornecedor "fechou" o que ofertou e não deve mais aparecer como opção
     # para alocar o saldo pendente do item da solicitação.

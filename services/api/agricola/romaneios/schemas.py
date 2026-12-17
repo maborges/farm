@@ -6,6 +6,8 @@ from typing import Any, Optional
 class RomaneioColheitaCreate(BaseModel):
     safra_id: UUID
     talhao_id: UUID
+    cultivo_id: UUID | None = None
+    commodity_id: UUID | None = None
     production_unit_id: UUID | None = None
     tarefa_campo_id: UUID | None = None
     numero_romaneio: str | None = None

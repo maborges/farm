@@ -110,6 +110,28 @@ export function formatPondaxisOrderLabel(order: PondaxisOrder): string {
   if (typeof ctx?.descricao === "string" && ctx.descricao.trim()) {
     return ctx.descricao.trim();
   }
+  const ref = order.external_reference || order.referencia_externa;
+  const isRomaneio =
+    (typeof ref === "string" && ref.startsWith("agricola:romaneio:")) ||
+    (typeof ctx?.numero_romaneio === "string" && ctx.numero_romaneio.trim().length > 0);
+  if (isRomaneio) {
+    const parts = [
+      typeof ctx?.numero_romaneio === "string" && ctx.numero_romaneio.trim()
+        ? `Romaneio ${ctx.numero_romaneio.trim()}`
+        : "Romaneio de Colheita",
+    ];
+    if (typeof ctx?.safra_nome === "string" && ctx.safra_nome.trim()) {
+      parts.push(`Safra ${ctx.safra_nome.trim()}`);
+    }
+    const commodity =
+      (typeof ctx?.commodity_nome === "string" && ctx.commodity_nome.trim()) ||
+      (typeof ctx?.produto_nome === "string" && ctx.produto_nome.trim()) ||
+      "";
+    if (commodity) {
+      parts.push(commodity);
+    }
+    return parts.join(" · ");
+  }
   if (typeof ctx?.produto_nome === "string" && ctx.produto_nome.trim()) {
     return ctx.fornecedor_nome
       ? `${ctx.produto_nome.trim()} — ${ctx.fornecedor_nome}`
@@ -132,7 +154,6 @@ export function formatPondaxisOrderLabel(order: PondaxisOrder): string {
   if (typeof ctx?.placa === "string" && ctx.placa.trim()) {
     return `Veículo ${ctx.placa.trim()}`;
   }
-  const ref = order.external_reference || order.referencia_externa;
   return (
     translateTechnicalReference(ref) ||
     (order.numero_documento_fiscal ? `NF ${order.numero_documento_fiscal}` : null) ||
@@ -378,6 +399,11 @@ export interface PondaxisOrderContext {
   motorista_documento?: string;
   produto_codigo?: string;
   produto_nome?: string;
+  commodity_codigo?: string;
+  commodity_nome?: string;
+  safra_nome?: string;
+  talhao_nome?: string;
+  numero_romaneio?: string;
   participante_documento?: string;
   filial_documento?: string;
   lote_codigo?: string;
