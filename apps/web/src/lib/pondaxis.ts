@@ -105,6 +105,24 @@ export function formatPondaxisOrderOrigin(order: PondaxisOrder): string {
   return translateTechnicalReference(ref) || "Ordem criada manualmente";
 }
 
+export function formatPondaxisOrderCreator(order: PondaxisOrder): string {
+  const candidates = [
+    order.created_by_name,
+    order.usuario_nome,
+    order.contexto?.criado_por_nome,
+    order.contexto?.solicitante_nome,
+    order.contexto?.usuario_nome,
+    order.created_by,
+    order.contexto?.criado_por_email,
+  ];
+  for (const value of candidates) {
+    if (typeof value === "string" && value.trim()) {
+      return value.trim();
+    }
+  }
+  return "—";
+}
+
 export function formatPondaxisOrderLabel(order: PondaxisOrder): string {
   const ctx = order.contexto;
   if (typeof ctx?.descricao === "string" && ctx.descricao.trim()) {
@@ -418,6 +436,10 @@ export interface PondaxisOrderContext {
   peso_previsto_kg?: number;
   fracionado?: boolean;
   observacoes?: string;
+  criado_por_nome?: string;
+  criado_por_email?: string;
+  solicitante_nome?: string;
+  usuario_nome?: string;
   [key: string]: unknown;
 }
 
@@ -434,6 +456,9 @@ export interface PondaxisOrder {
   data_agendada?: string | null;
   numero_documento_fiscal?: string | null;
   contexto?: PondaxisOrderContext | null;
+  created_by?: string | null;
+  created_by_name?: string | null;
+  usuario_nome?: string | null;
   created_at: string;
 }
 

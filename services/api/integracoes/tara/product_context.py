@@ -15,20 +15,16 @@ def product_reference(
     external_id = str(product_id)
     resolved_code = (code.strip() if code and code.strip() else external_id[:12]).upper()
     resolved_description = description.strip() if description and description.strip() else None
-    nested = {
-        "produto_id": external_id,
+    nested: dict[str, Any] = {
         "id": external_id,
-        "external_id": external_id,
-        "codigo_externo": resolved_code,
         "codigo": resolved_code,
     }
     if resolved_description:
         nested["descricao"] = resolved_description
-    reference = {
+    reference: dict[str, Any] = {
         "produto_id": external_id,
         "produto_codigo": resolved_code,
         "produto": nested,
-        "carga": {"produto": dict(nested)},
     }
     if resolved_description:
         reference["produto_descricao"] = resolved_description

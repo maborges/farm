@@ -254,6 +254,7 @@ export function CotacaoMultiItemDialog({ isOpen, onClose, solicitacaoId, itens }
                     <div className="shrink-0 w-28 text-right">Últ. Compra</div>
                     <div className="shrink-0 w-24 text-center">Quantidade</div>
                     <div className="shrink-0 w-32 text-center">Valor unitário</div>
+                    <div className="shrink-0 w-20 text-center">Prazo (d)</div>
                   </div>
                   {fields.map((field, index) => {
                     const item = itens[index];

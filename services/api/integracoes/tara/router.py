@@ -8,7 +8,7 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from core.dependencies import get_session, get_tenant_id, require_tenant_permission
+from core.dependencies import get_current_user, get_session, get_tenant_id, require_tenant_permission
 
 from .client import TaraApiError
 from .schemas import (
@@ -85,9 +85,24 @@ async def register_client(payload: TaraClientRegistration, tenant_id: UUID = Dep
 
 
 @router.post("/orders", dependencies=[Depends(require_tenant_permission("balanca:write"))])
-async def create_order(payload: TaraOrderCreate, tenant_id: UUID = Depends(get_tenant_id), db: AsyncSession = Depends(get_session)) -> Any:
+async def create_order(
+    payload: TaraOrderCreate,
+    tenant_id: UUID = Depends(get_tenant_id),
+    db: AsyncSession = Depends(get_session),
+    current_user: Any = Depends(get_current_user),
+) -> Any:
     try:
-        return await (await resolve_client(db, str(tenant_id))).create_order(payload.model_dump(mode="json", exclude_none=True))
+        data = payload.model_dump(mode="json", exclude_none=True)
+        contexto = dict(data.get("contexto") or {})
+        nome_usuario = getattr(current_user, "nome", None) or getattr(current_user, "name", None)
+        email_usuario = getattr(current_user, "email", None)
+        if nome_usuario and not contexto.get("criado_por_nome"):
+            contexto["criado_por_nome"] = str(nome_usuario).strip()
+        if email_usuario and not contexto.get("criado_por_email"):
+            contexto["criado_por_email"] = str(email_usuario).strip()
+        if contexto:
+            data["contexto"] = contexto
+        return await (await resolve_client(db, str(tenant_id))).create_order(data)
     except (TaraApiError, TaraNotConfigured) as exc:
         raise _error(exc) from exc
 
@@ -177,6 +192,64 @@ async def _enriquecer_ordem_romaneio(db: AsyncSession, tenant_id: UUID, order: d
     return {**order, "contexto": ctx}
 
 
+def _extract_romaneio_id_para_enriquecer(order: dict) -> UUID | None:
+    if not isinstance(order, dict):
+        return None
+    ref = order.get("external_reference") or order.get("referencia_externa") or ""
+    if not isinstance(ref, str) or not ref.startswith("agricola:romaneio:"):
+        return None
+    ctx = dict(order.get("contexto") or {})
+    if ctx.get("descricao") and (ctx.get("commodity_nome") or ctx.get("produto_nome")) and ctx.get("numero_romaneio"):
+        return None
+    try:
+        return UUID(ref.removeprefix("agricola:romaneio:").split(":")[0])
+    except ValueError:
+        return None
+
+
+async def _enriquecer_ordens_romaneio(db: AsyncSession, tenant_id: UUID, orders: list[dict]) -> list[dict]:
+    """Enriquece ordens de romaneio em lote para evitar N+1 queries na listagem."""
+    ids_pendentes = {
+        romaneio_id
+        for order in orders
+        if (romaneio_id := _extract_romaneio_id_para_enriquecer(order)) is not None
+    }
+    if not ids_pendentes:
+        return orders
+
+    from sqlalchemy import select
+    from agricola.romaneios.models import RomaneioColheita
+    from agricola.romaneios.service import resolver_contexto_romaneio
+
+    stmt = select(RomaneioColheita).where(
+        RomaneioColheita.id.in_(list(ids_pendentes)),
+        RomaneioColheita.tenant_id == tenant_id,
+    )
+    romaneios = (await db.execute(stmt)).scalars().all()
+    mapa_romaneios = {romaneio.id: romaneio for romaneio in romaneios}
+    if not mapa_romaneios:
+        return orders
+
+    cache_contexto: dict[UUID, dict[str, Any]] = {}
+    resultado: list[dict] = []
+    campos = ("numero_romaneio", "safra_nome", "talhao_nome", "commodity_nome", "commodity_codigo", "produto_nome", "descricao")
+    for order in orders:
+        romaneio_id = _extract_romaneio_id_para_enriquecer(order)
+        romaneio = mapa_romaneios.get(romaneio_id) if romaneio_id else None
+        if romaneio is None:
+            resultado.append(order)
+            continue
+        if romaneio.id not in cache_contexto:
+            cache_contexto[romaneio.id] = await resolver_contexto_romaneio(db, tenant_id, romaneio)
+        dados = cache_contexto[romaneio.id]
+        ctx = dict(order.get("contexto") or {})
+        for campo in campos:
+            if not ctx.get(campo) and dados.get(campo):
+                ctx[campo] = dados[campo]
+        resultado.append({**order, "contexto": ctx})
+    return resultado
+
+
 @router.get("/orders/{order_id}", dependencies=[Depends(require_tenant_permission("balanca:read"))])
 async def read_order(order_id: str, tenant_id: UUID = Depends(get_tenant_id), db: AsyncSession = Depends(get_session)) -> Any:
     try:
@@ -191,9 +264,9 @@ async def list_orders(limit: int = Query(100, ge=1, le=100), cursor: str | None 
     try:
         res = await (await resolve_client(db, str(tenant_id))).list_orders(limit, cursor, status)
         if isinstance(res, dict) and isinstance(res.get("items"), list):
-            res["items"] = [await _enriquecer_ordem_romaneio(db, tenant_id, item) for item in res["items"]]
+            res["items"] = await _enriquecer_ordens_romaneio(db, tenant_id, res["items"])
         elif isinstance(res, list):
-            res = [await _enriquecer_ordem_romaneio(db, tenant_id, item) for item in res]
+            res = await _enriquecer_ordens_romaneio(db, tenant_id, res)
         return res
     except (TaraApiError, TaraNotConfigured) as exc:
         raise _error(exc) from exc

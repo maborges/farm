@@ -889,11 +889,6 @@ async def atualizar_pesagens_balanca(
                         if produto_principal
                         else {}
                     ),
-                    **(
-                        {k: v for k, v in produto_principal.items() if k in {"produto_id", "produto_codigo", "produto_descricao", "produto", "carga"}}
-                        if item_id is None and produto_principal
-                        else {}
-                    ),
                     "campos_captura": (campos_por_item.get(str(item_id)) if item_id else campos_todos) or None,
                 }
                 contexto_atual = {k: v for k, v in contexto_atual.items() if v is not None}

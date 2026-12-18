@@ -8,14 +8,11 @@ def test_product_reference_includes_local_id_code_and_description_in_supported_s
     assert reference["produto_codigo"] == "CAF-01"
     assert reference["produto_descricao"] == "Café beneficiado"
     assert reference["produto"] == {
-        "produto_id": "deepfarms-product-123",
         "id": "deepfarms-product-123",
-        "external_id": "deepfarms-product-123",
-        "codigo_externo": "CAF-01",
         "codigo": "CAF-01",
         "descricao": "Café beneficiado",
     }
-    assert reference["carga"]["produto"] == reference["produto"]
+    assert "carga" not in reference
 
 
 def test_context_merge_preserves_existing_values_and_ignores_empty_product_updates() -> None:
