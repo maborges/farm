@@ -252,15 +252,7 @@ export type PondaxisCatalogKind =
 export type CampoCapturaTipo = "TEXTO" | "NUMERO" | "BOOLEANO" | "SELECAO";
 export type ClassificacaoPapel = "NENHUM" | "UMIDADE" | "IMPUREZA" | "DEFEITO" | "SAFRA";
 export type MomentoCampoCaptura = "ABERTURA" | "INTERMEDIARIA" | "FECHAMENTO";
-export type CampoCapturaEtapa =
-  | "UNICA"
-  | "CHEGADA"
-  | "POS_DESCARGA"
-  | "SAIDA"
-  | "PRE_OPERACAO"
-  | "INTERMEDIARIA"
-  | "POS_OPERACAO"
-  | MomentoCampoCaptura;
+export type CampoCapturaMomento = MomentoCampoCaptura;
 export type CampoCapturaDirecao = "ENTRADA" | "INTERNA" | "SAIDA";
 export type SubjectTypePesagem = "VEICULO" | "PRODUTO" | "VOLUME" | "ANIMAL";
 export type TipoPesagemOrdem =
@@ -314,7 +306,7 @@ export interface PondaxisCampoCaptura {
   valor_padrao?: string | null;
   classificacao_papel?: ClassificacaoPapel;
   obrigatorio_padrao: boolean;
-  etapas_padrao: CampoCapturaEtapa[];
+  momentos_padrao: CampoCapturaMomento[];
   direcoes_padrao: CampoCapturaDirecao[];
   status: "ATIVO" | "INATIVO";
   last_synced_at?: string | null;
@@ -330,9 +322,9 @@ export interface PondaxisEstacaoCampoCaptura {
   tipo: CampoCapturaTipo;
   ordem: number;
   obrigatorio?: boolean | null;
-  etapas?: CampoCapturaEtapa[] | null;
+  momentos?: CampoCapturaMomento[] | null;
+  momentos_override?: CampoCapturaMomento[] | null;
   obrigatorio_efetivo?: boolean;
-  etapas_efetivas?: CampoCapturaEtapa[];
 }
 
 export interface PondaxisGrupoCampoItem {
@@ -344,7 +336,7 @@ export interface PondaxisGrupoCampoItem {
   ordem: number;
   ativo: boolean;
   obrigatorio: boolean;
-  etapas?: CampoCapturaEtapa[] | null;
+  momentos?: CampoCapturaMomento[] | null;
   direcoes?: CampoCapturaDirecao[] | null;
 }
 
@@ -354,7 +346,7 @@ export interface PondaxisGrupoCaptura {
   pondaxis_id?: string | null;
   nome: string;
   descricao?: string | null;
-  etapas_padrao: CampoCapturaEtapa[];
+  momentos_padrao: CampoCapturaMomento[];
   direcoes_padrao: CampoCapturaDirecao[];
   status: "ATIVO" | "INATIVO";
   itens: PondaxisGrupoCampoItem[];

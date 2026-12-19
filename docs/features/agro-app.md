@@ -2,6 +2,35 @@
 
 > Conteúdo movido do `README.md` para reduzir o contexto de leitura padrão.
 
+## Índice
+
+- [DeepFarms Agro — Correções Críticas de Sessão, Cotas e Preparação de Staging (AGRO-ADMIN-01H1)](#deepfarms-agro-correções-críticas-de-sessão-cotas-e-preparação-de-staging-agro-admin-01h1)
+- [Mercado Público — Inteligência e Estatísticas Agropecuárias Oficiais (IBGE/SIDRA)](#mercado-público-inteligência-e-estatísticas-agropecuárias-oficiais-ibgesidra)
+- [Mercado Público — Preços Públicos Reais de Commodities (DERAL e CONAB)](#mercado-público-preços-públicos-reais-de-commodities-deral-e-conab)
+- [Mercado Público — Expansão Controlada do Catálogo de Commodities (DERAL/SEAB-PR)](#mercado-público-expansão-controlada-do-catálogo-de-commodities-deralseab-pr)
+- [Mercado Público — Integração Reativa da Conversão Cambial nos Cards de Commodities](#mercado-público-integração-reativa-da-conversão-cambial-nos-cards-de-commodities)
+- [Mercado Público — Saneamento do Catálogo e Homologação Final de Commodities (DERAL/SEAB-PR)](#mercado-público-saneamento-do-catálogo-e-homologação-final-de-commodities-deralseab-pr)
+- [Mercado Público — Integridade Criptográfica do Cache Offline e Paridade Binária DERAL](#mercado-público-integridade-criptográfica-do-cache-offline-e-paridade-binária-deral)
+- [Identidade Individual Segregada (DeepFarms Agro)](#identidade-individual-segregada-deepfarms-agro)
+- [Cofre BYOK e Proxy Seguro de Cotações (DeepFarms Agro)](#cofre-byok-e-proxy-seguro-de-cotações-deepfarms-agro)
+- [Clima Público — Fundação Técnica do Backend Meteorológico (DeepFarms Agro)](#clima-público-fundação-técnica-do-backend-meteorológico-deepfarms-agro)
+- [Clima Público — Catálogo Territorial e Seleção de Localidades (DeepFarms Agro)](#clima-público-catálogo-territorial-e-seleção-de-localidades-deepfarms-agro)
+- [Clima Público — Dashboard Meteorológico e Previsão do Tempo (DeepFarms Agro)](#clima-público-dashboard-meteorológico-e-previsão-do-tempo-deepfarms-agro)
+- [Clima Público — Arquitetura Multi-Provedor e Preparação OpenWeather One Call 3.0 (DeepFarms Agro)](#clima-público-arquitetura-multi-provedor-e-preparação-openweather-one-call-30-deepfarms-agro)
+- [Clima Público — Integração Controlada WeatherAPI (Piloto DeepFarms Agro)](#clima-público-integração-controlada-weatherapi-piloto-deepfarms-agro)
+- [Identidade Global DeepFarms — Integração Definitiva do Agro e Backoffice (AGRO-ADMIN-01B2B)](#identidade-global-deepfarms-integração-definitiva-do-agro-e-backoffice-agro-admin-01b2b)
+- [Identidade Global Agro — Homologação Final e Persistência Canônica BYOK (AGRO-ADMIN-01B2C)](#identidade-global-agro-homologação-final-e-persistência-canônica-byok-agro-admin-01b2c)
+- [Backoffice Agro — Gestão de Produtores, Auditoria e Conversão Comercial (AGRO-ADMIN-01D)](#backoffice-agro-gestão-de-produtores-auditoria-e-conversão-comercial-agro-admin-01d)
+- [Backoffice Agro — Fundação de Configurações Dinâmicas, RBAC e Auditoria (AGRO-ADMIN-01E2)](#backoffice-agro-fundação-de-configurações-dinâmicas-rbac-e-auditoria-agro-admin-01e2)
+- [Backoffice Agro — Provedores Climáticos, Credenciais e Contingência (AGRO-ADMIN-01E3)](#backoffice-agro-provedores-climáticos-credenciais-e-contingência-agro-admin-01e3)
+- [Backoffice Agro — Mercado, PTAX, DERAL e Governança de Fontes Oficiais (AGRO-ADMIN-01E4)](#backoffice-agro-mercado-ptax-deral-e-governança-de-fontes-oficiais-agro-admin-01e4)
+- [Backoffice Agro — Hardening de Snapshots DERAL, Publicação Distribuída e Fontes Oficiais (AGRO-ADMIN-01E4A)](#backoffice-agro-hardening-de-snapshots-deral-publicação-distribuída-e-fontes-oficiais-agro-admin-01e4a)
+- [Backoffice Agro — Bibliotecas Globais, Avisos, Feature Flags e Integração Final (AGRO-ADMIN-01E5)](#backoffice-agro-bibliotecas-globais-avisos-feature-flags-e-integração-final-agro-admin-01e5)
+- [Backoffice Agro — Dashboard Executivo, Observabilidade e Governança Operacional (AGRO-ADMIN-01F)](#backoffice-agro-dashboard-executivo-observabilidade-e-governança-operacional-agro-admin-01f)
+- [Fontes de Mercado Resilientes, Sync/CSV DERAL e Cotações Regionais](#fontes-de-mercado-resilientes-synccsv-deral-e-cotações-regionais)
+- [Padrão UI/UX Mobile-First Unificado dos PWAs (DeepFarms Agro & DeepFarms Campo)](#padrão-uiux-mobile-first-unificado-dos-pwas-deepfarms-agro-deepfarms-campo)
+- [Coletor Multi-Fonte de Cotações Agropecuárias (Fases 1A e 1B — Multi-UF, PDFs com IA, Parceiros & Backoffice)](#coletor-multi-fonte-de-cotações-agropecuárias-fases-1a-e-1b-multi-uf-pdfs-com-ia-parceiros-backoffice)
+
 ### DeepFarms Agro — Correções Críticas de Sessão, Cotas e Preparação de Staging (AGRO-ADMIN-01H1)
 - **Descrição curta:** Implementação das correções críticas levantadas na auditoria integrada AGRO-ADMIN-01G, contemplando o endpoint leve de heartbeat com cookies HttpOnly para a PWA Agro, reserva atômica de cotas de provedores de clima no Redis com rollback em falha upstream, eliminação do fallback de JWT_SECRET_KEY em staging/produção para a PLATFORM_CREDENTIALS_MASTER_KEY, recalibração estrita da matriz de homologação para 27.3% (3/11 aprovados com evidências auditadas) e provisionamento de artefatos efêmeros de staging.
 - **Fluxo de funcionamento:**

@@ -353,6 +353,7 @@ async def _collect_catalog_items(db: AsyncSession, tenant_id: str, kind: Catalog
         ]
     if kind == "campos-captura":
         from integracoes.models import PondaxisCampoCaptura
+        from .configuracao_pesagem_service import normalizar_momentos
         rows = (
             await db.execute(
                 select(PondaxisCampoCaptura)
@@ -370,7 +371,7 @@ async def _collect_catalog_items(db: AsyncSession, tenant_id: str, kind: Catalog
                 "unidade": r.unidade,
                 "valor_padrao": r.valor_padrao,
                 "obrigatorio_padrao": bool(r.obrigatorio_padrao),
-                "etapas_padrao": list(r.etapas_padrao or []),
+                "momentos_padrao": normalizar_momentos(list(r.momentos_padrao or [])),
                 "direcoes_padrao": list(r.direcoes_padrao or []),
                 "status": r.status,
             }

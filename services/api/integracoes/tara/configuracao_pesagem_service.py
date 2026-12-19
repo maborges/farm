@@ -28,13 +28,6 @@ _ETAPA_PARA_MOMENTO: dict[str, str] = {
     "POS_OPERACAO": "FECHAMENTO",
 }
 
-_MOMENTO_PARA_ETAPAS_SYNC: dict[str, list[str]] = {
-    "ABERTURA": ["UNICA", "CHEGADA", "PRE_OPERACAO"],
-    "INTERMEDIARIA": ["INTERMEDIARIA"],
-    "FECHAMENTO": ["UNICA", "POS_DESCARGA", "SAIDA", "POS_OPERACAO"],
-}
-
-
 def normalizar_momentos(valores: list[str] | None) -> list[str]:
     """Converte momentos ou etapas legadas em uma lista deduplicada de momentos canônicos.
 
@@ -47,58 +40,16 @@ def normalizar_momentos(valores: list[str] | None) -> list[str]:
         return []
     resultado: list[str] = []
     for item in valores:
-        momento = _ETAPA_PARA_MOMENTO.get(str(item).upper())
+        etapa = str(item).upper()
+        if etapa == "UNICA":
+            for momento in ("ABERTURA", "FECHAMENTO"):
+                if momento not in resultado:
+                    resultado.append(momento)
+            continue
+        momento = _ETAPA_PARA_MOMENTO.get(etapa)
         if momento and momento not in resultado:
             resultado.append(momento)
     return resultado
-
-
-def traduzir_momentos_para_etapas_pondaxis(
-    momentos: list[str] | None,
-    tipo_pesagem: str | None = None,
-) -> list[str]:
-    """Traduz momentos do DeepFarms para as etapas técnicas do Pondaxis.
-
-    Args:
-        momentos: Lista de momentos (`ABERTURA`, `INTERMEDIARIA`, `FECHAMENTO`) ou vazio.
-        tipo_pesagem: Tipo de pesagem efetivo da ordem (`UNICA`, `DUPLA`, `MULTIPLA`, etc.).
-    Return:
-        Lista de etapas técnicas compatíveis com o contrato Pondaxis.
-    """
-    norm = normalizar_momentos(momentos)
-    if tipo_pesagem is None:
-        etapas: list[str] = []
-        for momento in norm:
-            for etapa in _MOMENTO_PARA_ETAPAS_SYNC.get(momento, []):
-                if etapa not in etapas:
-                    etapas.append(etapa)
-        return etapas
-
-    if tipo_pesagem == "UNICA":
-        return ["UNICA"]
-
-    if not norm:
-        return []
-
-    if tipo_pesagem == "MULTIPLA":
-        mapa = {
-            "ABERTURA": ["PRE_OPERACAO"],
-            "INTERMEDIARIA": ["INTERMEDIARIA"],
-            "FECHAMENTO": ["POS_OPERACAO"],
-        }
-    else:
-        mapa = {
-            "ABERTURA": ["CHEGADA"],
-            "INTERMEDIARIA": [],
-            "FECHAMENTO": ["POS_DESCARGA", "SAIDA"],
-        }
-
-    etapas_ordem: list[str] = []
-    for momento in norm:
-        for etapa in mapa.get(momento, []):
-            if etapa not in etapas_ordem:
-                etapas_ordem.append(etapa)
-    return etapas_ordem
 
 
 async def _set_rls(db: AsyncSession, tenant_id: str | UUID) -> UUID:
@@ -244,7 +195,49 @@ async def put_configuracao_pesagem(
     await db.commit()
     await _set_rls(db, tenant_uuid)
     await db.refresh(row)
+
+    if alvo_tipo == "PRODUTO":
+        await _sincronizar_status_produto_pondaxis(db, str(tenant_uuid), str(alvo_id), bool(payload.passa_pela_balanca))
+
     return _serialize_config(row)
+
+
+async def _sincronizar_status_produto_pondaxis(
+    db: AsyncSession,
+    tenant_id: str,
+    produto_id: str,
+    passa_pela_balanca: bool,
+) -> None:
+    """Ativa/reativa ou inativa o produto no Pondaxis quando passa_pela_balanca muda."""
+    from .client import TaraApiError
+    from .service import TaraNotConfigured, resolve_client
+
+    try:
+        client = await resolve_client(db, tenant_id)
+        items = await client.list_catalog("produtos", params={"incluir_inativos": "true", "include_inactive": "true"})
+    except (TaraApiError, TaraNotConfigured):
+        return
+
+    match = next(
+        (
+            item
+            for item in items
+            if isinstance(item, dict) and str(item.get("external_id") or "") == produto_id
+        ),
+        None,
+    )
+    if match is None or not match.get("id"):
+        return
+
+    pondaxis_id = str(match["id"])
+    status_atual = str(match.get("status") or "ATIVO").upper()
+    try:
+        if passa_pela_balanca and status_atual == "INATIVO":
+            await client.reactivate_catalog_product(pondaxis_id)
+        elif not passa_pela_balanca and status_atual != "INATIVO":
+            await client.inactivate_catalog_product(pondaxis_id)
+    except TaraApiError:
+        return
 
 
 async def resolver_configuracao_pesagem(

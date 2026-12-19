@@ -16,6 +16,7 @@ from integracoes.models import (
     PondaxisGrupoCampoItem,
 )
 
+from .configuracao_pesagem_service import normalizar_momentos
 from .schemas import CampoCapturaCreate, CampoCapturaUpdate, EstacaoCamposCapturaPut
 from .service import resolve_client
 
@@ -33,7 +34,7 @@ def _serialize_campo(row: PondaxisCampoCaptura) -> dict[str, Any]:
         "valor_padrao": row.valor_padrao,
         "classificacao_papel": getattr(row, "classificacao_papel", "NENHUM") or "NENHUM",
         "obrigatorio_padrao": bool(row.obrigatorio_padrao),
-        "etapas_padrao": list(row.etapas_padrao or []),
+        "momentos_padrao": normalizar_momentos(list(row.momentos_padrao or [])),
         "direcoes_padrao": list(row.direcoes_padrao or []),
         "status": row.status,
         "last_synced_at": row.last_synced_at.isoformat() if row.last_synced_at else None,
@@ -51,7 +52,7 @@ def campo_captura_to_pondaxis_payload(row: PondaxisCampoCaptura) -> dict[str, An
         "unidade": row.unidade,
         "valor_padrao": row.valor_padrao,
         "obrigatorio_padrao": bool(row.obrigatorio_padrao),
-        "etapas_padrao": list(row.etapas_padrao or []),
+        "momentos_padrao": normalizar_momentos(list(row.momentos_padrao or [])),
         "direcoes_padrao": list(row.direcoes_padrao or []),
         "status": row.status,
     }
@@ -99,7 +100,7 @@ async def create_campo_captura(
         valor_padrao=payload.valor_padrao,
         classificacao_papel=payload.classificacao_papel,
         obrigatorio_padrao=payload.obrigatorio_padrao,
-        etapas_padrao=list(payload.etapas_padrao),
+        momentos_padrao=normalizar_momentos(list(payload.momentos_padrao)),
         direcoes_padrao=list(payload.direcoes_padrao),
         status=payload.status,
     )
@@ -126,6 +127,8 @@ async def update_campo_captura(
         raise HTTPException(404, "Campo de captura não encontrado.")
 
     data = payload.model_dump(exclude_unset=True)
+    if "momentos_padrao" in data:
+        data["momentos_padrao"] = normalizar_momentos(data.pop("momentos_padrao") or [])
     for key, value in data.items():
         setattr(row, key, value)
 
@@ -358,12 +361,16 @@ async def get_station_capture_fields_config(
             "tipo": campo.tipo,
             "ordem": assoc.ordem,
             "obrigatorio": assoc.obrigatorio,
-            "etapas": assoc.etapas,
+            "momentos": (
+                normalizar_momentos(assoc.momentos)
+                if assoc.momentos is not None
+                else normalizar_momentos(list(campo.momentos_padrao or []))
+            ),
+            "momentos_override": (
+                normalizar_momentos(assoc.momentos) if assoc.momentos is not None else None
+            ),
             "obrigatorio_efetivo": (
                 assoc.obrigatorio if assoc.obrigatorio is not None else bool(campo.obrigatorio_padrao)
-            ),
-            "etapas_efetivas": (
-                list(assoc.etapas) if assoc.etapas is not None else list(campo.etapas_padrao or [])
             ),
         }
         for assoc, campo in rows
@@ -397,7 +404,7 @@ async def put_station_capture_fields_config(
                 404,
                 f"Campo de captura '{item.campo_captura_id}' não encontrado para este tenant.",
             )
-        resolved_items.append((campo, item.ordem, item.obrigatorio, list(item.etapas) if item.etapas is not None else None))
+        resolved_items.append((campo, item.ordem, item.obrigatorio, list(item.momentos) if item.momentos is not None else None))
 
     await db.execute(
         delete(PondaxisEstacaoCampoCaptura).where(
@@ -405,7 +412,7 @@ async def put_station_capture_fields_config(
             PondaxisEstacaoCampoCaptura.station_id == station_id,
         )
     )
-    for campo, ordem, obrigatorio, etapas in resolved_items:
+    for campo, ordem, obrigatorio, momentos in resolved_items:
         db.add(
             PondaxisEstacaoCampoCaptura(
                 tenant_id=tenant_uuid,
@@ -413,7 +420,7 @@ async def put_station_capture_fields_config(
                 campo_captura_id=campo.id,
                 ordem=ordem,
                 obrigatorio=obrigatorio,
-                etapas=etapas,
+                momentos=momentos,
             )
         )
     await db.commit()
@@ -423,7 +430,7 @@ async def put_station_capture_fields_config(
         client = await resolve_client(db, tenant_id)
         pondaxis_payload: list[dict[str, Any]] = []
         now = datetime.now(timezone.utc)
-        for campo, ordem, obrigatorio, etapas in sorted(resolved_items, key=lambda x: x[1]):
+        for campo, ordem, obrigatorio, momentos in sorted(resolved_items, key=lambda x: x[1]):
             if not campo.pondaxis_id:
                 upsert_resp = await client.upsert_catalog_item(
                     "campos-captura",
@@ -447,7 +454,7 @@ async def put_station_capture_fields_config(
                     "campo_captura_id": campo.pondaxis_id,
                     "ordem": ordem,
                     "obrigatorio": obrigatorio if obrigatorio is not None else bool(campo.obrigatorio_padrao),
-                    "etapas": etapas if etapas is not None else list(campo.etapas_padrao or []),
+                    "momentos": momentos if momentos is not None else normalizar_momentos(list(campo.momentos_padrao or [])),
                 }
             )
         pondaxis_result = await client.put_station_capture_fields(station_id, pondaxis_payload)

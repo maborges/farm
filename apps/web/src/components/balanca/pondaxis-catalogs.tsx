@@ -2,7 +2,7 @@
 
 import { FormEvent, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowUpRight, CheckCircle2, Loader2, Plus, RefreshCw } from "lucide-react";
+import { ArrowUpRight, Ban, CheckCircle2, Loader2, Plus, RefreshCw, RotateCcw } from "lucide-react";
 import { apiFetch } from "@/lib/api";
 import {
   getPondaxisErrorMessage,
@@ -16,6 +16,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { DataTable, type ColumnDef } from "@/components/ui/data-table";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { PondaxisCaptureFieldsManager } from "@/components/balanca/pondaxis-capture-fields";
 import {
@@ -44,12 +45,17 @@ type CatalogRecord = Record<string, unknown> & {
   placa?: string;
   documento?: string;
   tipo?: string;
+  unidade_padrao?: string;
+  peso_unidade_kg?: number | string;
+  status?: string;
+  origem?: string;
 };
 
 export function PondaxisCatalogs() {
   const { toast } = useToast();
   const cache = useQueryClient();
   const [activeKind, setActiveKind] = useState<PondaxisCatalogKind>("produtos");
+  const [incluirInativos, setIncluirInativos] = useState(false);
   const [formState, setFormState] = useState({
     external_id: "",
     codigo: "",
@@ -60,9 +66,14 @@ export function PondaxisCatalogs() {
   });
 
   const catalogQuery = useQuery({
-    queryKey: ["tara-catalog", activeKind],
-    queryFn: async () =>
-      toArray<CatalogRecord>(await apiFetch<unknown>(`/integracoes/tara/catalogs/${activeKind}`)),
+    queryKey: ["tara-catalog", activeKind, activeKind === "produtos" ? incluirInativos : false],
+    queryFn: async () => {
+      const qs =
+        activeKind === "produtos" && incluirInativos ? "?incluir_inativos=true" : "";
+      return toArray<CatalogRecord>(
+        await apiFetch<unknown>(`/integracoes/tara/catalogs/${activeKind}${qs}`)
+      );
+    },
   });
 
   const elegiveisProdutosQuery = useQuery({
@@ -106,6 +117,38 @@ export function PondaxisCatalogs() {
       setFormState({ external_id: "", codigo: "", descricao: "", extra: "", tara_kg: "", unidade: "KG" });
       cache.invalidateQueries({ queryKey: ["tara-catalog", activeKind] });
       toast({ title: "Item salvo no catálogo Pondaxis." });
+    },
+  });
+
+  const inactivateProduct = useMutation({
+    mutationFn: (id: string) =>
+      apiFetch(`/integracoes/tara/catalogs/produtos/${id}/inativar`, { method: "POST" }),
+    onSuccess: () => {
+      cache.invalidateQueries({ queryKey: ["tara-catalog", "produtos"] });
+      toast({ title: "Produto inativado no Pondaxis." });
+    },
+    onError: (err) => {
+      toast({
+        title: "Falha ao inativar produto",
+        description: getPondaxisErrorMessage(err),
+        variant: "destructive",
+      });
+    },
+  });
+
+  const reactivateProduct = useMutation({
+    mutationFn: (id: string) =>
+      apiFetch(`/integracoes/tara/catalogs/produtos/${id}/reativar`, { method: "POST" }),
+    onSuccess: () => {
+      cache.invalidateQueries({ queryKey: ["tara-catalog", "produtos"] });
+      toast({ title: "Produto reativado no Pondaxis." });
+    },
+    onError: (err) => {
+      toast({
+        title: "Falha ao reativar produto",
+        description: getPondaxisErrorMessage(err),
+        variant: "destructive",
+      });
     },
   });
 
@@ -199,24 +242,102 @@ export function PondaxisCatalogs() {
         </span>
       ),
     },
-    {
-      id: "external_id",
-      header: "ID Externo",
-      accessorFn: (item) => String(item.external_id || "—"),
-      cell: (_value, item) => (
-        <span className="font-mono text-xs text-muted-foreground">{item.external_id || "—"}</span>
-      ),
-    },
-    {
-      id: "status",
-      header: "Sincronização",
-      accessorFn: () => "Sincronizado",
-      cell: () => (
-        <Badge variant="outline" className="rounded-sm gap-1 text-[11px] text-emerald-600">
-          <CheckCircle2 className="h-3 w-3" /> Sincronizado
-        </Badge>
-      ),
-    },
+    ...(activeKind !== "produtos"
+      ? [
+          {
+            id: "external_id",
+            header: "ID Externo",
+            accessorFn: (item: CatalogRecord) => String(item.external_id || "—"),
+            cell: (_value: unknown, item: CatalogRecord) => (
+              <span className="font-mono text-xs text-muted-foreground">{item.external_id || "—"}</span>
+            ),
+          },
+        ]
+      : []),
+    ...(activeKind === "produtos"
+      ? [
+          {
+            id: "origem",
+            header: "Origem",
+            accessorFn: (item: CatalogRecord) => String(item.origem || "API"),
+            cell: (_value: unknown, item: CatalogRecord) => (
+              <Badge variant="outline" className="rounded-sm text-[11px]">
+                {String(item.origem || "API")}
+              </Badge>
+            ),
+          },
+          {
+            id: "status",
+            header: "Status",
+            accessorFn: (item: CatalogRecord) => String(item.status || "ATIVO"),
+            cell: (_value: unknown, item: CatalogRecord) => {
+              const isInativo = String(item.status || "ATIVO").toUpperCase() === "INATIVO";
+              return (
+                <Badge
+                  variant="outline"
+                  className={`rounded-sm gap-1 text-[11px] ${
+                    isInativo ? "text-amber-600 border-amber-500/40" : "text-emerald-600"
+                  }`}
+                >
+                  {isInativo ? <Ban className="h-3 w-3" /> : <CheckCircle2 className="h-3 w-3" />}
+                  {isInativo ? "Inativo" : "Ativo"}
+                </Badge>
+              );
+            },
+          },
+          {
+            id: "acoes",
+            header: "",
+            cell: (_value: unknown, item: CatalogRecord) => {
+              const origem = String(item.origem || "API").toUpperCase();
+              if (origem !== "PORTAL") return null;
+              const productId = item.id ? String(item.id) : "";
+              const isInativo = String(item.status || "ATIVO").toUpperCase() === "INATIVO";
+              const busy = inactivateProduct.isPending || reactivateProduct.isPending;
+              return (
+                <div className="flex items-center justify-end gap-0">
+                  {isInativo ? (
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="ghost"
+                      className="h-7 w-7 p-0 border-0 text-emerald-600 hover:text-emerald-700"
+                      title="Reativar produto"
+                      disabled={!productId || busy}
+                      onClick={() => reactivateProduct.mutate(productId)}
+                    >
+                      <RotateCcw className="h-3.5 w-3.5" />
+                    </Button>
+                  ) : (
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="ghost"
+                      className="h-7 w-7 p-0 border-0 text-red-600 hover:text-red-700"
+                      title="Inativar produto"
+                      disabled={!productId || busy}
+                      onClick={() => inactivateProduct.mutate(productId)}
+                    >
+                      <Ban className="h-3.5 w-3.5" />
+                    </Button>
+                  )}
+                </div>
+              );
+            },
+          },
+        ]
+      : [
+          {
+            id: "status",
+            header: "Sincronização",
+            accessorFn: () => "Sincronizado",
+            cell: () => (
+              <Badge variant="outline" className="rounded-sm gap-1 text-[11px] text-emerald-600">
+                <CheckCircle2 className="h-3 w-3" /> Sincronizado
+              </Badge>
+            ),
+          },
+        ]),
   ];
 
   return (
@@ -262,6 +383,18 @@ export function PondaxisCatalogs() {
             <CardDescription className="text-xs">{currentTab.hint}</CardDescription>
           </div>
           <div className="flex flex-wrap items-center gap-2">
+            {activeKind === "produtos" && (
+              <div className="flex items-center gap-2 pr-2">
+                <Switch
+                  id="incluir-inativos-produtos"
+                  checked={incluirInativos}
+                  onCheckedChange={setIncluirInativos}
+                />
+                <Label htmlFor="incluir-inativos-produtos" className="text-xs cursor-pointer">
+                  Incluir inativos
+                </Label>
+              </div>
+            )}
             <Button
               size="sm"
               variant="outline"

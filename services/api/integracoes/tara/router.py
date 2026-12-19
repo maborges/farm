@@ -412,9 +412,62 @@ async def activate_station(payload: dict[str, Any], tenant_id: UUID = Depends(ge
 
 
 @router.get("/catalogs/{kind}", dependencies=[Depends(require_tenant_permission("balanca:read"))])
-async def list_catalog(kind: CatalogKind, tenant_id: UUID = Depends(get_tenant_id), db: AsyncSession = Depends(get_session)) -> Any:
+async def list_catalog(
+    kind: CatalogKind,
+    ativo: bool | None = None,
+    incluir_inativos: bool | None = None,
+    tenant_id: UUID = Depends(get_tenant_id),
+    db: AsyncSession = Depends(get_session),
+) -> Any:
+    params: dict[str, str] = {}
+    if ativo is not None:
+        params["ativo"] = "true" if ativo else "false"
+    if incluir_inativos is not None:
+        flag = "true" if incluir_inativos else "false"
+        params["incluir_inativos"] = flag
+        params["include_inactive"] = flag
     try:
-        return await (await resolve_client(db, str(tenant_id))).list_catalog(kind)
+        return await (await resolve_client(db, str(tenant_id))).list_catalog(kind, params=params or None)
+    except (TaraApiError, TaraNotConfigured) as exc:
+        raise _error(exc) from exc
+
+
+@router.patch("/catalogs/produtos/{produto_id}", dependencies=[Depends(require_tenant_permission("balanca:write"))])
+async def update_catalog_product(
+    produto_id: str,
+    payload: dict[str, Any],
+    tenant_id: UUID = Depends(get_tenant_id),
+    db: AsyncSession = Depends(get_session),
+) -> Any:
+    """Atualiza parcialmente um produto no catálogo Pondaxis."""
+    try:
+        return await (await resolve_client(db, str(tenant_id))).update_catalog_product(produto_id, payload)
+    except (TaraApiError, TaraNotConfigured) as exc:
+        raise _error(exc) from exc
+
+
+@router.post("/catalogs/produtos/{produto_id}/inativar", dependencies=[Depends(require_tenant_permission("balanca:write"))])
+async def inactivate_catalog_product(
+    produto_id: str,
+    tenant_id: UUID = Depends(get_tenant_id),
+    db: AsyncSession = Depends(get_session),
+) -> Any:
+    """Inativa (soft-delete) um produto no catálogo Pondaxis."""
+    try:
+        return await (await resolve_client(db, str(tenant_id))).inactivate_catalog_product(produto_id)
+    except (TaraApiError, TaraNotConfigured) as exc:
+        raise _error(exc) from exc
+
+
+@router.post("/catalogs/produtos/{produto_id}/reativar", dependencies=[Depends(require_tenant_permission("balanca:write"))])
+async def reactivate_catalog_product(
+    produto_id: str,
+    tenant_id: UUID = Depends(get_tenant_id),
+    db: AsyncSession = Depends(get_session),
+) -> Any:
+    """Reativa um produto no catálogo Pondaxis."""
+    try:
+        return await (await resolve_client(db, str(tenant_id))).reactivate_catalog_product(produto_id)
     except (TaraApiError, TaraNotConfigured) as exc:
         raise _error(exc) from exc
 

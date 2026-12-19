@@ -173,15 +173,27 @@ class TaraClient:
         """Lista estações da conta no Pondaxis (GET /v1/stations)."""
         return to_array(await self._request("GET", "/v1/stations"))
 
-    async def list_catalog(self, kind: str) -> list[dict[str, Any]]:
-        """Lista registros ativos de um dos 7 catálogos operacionais (GET /v1/catalogs/{kind})."""
-        return to_array(await self._request("GET", f"/v1/catalogs/{kind}"))
+    async def list_catalog(self, kind: str, params: dict[str, str] | None = None) -> list[dict[str, Any]]:
+        """Lista registros de um catálogo operacional (GET /v1/catalogs/{kind})."""
+        return to_array(await self._request("GET", f"/v1/catalogs/{kind}", params=params))
 
     async def upsert_catalog_item(self, kind: str, payload: dict[str, Any]) -> Any:
         """Cria ou atualiza item individual de catálogo (POST /v1/catalogs/{kind})."""
         ext_id = payload.get("external_id")
         key = f"catalog:{kind}:{ext_id}" if isinstance(ext_id, str) and ext_id else None
         return await self._request("POST", f"/v1/catalogs/{kind}", json=payload, idempotency_key=key)
+
+    async def update_catalog_product(self, produto_id: str, payload: dict[str, Any]) -> Any:
+        """Atualiza parcialmente um produto no Pondaxis (PATCH /v1/catalogs/produtos/{produto_id})."""
+        return await self._request("PATCH", f"/v1/catalogs/produtos/{produto_id}", json=payload)
+
+    async def inactivate_catalog_product(self, produto_id: str) -> Any:
+        """Inativa (soft-delete) um produto no Pondaxis (POST /v1/catalogs/produtos/{produto_id}/inativar)."""
+        return await self._request("POST", f"/v1/catalogs/produtos/{produto_id}/inativar")
+
+    async def reactivate_catalog_product(self, produto_id: str) -> Any:
+        """Reativa um produto no Pondaxis (POST /v1/catalogs/produtos/{produto_id}/reativar)."""
+        return await self._request("POST", f"/v1/catalogs/produtos/{produto_id}/reativar")
 
     async def import_catalog(self, kind: str, items: list[dict[str, Any]]) -> Any:
         """Importa itens em lote usando o formato definido para cada catálogo Pondaxis."""

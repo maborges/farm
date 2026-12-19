@@ -2,6 +2,16 @@
 
 > Conteúdo movido do `README.md` para reduzir o contexto de leitura padrão.
 
+## Índice
+
+- [Painel Café: Qualidade (SCA/ABIC) × Preço × Margem](#painel-café-qualidade-scaabic-preço-margem)
+- [Planos de Ação Gerenciais (Indicador → Ação)](#planos-de-ação-gerenciais-indicador-ação)
+- [Score Consolidado de Maturidade da Fazenda](#score-consolidado-de-maturidade-da-fazenda)
+- [Simulador Comparativo de Viabilidade de Investimentos Agro (VPL, TIR, Payback e TMA)](#simulador-comparativo-de-viabilidade-de-investimentos-agro-vpl-tir-payback-e-tma)
+- [Detector de Custo da Decisão Reativa e Vales de Capital de Giro (`/dashboard/financeiro/fluxo-caixa`)](#detector-de-custo-da-decisão-reativa-e-vales-de-capital-de-giro-dashboardfinanceirofluxo-caixa)
+- [Governança Financeira CapEx nos Planos de Ação e Maturidade ESG (`/dashboard/planos-acao` e `/dashboard`)](#governança-financeira-capex-nos-planos-de-ação-e-maturidade-esg-dashboardplanos-acao-e-dashboard)
+- [Preço de Equilíbrio Econômico por TMA (`VPL = 0`) e Sensibilidade Cambial (`/dashboard/financeiro/hedge/exposicao`)](#preço-de-equilíbrio-econômico-por-tma-vpl-0-e-sensibilidade-cambial-dashboardfinanceirohedgeexposicao)
+
 ### Painel Café: Qualidade (SCA/ABIC) × Preço × Margem
 - **Descrição curta:** Correlação entre classificação de qualidade do lote de café (pontuação SCA e bebida), custo de produção por saca da safra, preço de venda comercializado e margem financeira, destacando o prêmio de qualidade obtido por cafés especiais (`SCA ≥ 80`).
 - **Fluxo de funcionamento:**

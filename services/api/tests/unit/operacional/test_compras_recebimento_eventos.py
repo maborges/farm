@@ -344,6 +344,59 @@ async def test_solicitar_pesagem_balanca_envia_produto_no_contexto() -> None:
 
 
 @pytest.mark.asyncio
+async def test_solicitar_pesagem_item_aninha_sacaria_no_contexto_carga() -> None:
+    from operacional.routers.compras import SolicitarPesagemItemRequest, solicitar_pesagem_item_balanca
+
+    tenant_id, pedido_id, item_id, produto_id = (uuid.uuid4() for _ in range(4))
+    tenant = SimpleNamespace(id=tenant_id)
+    pedido = SimpleNamespace(
+        id=pedido_id, tenant_id=tenant_id, numero="PC-1", fornecedor_nome="Fornecedor",
+        status="ENVIADO", data_previsao_entrega=None,
+    )
+    item = SimpleNamespace(
+        id=item_id, produto_id=produto_id, quantidade_solicitada=10, unidade="KG",
+        status_item="ABERTO",
+    )
+    produto = SimpleNamespace(
+        id=produto_id, nome="Grão", descricao="Grão", codigo_interno="GRAO", sku=None,
+    )
+    deposito = SimpleNamespace(nome="Armazém")
+    first_result = SimpleNamespace(first=lambda: (item, pedido, produto, deposito))
+    locked_result = SimpleNamespace(scalar_one=lambda: pedido)
+    session = AsyncMock()
+    session.add = MagicMock()
+    session.execute = AsyncMock(side_effect=[first_result, None, locked_result])
+
+    client = AsyncMock()
+    client.create_order = AsyncMock(return_value={"id": "ord-sacaria", "status": "PENDENTE"})
+    with (
+        patch("integracoes.tara.service.resolve_client", AsyncMock(return_value=client)),
+        patch.object(ComprasRecebimentoService, "validar_nova_solicitacao_pesagem", AsyncMock()),
+        patch.object(ComprasRecebimentoService, "listar_eventos_pedido", AsyncMock(return_value=[])),
+        patch.object(ComprasRecebimentoService, "registrar_evento", AsyncMock()),
+        patch(
+            "integracoes.tara.configuracao_pesagem_service.resolver_configuracao_pesagem",
+            AsyncMock(return_value={"subject_type": "VEICULO", "tipo_pesagem": "UNICA"}),
+        ),
+        patch(
+            "integracoes.tara.grupos_captura_service.resolver_campos_captura_para_produtos",
+            AsyncMock(return_value=[]),
+        ),
+    ):
+        await solicitar_pesagem_item_balanca(
+            pedido_id=pedido_id,
+            item_id=item_id,
+            dados=SolicitarPesagemItemRequest(sacaria_codigo="SAC-01"),
+            tenant=tenant,
+            session=session,
+        )
+
+    contexto = client.create_order.call_args.args[0]["contexto"]
+    assert contexto["carga"]["sacaria"] == {"codigo": "SAC-01"}
+    assert "sacaria_codigo" not in contexto
+
+
+@pytest.mark.asyncio
 async def test_solicitar_pesagem_balanca_multiplos_itens_envia_lista_itens() -> None:
     from operacional.routers.compras import SolicitarPesagemPedidoRequest, solicitar_pesagem_balanca
 

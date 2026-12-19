@@ -587,7 +587,7 @@ class PondaxisCampoCaptura(Base):
     valor_padrao = Column(String(255), nullable=True)
     classificacao_papel = Column(String(20), nullable=False, default="NENHUM")
     obrigatorio_padrao = Column(Boolean, nullable=False, default=False)
-    etapas_padrao = Column(JSON, nullable=False, default=list)
+    momentos_padrao = Column(JSON, nullable=False, default=list)
     direcoes_padrao = Column(JSON, nullable=False, default=list)
     status = Column(String(20), nullable=False, default="ATIVO")  # ATIVO, INATIVO
     last_synced_at = Column(DateTime(timezone=True), nullable=True)
@@ -626,7 +626,7 @@ class PondaxisEstacaoCampoCaptura(Base):
     )
     ordem = Column(Integer, nullable=False, default=0)
     obrigatorio = Column(Boolean, nullable=True)
-    etapas = Column(JSON, nullable=True)
+    momentos = Column(JSON, nullable=True)
     created_at = Column(DateTime(timezone=True), default=datetime.utcnow, nullable=False)
     updated_at = Column(DateTime(timezone=True), default=datetime.utcnow, onupdate=datetime.utcnow, nullable=False)
 
@@ -639,7 +639,7 @@ class PondaxisEstacaoCampoCaptura(Base):
 
 
 class PondaxisGrupoCaptura(Base):
-    """Grupo reutilizável de Campos de Captura com etapas e direções padrão."""
+    """Grupo reutilizável de Campos de Captura com momentos e direções padrão."""
 
     __tablename__ = "pondaxis_grupos_captura"
     __table_args__ = (
@@ -652,7 +652,7 @@ class PondaxisGrupoCaptura(Base):
     pondaxis_id = Column(String(64), nullable=True, index=True)
     nome = Column(String(140), nullable=False)
     descricao = Column(String(255), nullable=True)
-    etapas_padrao = Column(JSON, nullable=False, default=list)
+    momentos_padrao = Column(JSON, nullable=False, default=list)
     direcoes_padrao = Column(JSON, nullable=False, default=list)
     status = Column(String(20), nullable=False, default="ATIVO")
     created_at = Column(DateTime(timezone=True), default=datetime.utcnow, nullable=False)
@@ -696,7 +696,7 @@ class PondaxisGrupoCampoItem(Base):
     ordem = Column(Integer, nullable=False, default=0)
     ativo = Column(Boolean, nullable=False, default=True)
     obrigatorio = Column(Boolean, nullable=False, default=False)
-    etapas = Column(JSON, nullable=True)
+    momentos = Column(JSON, nullable=True)
     direcoes = Column(JSON, nullable=True)
     created_at = Column(DateTime(timezone=True), default=datetime.utcnow, nullable=False)
     updated_at = Column(DateTime(timezone=True), default=datetime.utcnow, onupdate=datetime.utcnow, nullable=False)

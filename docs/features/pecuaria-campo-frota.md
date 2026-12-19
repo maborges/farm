@@ -2,6 +2,16 @@
 
 > Conteúdo movido do `README.md` para reduzir o contexto de leitura padrão.
 
+## Índice
+
+- [Pecuária Econômica (Leite e Corte)](#pecuária-econômica-leite-e-corte)
+- [Modelos Zoossanitários Base (Referência Embrapa) e Trava de Uso Personalizado](#modelos-zoossanitários-base-referência-embrapa-e-trava-de-uso-personalizado)
+- [Correção: Renderização de /operacional (Painel da Frota) em Produção](#correção-renderização-de-operacional-painel-da-frota-em-produção)
+- [Pecuária — Modo Híbrido de Lotes (Por Lote / Individual), Custo Real da Arroba e Valor de Mercado](#pecuária-modo-híbrido-de-lotes-por-lote-individual-custo-real-da-arroba-e-valor-de-mercado)
+- [Pecuária — Importação de Planilhas (.xlsx / .csv / .xls) de Lotes, Animais e Pesagens](#pecuária-importação-de-planilhas-xlsx-csv-xls-de-lotes-animais-e-pesagens)
+- [Bloco 3: Manejo Coletivo Híbrido no App Campo (Offline-First)](#bloco-3-manejo-coletivo-híbrido-no-app-campo-offline-first)
+- [Atualização Controlada do PWA Campo](#atualização-controlada-do-pwa-campo)
+
 ### Pecuária Econômica (Leite e Corte)
 - **Descrição curta:** Indicadores econômicos e zootécnicos reais para pecuária leiteira (`L/vaca/dia`, `R$/L` e margem por litro) e pecuária de corte (`UA/ha`, `@/ha` e custo total por arroba).
 - **Fluxo de funcionamento:**

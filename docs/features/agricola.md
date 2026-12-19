@@ -2,6 +2,16 @@
 
 > Conteúdo movido do `README.md` para reduzir o contexto de leitura padrão.
 
+## Índice
+
+- [Acompanhamento Fenológico Inteligente da Safra (`/agricola/safras/[id]/fenologia`)](#acompanhamento-fenológico-inteligente-da-safra-agricolasafrasidfenologia)
+- [Hierarquia Territorial Flexível e Áreas Produtivas Unificadas (Agrícola + Pecuária)](#hierarquia-territorial-flexível-e-áreas-produtivas-unificadas-agrícola-pecuária)
+- [Correção: Erro de Renderização em Custeio Agrícola (`/agricola/custos`)](#correção-erro-de-renderização-em-custeio-agrícola-agricolacustos)
+- [Monitoramento Vegetativo NDVI (`/dashboard/agricola/ndvi` e `/agricola/safras/[id]/ndvi`)](#monitoramento-vegetativo-ndvi-dashboardagricolandvi-e-agricolasafrasidndvi)
+- [Modelos Fitossanitários Base (Referência Embrapa/UFV) e Trava de Uso Personalizado](#modelos-fitossanitários-base-referência-embrapaufv-e-trava-de-uso-personalizado)
+- [Jornada Guiada da Safra, Painel Executivo do Produtor e Consolidação Operacional](#jornada-guiada-da-safra-painel-executivo-do-produtor-e-consolidação-operacional)
+- [Eventos de Recebimento de Pedido de Compra (Expedição, Pesagem, Recusa, Parcial e Fechamento Fiscal)](#eventos-de-recebimento-de-pedido-de-compra-expedição-pesagem-recusa-parcial-e-fechamento-fiscal)
+
 ### Acompanhamento Fenológico Inteligente da Safra (`/agricola/safras/[id]/fenologia`)
 - **Descrição curta:** Reformulação completa da experiência de monitoramento e registro fenológico por talhão na safra, introduzindo painel de KPIs agronômicos, pipeline horizontal de desenvolvimento da cultura (escala BBCH), filtros dinâmicos com busca por texto, ação de registro rápido diretamente nos cards de talhão, alerta visual para talhões desatualizados (> 15 dias), integração real de grupos de talhões e visualização consolidada em `DataTable` com suporte a pesquisa e exportação para PDF e Excel.
 - **Fluxo de funcionamento:**

@@ -6,7 +6,7 @@ from datetime import datetime
 from typing import Any, Literal
 from uuid import UUID
 
-from pydantic import BaseModel, Field, HttpUrl, model_validator
+from pydantic import BaseModel, Field, HttpUrl, field_validator, model_validator
 
 
 class TaraConfigUpsert(BaseModel):
@@ -31,6 +31,30 @@ class TaraConfigResponse(BaseModel):
     client_tenant_id: str | None = None
     tara_client_id: str | None = None
     status: str
+
+
+def validar_campos_captura_contexto(contexto: dict[str, Any]) -> dict[str, Any]:
+    """Valida campos dinâmicos e remove valores não definidos pelo contrato.
+
+    Args:
+        contexto: Contexto da ordem enviado ao Pondaxis.
+    Return:
+        Contexto com campos de captura serializados no contrato canônico.
+    Raises:
+        ValueError: Se `campos_captura` não for uma lista ou contiver propriedades inválidas.
+    """
+    raw_fields = contexto.get("campos_captura")
+    if raw_fields is None:
+        return contexto
+    if not isinstance(raw_fields, list):
+        raise ValueError("contexto.campos_captura deve ser uma lista")
+    return {
+        **contexto,
+        "campos_captura": [
+            CampoCapturaOrdem.model_validate(item).model_dump(mode="json")
+            for item in raw_fields
+        ],
+    }
 
 
 class TaraOrderCreate(BaseModel):
@@ -66,14 +90,7 @@ class TaraOrderCreate(BaseModel):
                 raise ValueError("natureza_operacao é obrigatória para pesagem MULTIPLA")
             if self.modalidade not in (None, "MULTIPLA"):
                 raise ValueError("modalidade deve ser MULTIPLA quando tipo_pesagem for MULTIPLA")
-        if isinstance(self.contexto, dict) and "campos_captura" in self.contexto and self.contexto["campos_captura"] is not None:
-            raw_fields = self.contexto["campos_captura"]
-            if not isinstance(raw_fields, list):
-                raise ValueError("contexto.campos_captura deve ser uma lista")
-            self.contexto["campos_captura"] = [
-                CampoCapturaOrdem.model_validate(item).model_dump(mode="json")
-                for item in raw_fields
-            ]
+        self.contexto = validar_campos_captura_contexto(self.contexto)
         return self
 
 
@@ -115,17 +132,7 @@ CatalogKind = Literal[
 
 TipoCampoCaptura = Literal["TEXTO", "NUMERO", "BOOLEANO", "SELECAO"]
 ClassificacaoPapel = Literal["NENHUM", "UMIDADE", "IMPUREZA", "DEFEITO", "SAFRA"]
-EtapaCampoCaptura = Literal[
-    "UNICA",
-    "CHEGADA",
-    "POS_DESCARGA",
-    "SAIDA",
-    "PRE_OPERACAO",
-    "INTERMEDIARIA",
-    "POS_OPERACAO",
-    "ABERTURA",
-    "FECHAMENTO",
-]
+MomentoCampoCaptura = Literal["ABERTURA", "INTERMEDIARIA", "FECHAMENTO"]
 MomentoCampoCaptura = Literal["ABERTURA", "INTERMEDIARIA", "FECHAMENTO"]
 AlvoPesagemTipo = Literal["PRODUTO", "COMMODITY"]
 SubjectTypePesagem = Literal["VEICULO", "PRODUTO", "VOLUME", "ANIMAL"]
@@ -164,9 +171,9 @@ class CampoCapturaCreate(_CampoCapturaBase):
     """Cadastro de Campo Dinâmico de Captura no DeepFarms."""
 
     classificacao_papel: ClassificacaoPapel = "NENHUM"
-    # Deprecated: condições de obrigatoriedade, etapas e direções agora vivem no Grupo/Item do Grupo.
+    # Deprecated: condições de obrigatoriedade, momentos e direções agora vivem no Grupo/Item do Grupo.
     obrigatorio_padrao: bool = False
-    etapas_padrao: list[EtapaCampoCaptura] = Field(default_factory=list)
+    momentos_padrao: list[MomentoCampoCaptura] = Field(default_factory=list)
     direcoes_padrao: list[DirecaoCampoCaptura] = Field(default_factory=list)
     status: StatusCampoCaptura = "ATIVO"
 
@@ -181,7 +188,7 @@ class CampoCapturaUpdate(BaseModel):
     valor_padrao: str | None = Field(default=None, max_length=255)
     classificacao_papel: ClassificacaoPapel | None = None
     obrigatorio_padrao: bool | None = None
-    etapas_padrao: list[EtapaCampoCaptura] | None = None
+    momentos_padrao: list[MomentoCampoCaptura] | None = None
     direcoes_padrao: list[DirecaoCampoCaptura] | None = None
     status: StatusCampoCaptura | None = None
 
@@ -200,8 +207,8 @@ class CampoCapturaOrdem(_CampoCapturaBase):
 
     obrigatorio: bool = False
     momentos: list[MomentoCampoCaptura] = Field(default_factory=list)
-    etapas: list[EtapaCampoCaptura] = Field(default_factory=list)
     direcoes: list[DirecaoCampoCaptura] = Field(default_factory=list)
+    model_config = {"extra": "forbid"}
 
 
 class EstacaoCampoCapturaItem(BaseModel):
@@ -210,7 +217,7 @@ class EstacaoCampoCapturaItem(BaseModel):
     campo_captura_id: str = Field(min_length=1, max_length=64)
     ordem: int = Field(default=0, ge=0)
     obrigatorio: bool | None = None
-    etapas: list[EtapaCampoCaptura] | None = None
+    momentos: list[MomentoCampoCaptura] | None = None
 
 
 class EstacaoCamposCapturaPut(BaseModel):
@@ -227,7 +234,7 @@ class GrupoCampoItemInput(BaseModel):
     ordem: int = Field(default=0, ge=0)
     ativo: bool = True
     obrigatorio: bool = False
-    etapas: list[EtapaCampoCaptura] | None = None
+    momentos: list[MomentoCampoCaptura] | None = None
     direcoes: list[DirecaoCampoCaptura] | None = None
 
 
@@ -236,7 +243,7 @@ class GrupoCapturaCreate(BaseModel):
 
     nome: str = Field(min_length=1, max_length=160)
     descricao: str | None = Field(default=None, max_length=255)
-    etapas_padrao: list[EtapaCampoCaptura] = Field(default_factory=list)
+    momentos_padrao: list[MomentoCampoCaptura] = Field(default_factory=list)
     direcoes_padrao: list[DirecaoCampoCaptura] = Field(default_factory=list)
     status: StatusCampoCaptura = "ATIVO"
     itens: list[GrupoCampoItemInput] = Field(default_factory=list)
@@ -247,7 +254,7 @@ class GrupoCapturaUpdate(BaseModel):
 
     nome: str | None = Field(default=None, min_length=1, max_length=160)
     descricao: str | None = Field(default=None, max_length=255)
-    etapas_padrao: list[EtapaCampoCaptura] | None = None
+    momentos_padrao: list[MomentoCampoCaptura] | None = None
     direcoes_padrao: list[DirecaoCampoCaptura] | None = None
     status: StatusCampoCaptura | None = None
     itens: list[GrupoCampoItemInput] | None = None
@@ -331,6 +338,13 @@ class TaraOrderUpdate(BaseModel):
     correlation_id: str | None = Field(default=None, min_length=1, max_length=120)
     estacao_id: UUID | None = None
     contexto: dict[str, Any] | None = None
+
+    @field_validator("contexto")
+    @classmethod
+    def validar_campos_captura_patch(cls, value: dict[str, Any] | None) -> dict[str, Any] | None:
+        if value is None:
+            return None
+        return validar_campos_captura_contexto(value)
 
 
 class TaraOrderCancelRequest(BaseModel):

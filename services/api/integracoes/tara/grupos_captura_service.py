@@ -22,7 +22,6 @@ from .configuracao_pesagem_service import (
     get_configuracao_pesagem,
     normalizar_momentos,
     resolver_configuracao_pesagem,
-    traduzir_momentos_para_etapas_pondaxis,
 )
 from .schemas import (
     CommodityGruposCapturaPut,
@@ -50,7 +49,7 @@ def _serialize_grupo(
         "pondaxis_id": grupo.pondaxis_id,
         "nome": grupo.nome,
         "descricao": grupo.descricao,
-        "etapas_padrao": normalizar_momentos(list(grupo.etapas_padrao or [])),
+        "momentos_padrao": normalizar_momentos(list(grupo.momentos_padrao or [])),
         "direcoes_padrao": list(grupo.direcoes_padrao or []),
         "status": grupo.status,
         "itens": [
@@ -66,7 +65,7 @@ def _serialize_grupo(
                 "ordem": item.ordem,
                 "ativo": bool(getattr(item, "ativo", True)),
                 "obrigatorio": bool(item.obrigatorio),
-                "etapas": normalizar_momentos(item.etapas) if item.etapas is not None else None,
+                "momentos": normalizar_momentos(item.momentos) if item.momentos is not None else None,
                 "direcoes": item.direcoes,
             }
             for item, campo in itens
@@ -124,7 +123,7 @@ async def _replace_grupo_itens(
                 ordem=item.ordem,
                 ativo=bool(getattr(item, "ativo", True)),
                 obrigatorio=item.obrigatorio,
-                etapas=normalizar_momentos(list(item.etapas)) if item.etapas is not None else None,
+                momentos=normalizar_momentos(list(item.momentos)) if item.momentos is not None else None,
                 direcoes=list(item.direcoes) if item.direcoes is not None else None,
             )
         )
@@ -161,7 +160,7 @@ async def create_grupo_captura(
         tenant_id=tenant_uuid,
         nome=payload.nome,
         descricao=payload.descricao,
-        etapas_padrao=normalizar_momentos(list(payload.etapas_padrao)),
+        momentos_padrao=normalizar_momentos(list(payload.momentos_padrao)),
         direcoes_padrao=list(payload.direcoes_padrao),
         status=payload.status,
     )
@@ -193,8 +192,9 @@ async def update_grupo_captura(
 
     data = payload.model_dump(exclude_unset=True)
     itens = data.pop("itens", None)
-    if "etapas_padrao" in data and data["etapas_padrao"] is not None:
-        data["etapas_padrao"] = normalizar_momentos(list(data["etapas_padrao"]))
+    if "momentos_padrao" in data and data["momentos_padrao"] is not None:
+        data["momentos_padrao"] = normalizar_momentos(list(data["momentos_padrao"]))
+        data["momentos_padrao"] = normalizar_momentos(data.pop("momentos_padrao") or [])
     for key, value in data.items():
         setattr(grupo, key, value)
     if payload.itens is not None:
@@ -358,7 +358,7 @@ async def _resolver_de_grupos(
             direcoes = list(item.direcoes) if item.direcoes is not None else list(grupo.direcoes_padrao or [])
             if direcao and direcoes and direcao not in direcoes:
                 continue
-            raw_momentos = list(item.etapas) if item.etapas is not None else list(grupo.etapas_padrao or [])
+            raw_momentos = list(item.momentos) if item.momentos is not None else list(grupo.momentos_padrao or [])
             momentos = normalizar_momentos(raw_momentos)
             if campo.chave not in by_chave:
                 ordered_keys.append(campo.chave)
@@ -368,7 +368,6 @@ async def _resolver_de_grupos(
                     "tipo": campo.tipo,
                     "obrigatorio": bool(item.obrigatorio),
                     "momentos": momentos,
-                    "etapas": traduzir_momentos_para_etapas_pondaxis(momentos, tipo_pesagem),
                     "direcoes": direcoes,
                 }
                 if campo.tipo == "SELECAO" and campo.opcoes:
@@ -385,7 +384,6 @@ async def _resolver_de_grupos(
                     existing["momentos"] = []
                 else:
                     existing["momentos"] = list(dict.fromkeys([*existing["momentos"], *momentos]))
-                existing["etapas"] = traduzir_momentos_para_etapas_pondaxis(existing["momentos"], tipo_pesagem)
                 if not existing["direcoes"] or not direcoes:
                     existing["direcoes"] = []
                 else:
@@ -567,8 +565,7 @@ async def sync_grupos_captura_pondaxis(db: AsyncSession, tenant_id: str | UUID) 
             "external_id": str(g.id),
             "nome": g.nome,
             "descricao": g.descricao,
-            "momentos_padrao": normalizar_momentos(list(g.etapas_padrao or [])),
-            "etapas_padrao": traduzir_momentos_para_etapas_pondaxis(list(g.etapas_padrao or []), None),
+            "momentos_padrao": normalizar_momentos(list(g.momentos_padrao or [])),
             "direcoes_padrao": list(g.direcoes_padrao or []),
             "status": g.status,
             "itens": [
@@ -578,8 +575,7 @@ async def sync_grupos_captura_pondaxis(db: AsyncSession, tenant_id: str | UUID) 
                     "ordem": item.ordem,
                     "ativo": bool(getattr(item, "ativo", True)),
                     "obrigatorio": bool(item.obrigatorio),
-                    "momentos": normalizar_momentos(item.etapas) if item.etapas is not None else None,
-                    "etapas": traduzir_momentos_para_etapas_pondaxis(item.etapas, None) if item.etapas is not None else None,
+                    "momentos": normalizar_momentos(item.momentos) if item.momentos is not None else None,
                     "direcoes": item.direcoes,
                 }
                 for item, campo in itens_map.get(g.id, [])

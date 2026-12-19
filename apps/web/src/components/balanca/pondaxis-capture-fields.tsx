@@ -5,7 +5,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Archive, ArrowDown, ArrowUp, HelpCircle, Info, Loader2, Pencil, Plus, RefreshCw, RotateCcw, Save, Trash2, UploadCloud, X } from "lucide-react";
 import { apiFetch } from "@/lib/api";
 import {
-  type CampoCapturaEtapa,
+  type CampoCapturaMomento,
   type CampoCapturaTipo,
   getPondaxisErrorMessage,
   type PondaxisCampoCaptura,
@@ -30,14 +30,10 @@ const TIPOS_CAMPO: { value: CampoCapturaTipo; label: string }[] = [
   { value: "BOOLEANO", label: "Booleano" },
   { value: "SELECAO", label: "Seleção" },
 ];
-const ETAPAS_DISPONIVEIS: { value: CampoCapturaEtapa; label: string }[] = [
-  { value: "UNICA", label: "Pesagem única" },
-  { value: "CHEGADA", label: "Chegada" },
-  { value: "POS_DESCARGA", label: "Pós-descarga" },
-  { value: "SAIDA", label: "Saída" },
-  { value: "PRE_OPERACAO", label: "Pré-operação" },
-  { value: "INTERMEDIARIA", label: "Intermediária" },
-  { value: "POS_OPERACAO", label: "Pós-operação" },
+const MOMENTOS_DISPONIVEIS: { value: CampoCapturaMomento; label: string }[] = [
+  { value: "ABERTURA", label: "Na abertura" },
+  { value: "INTERMEDIARIA", label: "Durante / intermediária" },
+  { value: "FECHAMENTO", label: "No fechamento" },
 ];
 
 function toggleItem<T extends string>(list: T[], value: T): T[] {
@@ -241,7 +237,7 @@ export function PondaxisCaptureFieldsManager() {
       valor_padrao: valorPadrao.trim() || null,
       classificacao_papel: "NENHUM",
       obrigatorio_padrao: false,
-      etapas_padrao: [],
+      momentos_padrao: [],
       direcoes_padrao: [],
       status,
     };
@@ -594,7 +590,7 @@ export function PondaxisStationCaptureFieldsPanel({ stations }: { stations: Pond
             campo_captura_id: item.campo_captura_id,
             ordem: idx,
             obrigatorio: item.obrigatorio ?? null,
-            etapas: item.etapas ?? null,
+            momentos: item.momentos_override ?? null,
           })),
         },
       }),
@@ -624,7 +620,8 @@ export function PondaxisStationCaptureFieldsPanel({ stations }: { stations: Pond
         tipo: campo.tipo,
         ordem: prev.length,
         obrigatorio: campo.obrigatorio_padrao,
-        etapas: campo.etapas_padrao,
+        momentos: campo.momentos_padrao,
+        momentos_override: null,
       },
     ]);
   }
@@ -651,7 +648,7 @@ export function PondaxisStationCaptureFieldsPanel({ stations }: { stations: Pond
         <div>
           <CardTitle className="text-base font-semibold">Campos de Captura por Estação</CardTitle>
           <CardDescription className="text-xs">
-            Associe quais campos cada balança deve solicitar, definindo ordem, obrigatoriedade e etapas.
+            Associe quais campos cada balança deve solicitar, definindo ordem, obrigatoriedade e momentos.
           </CardDescription>
         </div>
         <Button
@@ -698,7 +695,7 @@ export function PondaxisStationCaptureFieldsPanel({ stations }: { stations: Pond
           <div className="space-y-1">
             <FieldLabelWithHelp
               label="Adicionar campo disponível"
-              help="Adicione campos ativos do catálogo à estação. Você pode reordenar e sobrescrever obrigatoriedade ou etapas."
+              help="Adicione campos ativos do catálogo à estação. Você pode reordenar e sobrescrever obrigatoriedade ou momentos."
             />
             <Select
               value=""
@@ -752,19 +749,21 @@ export function PondaxisStationCaptureFieldsPanel({ stations }: { stations: Pond
                     Obrigatório
                   </label>
                   <div className="flex flex-wrap gap-1.5">
-                    {ETAPAS_DISPONIVEIS.map((etapa) => (
-                      <label key={etapa.value} className="flex items-center gap-1 text-[10px] cursor-pointer">
+                    {MOMENTOS_DISPONIVEIS.map((momento) => (
+                      <label key={momento.value} className="flex items-center gap-1 text-[10px] cursor-pointer">
                         <Checkbox
-                          checked={(item.etapas ?? []).includes(etapa.value)}
+                          checked={(item.momentos ?? []).includes(momento.value)}
                           onCheckedChange={() =>
                             setDraft((prev) =>
-                              prev.map((d, i) =>
-                                i === idx ? { ...d, etapas: toggleItem(d.etapas ?? [], etapa.value) } : d
-                              )
+                              prev.map((d, i) => {
+                                if (i !== idx) return d;
+                                const momentos = toggleItem(d.momentos ?? [], momento.value);
+                                return { ...d, momentos, momentos_override: momentos };
+                              })
                             )
                           }
                         />
-                        {etapa.label}
+                        {momento.label}
                       </label>
                     ))}
                   </div>

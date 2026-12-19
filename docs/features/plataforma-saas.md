@@ -2,6 +2,25 @@
 
 > Conteúdo movido do `README.md` para reduzir o contexto de leitura padrão.
 
+## Índice
+
+- [Seletor de Produtos e Navegação Integrada nas Landing Pages (DeepFarms Gestão & Agro)](#seletor-de-produtos-e-navegação-integrada-nas-landing-pages-deepfarms-gestão-agro)
+- [Acesso Assistido e Suporte Operacional a Assinantes (Impersonação de Tenant)](#acesso-assistido-e-suporte-operacional-a-assinantes-impersonação-de-tenant)
+- [Política de Preços e Pacotes All-In por Perfil Produtivo, Hectares Equivalentes (HEq), Acessos Simultâneos e Checkout Composto](#política-de-preços-e-pacotes-all-in-por-perfil-produtivo-hectares-equivalentes-heq-acessos-simultâneos-e-checkout-composto)
+- [Controle de Ativação de Módulos e Extensões (IoT / ERP) nos Pacotes](#controle-de-ativação-de-módulos-e-extensões-iot-erp-nos-pacotes)
+- [Visualização e Ocultação de Senha (PasswordInput) e Harmonização de Diálogos](#visualização-e-ocultação-de-senha-passwordinput-e-harmonização-de-diálogos)
+- [Cadastro Manual de Assinantes no Backoffice com Política Comercial All-In](#cadastro-manual-de-assinantes-no-backoffice-com-política-comercial-all-in)
+- [Correção: Sessões Vencidas Exibidas como Ativas (`/dashboard/settings/sessoes`)](#correção-sessões-vencidas-exibidas-como-ativas-dashboardsettingssessoes)
+- [Blindagem de Isolamento Multi-Tenant e PostgreSQL RLS (Hardening Pré-Deploy)](#blindagem-de-isolamento-multi-tenant-e-postgresql-rls-hardening-pré-deploy)
+- [UI/UX Adaptativa Multi-Dispositivo e Design System Unificado — Painel Web (`apps/web`), PWA Agro (`apps/agro`) e PWA Campo (`apps/campo`)](#uiux-adaptativa-multi-dispositivo-e-design-system-unificado-painel-web-appsweb-pwa-agro-appsagro-e-pwa-campo-appscampo)
+- [Auto-Provisionamento Resiliente do Perfil Owner no Onboarding](#auto-provisionamento-resiliente-do-perfil-owner-no-onboarding)
+- [Mudança de Plano com Cobrança Pro-Rata via Stripe](#mudança-de-plano-com-cobrança-pro-rata-via-stripe)
+- [Portal de Carteira do Consultor (Multi-Tenant)](#portal-de-carteira-do-consultor-multi-tenant)
+- [DeepFarmIA Multi-Provider com Failover Automático](#deepfarmia-multi-provider-com-failover-automático)
+- [Correção e Padronização: Legibilidade de Alertas em `/agricola/fenologia` e Mensagens Globais (Light/Dark)](#correção-e-padronização-legibilidade-de-alertas-em-agricolafenologia-e-mensagens-globais-lightdark)
+- [Padronização de Cards e KPIs (Light/Dark Mode)](#padronização-de-cards-e-kpis-lightdark-mode)
+- [Perfil Demonstração (Somente Consulta), CRM Comercial e Prorrogação via Suporte](#perfil-demonstração-somente-consulta-crm-comercial-e-prorrogação-via-suporte)
+
 ### Seletor de Produtos e Navegação Integrada nas Landing Pages (DeepFarms Gestão & Agro)
 - **Descrição curta:** Componente segmentado (`ProductSwitcher`) e fundo padronizado com efeito fade (`LandingHeroBackground`) integrados aos cabeçalhos e seções de destaque das landing pages (`/` e `/agro`), eliminando discrepâncias visuais de degradê, assegurando transição suave em fade vertical para o fundo da página e permitindo ao usuário alternar com clareza entre a plataforma empresarial e o aplicativo móvel gratuito.
 - **Fluxo de funcionamento:**

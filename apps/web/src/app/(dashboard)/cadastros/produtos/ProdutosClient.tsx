@@ -426,11 +426,7 @@ export function ProdutosClient({
   // Queries
   const { data: produtos = [], isLoading } = useQuery<Produto[]>({
     queryKey: ["cadastros-produtos"],
-    queryFn: () => apiFetch("/cadastros/produtos", {
-      params: {
-        ativo: true,
-      },
-    }),
+    queryFn: () => apiFetch("/cadastros/produtos"),
     initialData: initialProdutos?.filter((p) => hasTenantOwnership(p.tenant_id)),
   });
 

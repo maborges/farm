@@ -6,7 +6,7 @@ import { Archive, ArrowDown, ArrowUp, HelpCircle, Info, Loader2, Pencil, Plus, R
 import { apiFetch } from "@/lib/api";
 import {
   type CampoCapturaDirecao,
-  type CampoCapturaEtapa,
+  type CampoCapturaMomento,
   getPondaxisErrorMessage,
   type PondaxisCampoCaptura,
   type PondaxisCommodityGrupoCaptura,
@@ -26,7 +26,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { useToast } from "@/hooks/use-toast";
 
-const ETAPAS_DISPONIVEIS: { value: CampoCapturaEtapa; label: string }[] = [
+const MOMENTOS_DISPONIVEIS: { value: CampoCapturaMomento; label: string }[] = [
   { value: "ABERTURA", label: "Na abertura / 1ª pesagem" },
   { value: "INTERMEDIARIA", label: "Durante / intermediárias" },
   { value: "FECHAMENTO", label: "No fechamento / conclusão" },
@@ -79,7 +79,7 @@ export function PondaxisCaptureGroupsManager() {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [nome, setNome] = useState("");
   const [descricao, setDescricao] = useState("");
-  const [etapasPadrao, setEtapasPadrao] = useState<CampoCapturaEtapa[]>([]);
+  const [momentosPadrao, setMomentosPadrao] = useState<CampoCapturaMomento[]>([]);
   const [direcoesPadrao, setDirecoesPadrao] = useState<CampoCapturaDirecao[]>([]);
   const [status, setStatus] = useState<"ATIVO" | "INATIVO">("ATIVO");
   const [itensDraft, setItensDraft] = useState<PondaxisGrupoCampoItem[]>([]);
@@ -98,7 +98,7 @@ export function PondaxisCaptureGroupsManager() {
     setEditingId(null);
     setNome("");
     setDescricao("");
-    setEtapasPadrao([]);
+    setMomentosPadrao([]);
     setDirecoesPadrao([]);
     setStatus("ATIVO");
     setItensDraft([]);
@@ -108,7 +108,7 @@ export function PondaxisCaptureGroupsManager() {
     setEditingId(row.id);
     setNome(row.nome);
     setDescricao(row.descricao ?? "");
-    setEtapasPadrao(row.etapas_padrao ?? []);
+    setMomentosPadrao(row.momentos_padrao ?? []);
     setDirecoesPadrao(row.direcoes_padrao ?? []);
     setStatus(row.status);
     setItensDraft(row.itens ?? []);
@@ -227,7 +227,7 @@ export function PondaxisCaptureGroupsManager() {
     saveGrupo.mutate({
       nome: nome.trim(),
       descricao: descricao.trim() || null,
-      etapas_padrao: etapasPadrao,
+      momentos_padrao: momentosPadrao,
       direcoes_padrao: direcoesPadrao,
       status,
       itens: itensDraft.map((item, idx) => ({
@@ -235,6 +235,7 @@ export function PondaxisCaptureGroupsManager() {
         ordem: idx,
         ativo: item.ativo ?? true,
         obrigatorio: item.obrigatorio,
+        momentos: item.momentos ?? null,
       })),
     });
   }
@@ -253,11 +254,11 @@ export function PondaxisCaptureGroupsManager() {
         row.direcoes_padrao.length ? row.direcoes_padrao.join(", ") : "Todas",
     },
     {
-      id: "etapas_padrao",
-      header: "Etapas",
-      accessorKey: "etapas_padrao",
+      id: "momentos_padrao",
+      header: "Momentos",
+      accessorKey: "momentos_padrao",
       cell: (_v, row) =>
-        row.etapas_padrao.length ? row.etapas_padrao.join(", ") : "Todas",
+        row.momentos_padrao.length ? row.momentos_padrao.join(", ") : "Todos",
     },
     {
       id: "itens",
@@ -328,7 +329,7 @@ export function PondaxisCaptureGroupsManager() {
             <div>
               <CardTitle className="text-base font-semibold">Grupos de Campos de Captura</CardTitle>
               <CardDescription className="text-xs">
-                Agrupe campos por contexto operacional (ex.: Classificação Café - Chegada, Conferência Portaria) definindo etapas e direções.
+                Agrupe campos por contexto operacional (ex.: Classificação Café - abertura, Conferência Portaria) definindo momentos e direções.
               </CardDescription>
             </div>
             <div className="flex flex-wrap gap-2">
@@ -382,12 +383,12 @@ export function PondaxisCaptureGroupsManager() {
 
               <div className="grid gap-3 md:grid-cols-2">
                 <div className="space-y-1">
-                  <GroupLabelHelp label="Momentos em que aparece (vazio = qualquer etapa)" help="Define em qual momento da pesagem os campos deste grupo são solicitados (traduzido automaticamente para o tipo de pesagem)." />
+                  <GroupLabelHelp label="Momentos em que aparece (vazio = todos)" help="Define em quais momentos da pesagem os campos deste grupo são solicitados." />
                   <div className="flex flex-wrap gap-2 pt-1">
-                    {ETAPAS_DISPONIVEIS.map((etapa) => (
-                      <label key={etapa.value} className="flex items-center gap-1 text-[11px] cursor-pointer">
-                        <Checkbox checked={etapasPadrao.includes(etapa.value)} onCheckedChange={() => setEtapasPadrao((p) => toggleItem(p, etapa.value))} />
-                        {etapa.label}
+                    {MOMENTOS_DISPONIVEIS.map((momento) => (
+                      <label key={momento.value} className="flex items-center gap-1 text-[11px] cursor-pointer">
+                        <Checkbox checked={momentosPadrao.includes(momento.value)} onCheckedChange={() => setMomentosPadrao((p) => toggleItem(p, momento.value))} />
+                        {momento.label}
                       </label>
                     ))}
                   </div>

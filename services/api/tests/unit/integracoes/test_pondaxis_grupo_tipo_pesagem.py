@@ -9,7 +9,6 @@ from integracoes.tara.configuracao_pesagem_service import (
     normalizar_momentos,
     put_configuracao_pesagem,
     resolver_configuracao_pesagem,
-    traduzir_momentos_para_etapas_pondaxis,
 )
 from integracoes.tara.schemas import ConfiguracaoPesagemPut, GrupoCapturaCreate
 
@@ -52,22 +51,15 @@ async def test_put_configuracao_pesagem_rejeita_tipo_incompativel_com_direcao() 
     assert exc.value.status_code == 422
 
 
-def test_normalizar_e_traduzir_momentos_para_etapas_pondaxis() -> None:
+def test_normalizar_momentos_aceita_valores_legados_e_canonicos() -> None:
     assert normalizar_momentos(["CHEGADA", "PRE_OPERACAO", "SAIDA"]) == ["ABERTURA", "FECHAMENTO"]
-    assert traduzir_momentos_para_etapas_pondaxis(["ABERTURA", "FECHAMENTO"], "UNICA") == ["UNICA"]
-    assert traduzir_momentos_para_etapas_pondaxis(["ABERTURA"], "DUPLA_ENTRADA_DESCARGA") == ["CHEGADA"]
-    assert traduzir_momentos_para_etapas_pondaxis(["FECHAMENTO"], "DUPLA") == ["POS_DESCARGA", "SAIDA"]
-    assert traduzir_momentos_para_etapas_pondaxis(["ABERTURA", "INTERMEDIARIA", "FECHAMENTO"], "MULTIPLA") == [
-        "PRE_OPERACAO",
-        "INTERMEDIARIA",
-        "POS_OPERACAO",
-    ]
+    assert normalizar_momentos(["UNICA"]) == ["ABERTURA", "FECHAMENTO"]
 
 
 def test_capture_group_schema_aceita_momentos() -> None:
     grupo = GrupoCapturaCreate(
         nome="Grãos",
-        etapas_padrao=["ABERTURA", "FECHAMENTO"],
+        momentos_padrao=["ABERTURA", "FECHAMENTO"],
         direcoes_padrao=["ENTRADA"],
     )
-    assert grupo.etapas_padrao == ["ABERTURA", "FECHAMENTO"]
+    assert grupo.momentos_padrao == ["ABERTURA", "FECHAMENTO"]

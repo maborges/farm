@@ -1,39 +1,41 @@
-# DeepFarms - Plataforma de Gestão Rural Modular
+# DeepFarms — Plataforma de Gestão Rural Modular
 
-Sistema avançado para gestão de fazendas, focado em produtividade, isolamento de dados (multi-tenancy) e interface de alta performance.
+Sistema de gestão de fazendas focado em produtividade, isolamento de dados (multi-tenancy) e interface de alta performance.
 
-## Leitura Inicial
+## Mapa Rápido de Leitura
 
-A ordem oficial de leitura para agentes de IA vive em **`docs/architecture/ai-bootstrap.md`** — não repetida aqui.
+Use esta tabela para ir direto ao documento certo sem ler arquivos desnecessários.
 
-Manual operacional da Plataforma Balança: [docs/MANUAL_BALANCA.md](docs/MANUAL_BALANCA.md).
-Manual do Usuário da Plataforma (Documentação e Portal Interativo `/manual`): [docs/manual-usuario/README.md](docs/manual-usuario/README.md).
+| Precisa de... | Documento |
+|---|---|
+| Ordem oficial de leitura para agentes de IA | [docs/architecture/ai-bootstrap.md](docs/architecture/ai-bootstrap.md) |
+| Inventário técnico (versões, libs, infra) | [docs/architecture/architecture-inventory.md](docs/architecture/architecture-inventory.md) |
+| Regras de domínio (Propriedade ↔ Imóvel Rural) | [docs/architecture/agrosaas-domain-map.md](docs/architecture/agrosaas-domain-map.md) |
+| Arquitetura do Caderno de Campo (`FIELD-CORE`) | [docs/architecture/field-core-final-governance.md](docs/architecture/field-core-final-governance.md) |
+| Executar localmente (portas, serviços, workers) | [docs/operations/desenvolvimento-local.md](docs/operations/desenvolvimento-local.md) |
+| Deploy em produção (runbook oficial) | [docs/operations/DEEPFARMS-RUNBOOK-DEPLOY-HOSTINGER.md](docs/operations/DEEPFARMS-RUNBOOK-DEPLOY-HOSTINGER.md) |
+| Deploy manual e limpeza da VPS | [docs/operations/deploy-producao-manual.md](docs/operations/deploy-producao-manual.md) |
+| Integração Pondaxis | [docs/integracoes/pondaxis.md](docs/integracoes/pondaxis.md) |
+| Manual operacional da Plataforma Balança | [docs/MANUAL_BALANCA.md](docs/MANUAL_BALANCA.md) |
+| Manual do Usuário (portal `/manual`) | [docs/manual-usuario/README.md](docs/manual-usuario/README.md) |
 
-Utilize português (pt-BR) para documentos e interações com o usuário, com acentuação correta e linguagem não técnica nas explicações.
+## Diretrizes Rápidas
 
-> A fonte oficial do frontend web é `apps/web/`. O backend principal fica em `services/api` e os contratos compartilhados em `packages/`.
-
-Sempre que for necessário apresenta uma informação que a origem seja o ID, a informação que deve ser apresentada deve ser nome ou descrição, nunca do GUID.
-
-## Documentação operacional
-
-- Deploy em produção: [runbook oficial](docs/operations/DEEPFARMS-RUNBOOK-DEPLOY-HOSTINGER.md) e [procedimentos manuais e limpeza da VPS](docs/operations/deploy-producao-manual.md).
-- Como executar em desenvolvimento (portas, serviços e workers): [docs/operations/desenvolvimento-local.md](docs/operations/desenvolvimento-local.md).
-- Integração Pondaxis: [docs/integracoes/pondaxis.md](docs/integracoes/pondaxis.md).
+- **Idioma:** português (pt-BR) com acentuação correta e linguagem não técnica nas explicações.
+- **Fontes oficiais:** frontend web em `apps/web/`, backend principal em `services/api`, contratos compartilhados em `packages/`.
+- **Exibição de IDs:** sempre que uma informação vier de um ID/GUID, exiba o **nome** ou **descrição**, nunca o GUID.
 
 ## Arquitetura do Sistema
 
 Monorepo dividido em:
-- **apps/web**: Interface Next.js 16 com shadcn/ui e Zustand.
-- **apps/campo**: PWA de campo offline-first, extensão oficial do Caderno de Campo.
-- **../balanca-platform/station**: PWA de estação de balança offline-first (pesagem de carga e animais), desacoplado dos demais módulos.
-- **services/api**: Backend Python com FastAPI, SQLAlchemy e PostgreSQL.
-- **../balanca-platform/service**: Serviço independente de pesagem, estações, operadores,
-outbox Observer e conciliação; o DeepFarms fala com ele somente por contrato HTTP.
-- **../balanca-platform/contracts**: Contratos próprios da integração da Balança.
-- **packages/zod-schemas**: Contratos compartilhados do DeepFarms.
 
-Inventário técnico completo (versões, libs, infra): `docs/architecture/architecture-inventory.md`.
+- **`apps/web`**: Interface Next.js 16 com shadcn/ui e Zustand.
+- **`apps/campo`**: PWA de campo offline-first, extensão oficial do Caderno de Campo.
+- **`../balanca-platform/station`**: PWA de estação de balança offline-first (pesagem de carga e animais), desacoplado dos demais módulos.
+- **`services/api`**: Backend Python com FastAPI, SQLAlchemy e PostgreSQL.
+- **`../balanca-platform/service`**: Serviço independente de pesagem, estações, operadores, outbox Observer e conciliação; o DeepFarms fala com ele somente por contrato HTTP.
+- **`../balanca-platform/contracts`**: Contratos próprios da integração da Balança.
+- **`packages/zod-schemas`**: Contratos compartilhados do DeepFarms.
 
 ## Módulos Implementados
 
@@ -50,12 +52,18 @@ Inventário técnico completo (versões, libs, infra): `docs/architecture/archit
 - Balança (pesagem de carga e animais, offline-first, serviço desacoplado consumido por colheita/compras/vendas/pecuária)
 - TARA (adapter HTTP versionado, ordens, pesagens, eventos, webhooks e ativação de estações)
 
-Detalhamento de cada feature, decisões e histórico de implementação: `docs/CHANGELOG.md` (não faz parte da leitura padrão — consulte apenas quando precisar entender por que algo foi construído de determinada forma).
+## Conceitos-Chave: Propriedade, Talhão e Unidade Produtiva
+
+- **Propriedade / Unidade Produtiva:** cadastro mestre da fazenda (nome, tipo, documentos, endereço, áreas, geometria).
+- **Área Rural (Talhão / Piquete / Subtalhão):** divisão física dentro da gleba — base unificada para solo, caderno de campo, pastagens, estoque, custeio e NDVI.
+- **Production Unit da safra:** vínculo `cultivo + área + participação` dentro de uma safra específica.
+- **Fluxo:** cadastra-se a propriedade em `/cadastros/propriedades` → organiza-se glebas, talhões e/ou piquetes → safras, pecuária, estoque, campo e custeio operam sobre essas áreas produtivas.
+
+Regras completas: [docs/architecture/agrosaas-domain-map.md](docs/architecture/agrosaas-domain-map.md) · Caderno de Campo: [docs/architecture/field-core-final-governance.md](docs/architecture/field-core-final-governance.md).
 
 ## Features
 
-Cada feature tem *Descrição curta* e *Fluxo de funcionamento* no arquivo do módulo correspondente em `docs/features/`.
-Registre novas features no arquivo do módulo e acrescente o título no índice abaixo.
+Cada arquivo em `docs/features/` possui um **`## Índice`** no topo para navegação direta, além de *Descrição curta* e *Fluxo de funcionamento* por feature. Registre novas features no arquivo do módulo e acrescente apenas o título abaixo.
 
 ### [DeepFarms Agro (app gratuito, Mercado, Clima e Backoffice Agro)](docs/features/agro-app.md)
 
@@ -134,17 +142,3 @@ Registre novas features no arquivo do módulo e acrescente o título no índice 
 - Correção e Padronização: Legibilidade de Alertas em `/agricola/fenologia` e Mensagens Globais (Light/Dark)
 - Padronização de Cards e KPIs (Light/Dark Mode)
 - Perfil Demonstração (Somente Consulta), CRM Comercial e Prorrogação via Suporte
-
-## Conceitos-Chave: Propriedade, Talhão e Unidade Produtiva
-
-
-- **Propriedade / Unidade Produtiva**: cadastro mestre da fazenda (nome, tipo, documentos, endereço, áreas, geometria).
-- **Área Rural (Talhão / Piquete / Subtalhão)**: divisão física dentro da gleba — base unificada para solo, caderno de campo, pastagens, estoque, custeio e NDVI.
-- **Production Unit da safra**: vínculo `cultivo + área + participação` dentro de uma safra específica.
-- **Fluxo**: cadastra-se a propriedade em `/cadastros/propriedades` → organiza-se glebas, talhões e/ou piquetes → safras, pecuária, estoque, campo e custeio operam sobre essas áreas produtivas.
-
-Regras completas de fronteira territorial/fundiária: `docs/architecture/agrosaas-domain-map.md`.
-
-## Referência Oficial FIELD-CORE
-
-Arquitetura consolidada do Caderno de Campo (governança, cadeia documental, papel do PWA): `docs/architecture/field-core-final-governance.md`.

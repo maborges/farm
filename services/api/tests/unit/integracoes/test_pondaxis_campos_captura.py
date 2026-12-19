@@ -68,6 +68,7 @@ from integracoes.tara.schemas import (
     ProdutoGrupoItemInput,
     ProdutoGruposCapturaPut,
     TaraOrderCreate,
+    TaraOrderUpdate,
 )
 from operacional.compras_event_subscriber import ComprasBalancaEventSubscriber
 from operacional.models.compras import PedidoCompra, RecebimentoEvento
@@ -78,7 +79,7 @@ from agricola.romaneios.event_subscriber import RomaneioBalancaEventSubscriber
 def test_payload_de_campo_pondaxis_omite_classificacao_especifica_do_deepfarms() -> None:
     row = SimpleNamespace(
         id=uuid4(), chave="umidade_pct", rotulo="Umidade", tipo="NUMERO", opcoes=None,
-        unidade="%", valor_padrao=None, obrigatorio_padrao=False, etapas_padrao=["CHEGADA"],
+        unidade="%", valor_padrao=None, obrigatorio_padrao=False, momentos_padrao=["ABERTURA"],
         direcoes_padrao=["ENTRADA"], status="ATIVO", classificacao_papel="UMIDADE",
     )
     payload = campo_captura_to_pondaxis_payload(row)
@@ -93,11 +94,28 @@ def test_campo_captura_schema_valida_chave_e_selecao() -> None:
         tipo="SELECAO",
         opcoes=["2025/2026", "2026/2027"],
         obrigatorio_padrao=True,
-        etapas_padrao=["CHEGADA", "UNICA"],
+        momentos_padrao=["ABERTURA", "FECHAMENTO"],
         direcoes_padrao=["ENTRADA"],
         status="ATIVO",
     )
     assert valido.opcoes == ["2025/2026", "2026/2027"]
+    assert valido.momentos_padrao == ["ABERTURA", "FECHAMENTO"]
+    assert campo_captura_to_pondaxis_payload(
+        SimpleNamespace(
+            id=uuid4(), chave="safra", rotulo="Safra", tipo="SELECAO", opcoes=["2026"],
+            unidade=None, valor_padrao=None, obrigatorio_padrao=False,
+            momentos_padrao=["ABERTURA", "FECHAMENTO"], direcoes_padrao=[], status="ATIVO",
+        )
+    )["momentos_padrao"] == ["ABERTURA", "FECHAMENTO"]
+
+    with pytest.raises(ValidationError):
+        TaraOrderUpdate(
+            contexto={
+                "campos_captura": [
+                    {"chave": "umidade", "rotulo": "Umidade", "tipo": "NUMERO", "etapas": ["CHEGADA"]}
+                ]
+            }
+        )
 
     with pytest.raises(ValidationError):
         CampoCapturaCreate(chave="chave invalida!", rotulo="X", tipo="TEXTO")
@@ -122,13 +140,31 @@ def test_tara_order_create_valida_contexto_campos_captura() -> None:
                     "tipo": "NUMERO",
                     "unidade": "%",
                     "obrigatorio": True,
-                    "etapas": ["CHEGADA"],
+                    "momentos": ["ABERTURA"],
                     "direcoes": ["ENTRADA"],
                 }
             ]
         },
     )
     assert ordem.contexto["campos_captura"][0]["chave"] == "broca_pct"
+    serialized_field = ordem.model_dump(mode="json")["contexto"]["campos_captura"][0]
+    assert serialized_field["momentos"] == ["ABERTURA"]
+    assert "etapas" not in serialized_field
+
+    with pytest.raises(ValidationError):
+        TaraOrderCreate(
+            client_system="DeepFarms",
+            client_tenant_id=str(uuid4()),
+            external_reference=f"operacional:compra:{uuid4()}",
+            correlation_id=str(uuid4()),
+            subject_type="VEICULO",
+            tipo_pesagem="DUPLA",
+            contexto={
+                "campos_captura": [
+                    {"chave": "umidade", "rotulo": "Umidade", "tipo": "NUMERO", "etapas": ["CHEGADA"]}
+                ]
+            },
+        )
 
     with pytest.raises(ValidationError):
         TaraOrderCreate(
@@ -181,7 +217,7 @@ async def test_client_campos_captura_e_estacao_capture_fields() -> None:
         r3 = await client.list_catalog("campos-captura")
         r4 = await client.put_station_capture_fields(
             "st-1",
-            [{"campo_captura_id": "cc-uuid-1", "ordem": 0, "obrigatorio": True, "etapas": ["CHEGADA", "UNICA"]}],
+            [{"campo_captura_id": "cc-uuid-1", "ordem": 0, "obrigatorio": True, "momentos": ["ABERTURA", "FECHAMENTO"]}],
         )
         r5 = await client.get_station_capture_fields("st-1")
 
@@ -338,7 +374,7 @@ async def test_integracao_sqlite_sync_estacao_e_consumo_webhook_dados_captura(mo
                 tipo="NUMERO",
                 unidade="%",
                 obrigatorio_padrao=True,
-                etapas_padrao=["CHEGADA"],
+                momentos_padrao=["ABERTURA"],
                 direcoes_padrao=["ENTRADA"],
             ),
         )
@@ -358,6 +394,9 @@ async def test_integracao_sqlite_sync_estacao_e_consumo_webhook_dados_captura(mo
         sync_res = await sync_all_campos_captura(db, str(tenant_id))
         assert sync_res["sent"] == 2
         assert fake_client.imported_items[0][0] == "campos-captura"
+        imported_field = fake_client.imported_items[0][1][0]
+        assert "momentos_padrao" in imported_field
+        assert "etapas_padrao" not in imported_field
 
         # 3. Associação ordenada por estação com sobrescrita de obrigatorio/etapas
         put_res = await put_station_capture_fields_config(
@@ -370,7 +409,7 @@ async def test_integracao_sqlite_sync_estacao_e_consumo_webhook_dados_captura(mo
                         campo_captura_id=c2["id"],
                         ordem=0,
                         obrigatorio=True,
-                        etapas=["CHEGADA", "UNICA"],
+                        momentos=["ABERTURA", "FECHAMENTO"],
                     ),
                     EstacaoCampoCapturaItem(campo_captura_id=c1["id"], ordem=1),
                 ]
@@ -379,10 +418,13 @@ async def test_integracao_sqlite_sync_estacao_e_consumo_webhook_dados_captura(mo
         assert put_res["pondaxis_result"] == {"station_id": station_id, "count": 2}
         assert fake_client.station_puts[0][1][0]["ordem"] == 0
         assert fake_client.station_puts[0][1][0]["obrigatorio"] is True
-        assert fake_client.station_puts[0][1][0]["etapas"] == ["CHEGADA", "UNICA"]
+        assert fake_client.station_puts[0][1][0]["momentos"] == ["ABERTURA", "FECHAMENTO"]
 
         station_cfg = await get_station_capture_fields_config(db, str(tenant_id), station_id)
         assert [item["chave"] for item in station_cfg] == ["broca_pct", "umidade_pct"]
+        assert station_cfg[0]["momentos_override"] == ["ABERTURA", "FECHAMENTO"]
+        assert station_cfg[1]["momentos"] == ["ABERTURA"]
+        assert station_cfg[1]["momentos_override"] is None
 
         # 4. Consumo do webhook balanca.pesagem.etapa_registrada.v1
         step_envelope = BalancaEventEnvelope(
@@ -604,7 +646,7 @@ async def test_grupos_captura_e_associacao_multipla_no_produto(monkeypatch) -> N
             tenant_id,
             GrupoCapturaCreate(
                 nome="Conferência Portaria",
-                etapas_padrao=["CHEGADA"],
+                momentos_padrao=["ABERTURA"],
                 direcoes_padrao=["ENTRADA"],
                 itens=[GrupoCampoItemInput(campo_captura_id=c_safra["id"], ordem=0, obrigatorio=True)],
             ),
@@ -614,7 +656,7 @@ async def test_grupos_captura_e_associacao_multipla_no_produto(monkeypatch) -> N
             tenant_id,
             GrupoCapturaCreate(
                 nome="Classificação Café",
-                etapas_padrao=["CHEGADA", "UNICA"],
+                momentos_padrao=["ABERTURA", "FECHAMENTO"],
                 direcoes_padrao=["ENTRADA"],
                 itens=[
                     GrupoCampoItemInput(campo_captura_id=c_umid["id"], ordem=0, obrigatorio=True),
@@ -635,12 +677,13 @@ async def test_grupos_captura_e_associacao_multipla_no_produto(monkeypatch) -> N
             ),
         )
 
-        assert g_cafe["etapas_padrao"] == ["ABERTURA"]
+        assert g_cafe["momentos_padrao"] == ["ABERTURA", "FECHAMENTO"]
 
         resolvidos = await resolver_campos_captura_para_produtos(db, tenant_id, [produto_id], direcao="ENTRADA", tipo_pesagem="DUPLA")
         assert [r["chave"] for r in resolvidos] == ["safra", "umidade_pct", "broca_pct"]
         assert resolvidos[0]["momentos"] == ["ABERTURA"]
-        assert resolvidos[0]["etapas"] == ["CHEGADA"]
+        assert resolvidos[0]["momentos"] == ["ABERTURA"]
+        assert "etapas" not in resolvidos[0]
         assert resolvidos[0]["direcoes"] == ["ENTRADA"]
         assert resolvidos[0]["obrigatorio"] is True
         assert resolvidos[1]["obrigatorio"] is True
@@ -704,12 +747,18 @@ async def test_item_ativo_soft_delete_commodity_e_sync_404(monkeypatch) -> None:
     commodity_id = uuid4()
 
     class _Client404:
+        def __init__(self) -> None:
+            self.imports = []
+
         async def import_catalog(self, kind: str, items: list[dict]) -> dict:
+            self.imports.append((kind, items))
             raise TaraApiError(404, "Not found")
+
+    client_404 = _Client404()
 
     monkeypatch.setattr(
         "integracoes.tara.grupos_captura_service.resolve_client",
-        AsyncMock(return_value=_Client404()),
+        AsyncMock(return_value=client_404),
     )
 
     async with session_factory() as db:
@@ -762,7 +811,7 @@ async def test_item_ativo_soft_delete_commodity_e_sync_404(monkeypatch) -> None:
             tenant_id,
             GrupoCapturaCreate(
                 nome="Classificação Conilon",
-                etapas_padrao=["CHEGADA"],
+                momentos_padrao=["ABERTURA"],
                 direcoes_padrao=["ENTRADA"],
                 itens=[
                     GrupoCampoItemInput(campo_captura_id=c1["id"], ordem=0, ativo=True, obrigatorio=True),
@@ -804,6 +853,11 @@ async def test_item_ativo_soft_delete_commodity_e_sync_404(monkeypatch) -> None:
         # Sync com Pondaxis tolera 404 graciosamente
         sync_res = await sync_grupos_captura_pondaxis(db, tenant_id)
         assert sync_res["pending_pondaxis"] is True
+        group_payload = client_404.imports[0][1][0]
+        assert "momentos_padrao" in group_payload
+        assert "etapas_padrao" not in group_payload
+        assert "momentos" in group_payload["itens"][0]
+        assert "etapas" not in group_payload["itens"][0]
 
     await engine.dispose()
 

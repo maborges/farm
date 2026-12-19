@@ -700,7 +700,11 @@ async def solicitar_pesagem_item_balanca(
         "quantidade_solicitada": item.quantidade_solicitada,
         **({"peso_previsto_kg": req.peso_previsto_kg} if req.peso_previsto_kg is not None else {}),
         **({"fracionado": True} if req.fracionado else {}),
-        **({"sacaria_codigo": req.sacaria_codigo} if req.sacaria_codigo else {}),
+        **(
+            {"carga": {"sacaria": {"codigo": req.sacaria_codigo}}}
+            if req.sacaria_codigo
+            else {}
+        ),
         **({"observacoes": req.observacoes} if req.observacoes else {}),
     }
 
